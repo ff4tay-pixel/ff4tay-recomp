@@ -1,0 +1,250 @@
+# address calls plan library name
+800B299C     1 replace   [OS] OSInit
+800B3F94     1 replace   [OS] OSGetMEM1ArenaHi
+800B3F9C     1 replace   [OS] OSGetMEM2ArenaHi
+800B3FAC     1 replace   [OS] OSGetMEM1ArenaLo
+800B3FB4     1 replace   [OS] OSGetMEM2ArenaLo
+800B3FDC     1 replace   [OS] OSSetMEM1ArenaLo
+800B3FE4     1 replace   [OS] OSSetMEM2ArenaLo
+800B44F0     1 replace   [OS] DCInvalidateRange
+800B451C    16 replace   [OS] DCFlushRange
+800B454C     3 replace   [OS] DCStoreRange
+800B515C    65 replace   [OS] OSReport
+800B51EC     3 replace   [OS] OSPanic
+800B7E1C     2 replace   [OS] OSGetFontEncode
+800B8ACC     1 replace   [OS] OSInitFont
+800B8CBC     1 replace   [OS] OSGetFontTexture
+800B8E0C     2 replace   [OS] OSGetFontWidth
+800BA74C     1 replace   [OS] OSShutdownSystem
+800BA868     1 replace   [OS] fn_800BA868
+800BABC4     1 replace   [OS] OSReturnToMenu
+800BAC04     1 replace   [OS] fn_800BAC04
+800BBBF8     1 replace   [OS] OSIsThreadTerminated
+800BC184     1 replace   [OS] OSCreateThread
+800BC7F4     1 replace   [OS] fn_800BC7F4
+800BCF28     1 replace   [OS] OSGetTime
+800BCF40     6 replace   [OS] OSGetTick
+800BD174     1 replace   [OS] fn_800BD174
+800BD59C     1 replace   [OS] fn_800BD59C
+800BD688     1 replace   [OS] fn_800BD688
+800BFDBC     1 replace   [OS] fn_800BFDBC
+800BFFA4     1 recompile [MTX (matrices)] fn_800BFFA4
+800C039C     1 recompile [MTX (matrices)] fn_800C039C
+800C0564     1 recompile [MTX (matrices)] fn_800C0564
+800C0650     3 recompile [MTX (matrices)] fn_800C0650
+800C9974     1 replace   [VI (video)] VIInit
+800C9EBC     8 replace   [VI (video)] VIWaitForRetrace
+800CA43C     1 replace   [VI (video)] VIConfigure
+800CAE74     7 replace   [VI (video)] VIFlush
+800CAF88     2 replace   [VI (video)] VISetNextFrameBuffer
+800CAFF4     6 replace   [VI (video)] VISetBlack
+800CB074    13 replace   [VI (video)] VIGetNextField
+800CB1A0     5 replace   [VI (video)] VIGetTvFormat
+800CB200     2 replace   [VI (video)] VIGetScanMode
+800CE038     1 replace   [PAD (GC pad)] PADInit
+800CE194     1 replace   [PAD (GC pad)] fn_800CE194
+800CEE10     5 replace   [AI / AX / DSP (audio)] AIRegisterDMACallback
+800CEF38     1 replace   [AI / AX / DSP (audio)] AIInit
+800CF388     1 replace   [AI / AX / DSP (audio)] AXInit
+800CF3DC     5 replace   [AI / AX / DSP (audio)] AXQuit
+800D0C48     2 replace   [AI / AX / DSP (audio)] AXSetAuxAReturnVolume
+800D0C50     2 replace   [AI / AX / DSP (audio)] AXSetAuxBReturnVolume
+800D0C58     2 replace   [AI / AX / DSP (audio)] AXSetAuxCReturnVolume
+800D40D0   114 recompile [C / C++ runtime, math] strlen
+800D41B4     4 recompile [C / C++ runtime, math] __register_global_object
+800D4778     3 recompile [C / C++ runtime, math] __construct_array
+800D4870     1 recompile [C / C++ runtime, math] __destroy_arr
+800D4910     4 recompile [C / C++ runtime, math] __cvt_fp2unsigned
+800D4EB0     4 recompile [C / C++ runtime, math] __shl2i
+800D5E90    11 recompile [C / C++ runtime, math] fn_800D5E90
+800D9AB0    11 recompile [C / C++ runtime, math] memmove
+800D9BD4    23 recompile [C / C++ runtime, math] memcmp
+800DC17C     1 recompile [C / C++ runtime, math] vsprintf
+800DC2F4   100 recompile [C / C++ runtime, math] sprintf
+800DC3C8     1 recompile [C / C++ runtime, math] fn_800DC3C8
+800DD968    59 recompile [C / C++ runtime, math] strcpy
+800DDA6C    48 recompile [C / C++ runtime, math] strcat
+800DDAE4    13 recompile [C / C++ runtime, math] strcmp
+800DDC00     4 recompile [C / C++ runtime, math] strncmp
+800DDC40    25 recompile [C / C++ runtime, math] strchr
+800DF900     2 recompile [C / C++ runtime, math] fn_800DF900
+800DFC5C     6 recompile [C / C++ runtime, math] fn_800DFC5C
+800EFD74     2 recompile [MEM (heaps)] MEMCreateExpHeapEx
+800EFE54    45 recompile [MEM (heaps)] MEMAllocFromExpHeapEx
+800EFF04    67 recompile [MEM (heaps)] MEMFreeToExpHeap
+800EFFC8     2 recompile [MEM (heaps)] MEMGetTotalFreeSizeForExpHeap
+800F02F0     2 recompile [MEM (heaps)] MEMInitAllocatorForExpHeap
+800F3FCC     1 replace   [NAND (saves)] NANDCreate
+800F412C     2 replace   [NAND (saves)] NANDDelete
+800F4334     1 replace   [NAND (saves)] NANDRead
+800F4414     1 replace   [NAND (saves)] NANDWrite
+800F4964     4 replace   [NAND (saves)] NANDMove
+800F49C8    12 replace   [NAND (saves)] NANDGetLength
+800F4F58    13 replace   [NAND (saves)] NANDOpen
+800F51D8    26 replace   [NAND (saves)] NANDClose
+800F5970     1 replace   [NAND (saves)] NANDInit
+800F5B74     1 replace   [NAND (saves)] NANDGetCurrentDir
+800F5BF0    16 replace   [NAND (saves)] NANDGetHomeDir
+800F6064     1 replace   [NAND (saves)] NANDInitBanner
+800F641C     2 replace   [NAND (saves)] fn_800F641C
+800F6BF4     1 replace   [SC (console settings)] SCInit
+800F6C94     1 replace   [SC (console settings)] SCCheckStatus
+800F8658     1 replace   [SC (console settings)] SCGetAspectRatio
+800F8720     2 replace   [SC (console settings)] SCGetEuRgb60Mode
+800F8780    13 replace   [SC (console settings)] SCGetLanguage
+800F8B6C     1 replace   [SC (console settings)] fn_800F8B6C
+800F8CE4     1 replace   [SC (console settings)] fn_800F8CE4
+800FA274     7 recompile [decompression (probably CX)] fn_800FA274
+800FA2B4     5 recompile [decompression (probably CX)] fn_800FA2B4
+800FA3F4     2 recompile [decompression (probably CX)] fn_800FA3F4
+800FA940     2 recompile [ENC (text encodings)] fn_800FA940
+800FA948    11 recompile [ENC (text encodings)] fn_800FA948
+800FA950     2 recompile [ENC (text encodings)] fn_800FA950
+800FA95C    32 recompile [ENC (text encodings)] fn_800FA95C
+800FC3E8     2 recompile [ENC (text encodings)] fn_800FC3E8
+800FC3F8    16 recompile [ENC (text encodings)] fn_800FC3F8
+800FE474     1 replace   [WPAD / WUD] WPADRegisterAllocator
+800FF774     1 replace   [WPAD / WUD] WPADProbe
+80140AF0     1 replace   [KPAD (Wiimote)] fn_80140AF0
+80141404     1 replace   [KPAD (Wiimote)] fn_80141404
+80141A14     2 replace   [KPAD (Wiimote)] fn_80141A14
+80141A30     1 replace   [KPAD (Wiimote)] fn_80141A30
+801437C4     1 replace   [CNT (contents)] fn_801437C4
+80143808     5 replace   [CNT (contents)] fn_80143808
+80143930     1 replace   [CNT (contents)] fn_80143930
+801440CC     1 replace   [CNT (contents)] fn_801440CC
+801440D8     1 replace   [CNT (contents)] fn_801440D8
+80144144     3 replace   [CNT (contents)] fn_80144144
+80144478     4 replace   [CNT (contents)] fn_80144478
+80144590     4 replace   [CNT (contents)] fn_80144590
+801445C4     8 replace   [CNT (contents)] fn_801445C4
+80144624     1 replace   [CNT (contents)] fn_80144624
+801446B8     1 replace   [CNT (contents)] fn_801446B8
+80144704     1 replace   [CNT (contents)] fn_80144704
+80145F54     1 recompile [unidentified] fn_80145F54
+80145F8C     1 recompile [unidentified] fn_80145F8C
+8014655C     1 recompile [unidentified] fn_8014655C
+80146660     2 recompile [unidentified] fn_80146660
+801467DC     1 recompile [unidentified] fn_801467DC
+80146848     1 recompile [TPL (textures)] fn_80146848
+80146858     6 recompile [TPL (textures)] fn_80146858
+8014696C     5 recompile [TPL (textures)] fn_8014696C
+8014698C     1 recompile [TPL (textures)] fn_8014698C
+80146A6C     1 recompile [TPL (textures)] fn_80146A6C
+8014A4C0     1 stub      [HOME menu (HBM)] fn_8014A4C0
+8014A5E8     1 stub      [HOME menu (HBM)] fn_8014A5E8
+8014A658     1 stub      [HOME menu (HBM)] fn_8014A658
+8014A688     1 stub      [HOME menu (HBM)] fn_8014A688
+8014A6C4     1 stub      [HOME menu (HBM)] fn_8014A6C4
+8014A6E8     2 stub      [HOME menu (HBM)] fn_8014A6E8
+8014A70C     1 stub      [HOME menu (HBM)] fn_8014A70C
+8014A740     1 stub      [HOME menu (HBM)] fn_8014A740
+8014A764     1 stub      [HOME menu (HBM)] fn_8014A764
+8014A788     1 stub      [HOME menu (HBM)] fn_8014A788
+8014A7DC     1 stub      [HOME menu (HBM)] fn_8014A7DC
+8014A7E0     1 stub      [HOME menu (HBM)] fn_8014A7E0
+8014A804     1 stub      [HOME menu (HBM)] fn_8014A804
+801686B0     1 replace   [GX (graphics)] GXInit
+80169E84    24 replace   [GX (graphics)] GXSetVtxDesc
+8016A2C4     9 replace   [GX (graphics)] GXClearVtxDesc
+8016A2F8    24 replace   [GX (graphics)] GXSetVtxAttrFmt
+8016A71C     4 replace   [GX (graphics)] GXInvalidateVtxCache
+8016A954    10 replace   [GX (graphics)] GXSetNumTexGens
+8016AD1C     8 replace   [GX (graphics)] fn_8016AD1C
+8016B344     9 replace   [GX (graphics)] GXBegin
+8016B534     1 replace   [GX (graphics)] fn_8016B534
+8016B5BC     1 replace   [GX (graphics)] GXAdjustForOverscan
+8016B6F4     1 replace   [GX (graphics)] GXSetDispCopySrc
+8016B734     2 replace   [GX (graphics)] GXSetTexCopySrc
+8016B774     1 replace   [GX (graphics)] GXSetDispCopyDst
+8016B798     2 replace   [GX (graphics)] GXSetTexCopyDst
+8016B8FC     1 replace   [GX (graphics)] GXGetNumXfbLines
+8016B988     1 replace   [GX (graphics)] GXGetYScaleFactor
+8016BBB8     1 replace   [GX (graphics)] GXSetDispCopyYScale
+8016BC84     1 replace   [GX (graphics)] GXSetCopyClear
+8016BCFC     3 replace   [GX (graphics)] GXSetCopyFilter
+8016BEE0     2 replace   [GX (graphics)] GXSetDispCopyGamma
+8016BEF4     4 replace   [GX (graphics)] GXCopyDisp
+8016C030     2 replace   [GX (graphics)] GXCopyTex
+8016C370     9 replace   [GX (graphics)] GXSetNumChans
+8016C394     8 replace   [GX (graphics)] GXSetChanCtrl
+8016C438     1 replace   [GX (graphics)] GXGetTexBufferSize
+8016C61C     6 replace   [GX (graphics)] GXInitTexObj
+8016C870     6 replace   [GX (graphics)] GXInitTexObjLOD
+8016C9A0     1 replace   [GX (graphics)] GXGetTexObjWidth
+8016C9B4     1 replace   [GX (graphics)] GXGetTexObjHeight
+8016C9C8     1 replace   [GX (graphics)] GXGetTexObjFmt
+8016C9E8     1 replace   [GX (graphics)] GXGetTexObjMipMap
+8016CB58     6 replace   [GX (graphics)] GXLoadTexObj
+8016CBAC     2 replace   [GX (graphics)] GXInitTlutObj
+8016CBD4     2 replace   [GX (graphics)] GXLoadTlut
+8016CD3C     5 replace   [GX (graphics)] GXInvalidateTexAll
+8016CDAC     6 replace   [GX (graphics)] GXSetTexCoordScaleManually
+8016D7C0    10 replace   [GX (graphics)] GXSetTevOp
+8016DBFC     2 replace   [GX (graphics)] GXSetAlphaCompare
+8016DCC0    10 replace   [GX (graphics)] GXSetTevOrder
+8016DE1C     1 replace   [GX (graphics)] GXSetNumTevStages
+8016DE40     1 replace   [GX (graphics)] GXSetFog
+8016E190     9 replace   [GX (graphics)] GXSetBlendMode
+8016E1E0     2 replace   [GX (graphics)] GXSetColorUpdate
+8016E238     6 replace   [GX (graphics)] GXSetZMode
+8016E26C     1 replace   [GX (graphics)] GXSetZCompLoc
+8016E29C     2 replace   [GX (graphics)] GXSetPixelFmt
+8016E344     1 replace   [GX (graphics)] GXSetDither
+8016E3D4     1 replace   [GX (graphics)] GXSetFieldMode
+8016E488     3 replace   [GX (graphics)] GXSetProjection
+8016E538     3 replace   [GX (graphics)] GXLoadPosMtxImm
+8016E5E0     4 replace   [GX (graphics)] GXSetCurrentMtx
+8016E744    13 replace   [GX (graphics)] GXSetViewportJitter
+8016E780    13 replace   [GX (graphics)] GXSetViewport
+8016E7AC     5 replace   [GX (graphics)] GXSetScissor
+8016F3B4     1 stub      [network (NHTTP, NWC24, SO, SSL)] fn_8016F3B4
+80175B08     1 stub      [network (NHTTP, NWC24, SO, SSL)] NHTTPStartup
+80175B94     1 stub      [network (NHTTP, NWC24, SO, SSL)] NHTTPCleanupAsync
+80177850     1 stub      [network (NHTTP, NWC24, SO, SSL)] SOInit
+80177A1C     1 stub      [network (NHTTP, NWC24, SO, SSL)] SOFinish
+80177B18     1 stub      [network (NHTTP, NWC24, SO, SSL)] SOStartup
+80177F4C     1 stub      [network (NHTTP, NWC24, SO, SSL)] SOCleanup
+80184A1C     1 stub      [shop (ECDK)] fn_80184A1C
+801869AC     1 stub      [shop (ECDK)] fn_801869AC
+80192A14     1 stub      [shop (ECDK)] fn_80192A14
+80193184     1 stub      [shop (ECDK)] fn_80193184
+801932B8     1 stub      [shop (ECDK)] fn_801932B8
+801933B4     1 stub      [shop (ECDK)] fn_801933B4
+801934A8     3 stub      [shop (ECDK)] fn_801934A8
+801936AC     8 stub      [shop (ECDK)] fn_801936AC
+80193854     8 stub      [shop (ECDK)] fn_80193854
+80193914     2 stub      [shop (ECDK)] fn_80193914
+801939D0     1 stub      [shop (ECDK)] fn_801939D0
+801942F4     1 stub      [shop (ECDK)] fn_801942F4
+801946D0     3 stub      [shop (ECDK)] fn_801946D0
+8019476C     1 stub      [shop (ECDK)] fn_8019476C
+80195A6C     1 stub      [shop (ECDK)] fn_80195A6C
+80196374     1 stub      [shop (ECDK)] fn_80196374
+80196E94     1 stub      [shop (ECDK)] fn_80196E94
+8019730C     1 stub      [shop (ECDK)] fn_8019730C
+801980B8     2 stub      [shop (ECDK)] fn_801980B8
+8019BBA4     3 recompile [NW4R SND / UT] GetInstance__Q44nw4r3snd6detail9AxManagerFv
+8019C570     3 recompile [NW4R SND / UT] fn_8019C570
+801A0C50     7 recompile [NW4R SND / UT] fn_801A0C50
+801A1A48     3 recompile [NW4R SND / UT] SetVolume__Q44nw4r3snd6detail10BasicSoundFfi
+801A4288     1 recompile [NW4R SND / UT] __ct__Q34nw4r3snd18MemorySoundArchiveFv
+801A432C     1 recompile [NW4R SND / UT] Setup__Q34nw4r3snd18MemorySoundArchiveFPCv
+801AB37C     1 recompile [NW4R SND / UT] fn_801AB37C
+801AB750     1 recompile [NW4R SND / UT] Setup__Q34nw4r3snd18SoundArchivePlayerFPCQ34nw4r3snd12SoundArchivePvUlPvUl
+801AB854     1 recompile [NW4R SND / UT] fn_801AB854
+801AB98C     1 recompile [NW4R SND / UT] fn_801AB98C
+801ABE68     6 recompile [NW4R SND / UT] fn_801ABE68
+801AD57C     2 recompile [NW4R SND / UT] fn_801AD57C
+801AD6E4     2 recompile [NW4R SND / UT] fn_801AD6E4
+801ADA58     1 recompile [NW4R SND / UT] fn_801ADA58
+801ADAA8     1 recompile [NW4R SND / UT] fn_801ADAA8
+801ADB60     1 recompile [NW4R SND / UT] fn_801ADB60
+801AE5FC     1 recompile [NW4R SND / UT] detail_StartSound__Q34nw4r3snd14SoundStartableFPQ34nw4r3snd11SoundHandleUlPCQ44nw4r3snd14SoundStartable9StartInfo
+801AE65C     1 recompile [NW4R SND / UT] InitSoundSystem__Q34nw4r3snd11SoundSystemFll
+801AE85C     1 recompile [NW4R SND / UT] ShutdownSoundSystem__Q34nw4r3snd11SoundSystemFv
+801B8DB0     4 recompile [NW4R SND / UT] fn_801B8DB0
+801B8E44     2 recompile [NW4R SND / UT] fn_801B8E44
+801B8FF8     2 recompile [NW4R SND / UT] fn_801B8FF8
+801B901C    11 recompile [NW4R SND / UT] fn_801B901C
+801B9084    10 recompile [NW4R SND / UT] fn_801B9084

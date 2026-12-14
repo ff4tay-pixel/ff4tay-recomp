@@ -1,0 +1,5 @@
+object: orig/main.dol
+hash: d95626c0fd165f12378475a2e29685ad0b4f6ca4
+name: WF4E
+symbols: config/WF4E/symbols.txt
+splits: config/WF4E/splits.txt

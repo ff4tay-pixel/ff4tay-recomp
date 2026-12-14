@@ -1,0 +1,9 @@
+# Game executable and everything generated from it
+orig/
+build/
+*.dol
+*.app
+# Downloaded: decomp-toolkit, public symbol lists (tools/fetch_refs.py)
+bin/
+refs/
+__pycache__/

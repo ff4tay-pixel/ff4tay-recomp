@@ -1,0 +1,219 @@
+# Descripciones de los comandos en inglés, tal como salen en el menú Status, página Abilities.
+#
+# Se edita igual que bandas.txt, pero aquí la ventana es más estrecha:
+#   - Dos líneas como máximo, de unos 44 caracteres cada una.
+#   - No uses ; ni _ ni ~.
+#   - Si dos comandos se llaman igual (Jump, Focus...), el número dice cuál: [Jump #6].
+#   - "any row" = no pierde daño por la fila trasera. Las fases de la luna suben o bajan el daño o la curación.
+# Los datos salen del código del juego (ff4tay-disassembly, docs/commands.md).
+
+# 2. Original: Cast white magic
+[White Magic]
+White magic. Power depends on Spirit.
++25% waxing moon, -25% new moon.
+
+# 3. Original: Cast black magic
+[Black Magic]
+Black magic. Power depends on Intellect.
++25% full moon, -25% waxing moon.
+
+# 4. Original: Summon an Eidolon
+[Summon]
+Eidolon attacks. Power depends on Intellect.
+The moon has no effect.
+
+# 5. Original: (rota: sale como $B!](B)
+[Darkness]
+Hits all enemies, never misses, ignores
+defense. Costs 1/8 of your max HP.
+
+# 6. Original: Jump into the sky and attack for massive damage
+[Jump #6]
+x2 damage, any row. Can't be hit in the air.
++25% new moon, -25% waning moon.
+
+# 8. Original: Pray to restore HP for all allies
+[Pray]
+75% chance: heals 7-8% of max HP plus a Cura
+shared among all allies.
+
+# 9. Original: 100% hit rate for bow attacks
+[Aim]
+Bow attack that never misses.
++25% new moon, -25% waning moon.
+
+# 10. Original: Build power and strike for massive damage
+[Focus #10]
+Charge, then attack for x2 damage.
+You can't evade magic while charging.
+
+# 12. Original: Attack all enemies with a flying kick
+[Kick]
+Hits all enemies, never misses.
++25% waning moon, -25% full moon.
+
+# 14. Original: Random effects on allies or enemies
+[Bardsong]
+75% chance. Allies: Cure, Cura, Haste, Protect
++ Shell. Enemies: Sleep, Confuse, Silence.
+
+# 15. Original: Use a healing item on all allies at the same time
+[Salve]
+Uses one healing item per party member
+to give its effect to everyone.
+
+# 16. Original: Leave the battle and take no further attacks
+[Escape]
+Leave the field: enemies can't hit you
+until you use Return.
+
+# 18. Original: Lower enemy status and raise your own intellect
+[Bluff]
+25-95% chance by level: enemy stats -1 to -6%.
+Your Intellect goes up (+6 at most).
+
+# 19. Original: Cast a powerful spell with two people
+[Twincast]
+Two casters: Fireburst, Comet
+or Twin Meteor. (Unused)
+
+# 20. Original: (rota: sale como $B!](B)
+[Cry]
+Does nothing by itself, but your next
+command is used twice.
+
+# 21. Original: Uncover enemy HP and weak point
+[Analyze]
+Casts Libra: enemy HP, then weaknesses.
+Bosses only show ????/????.
+
+# 22. Original: Throw a weapon to cause damage
+[Throw]
+Damage = level x item's attack. Never misses,
+ignores defense. The item is lost.
+
+# 23. Original: Steal items from enemies
+[Steal]
+Instant. 4% chance per level above the enemy
+(5% min). May cost 1/16 max HP if it fails.
+
+# 24. Original: Perform various ninja arts
+[Ninjutsu]
+Ninja magic. Power depends on Intellect.
++25% new moon, -25% waning moon.
+
+# 25. Original: Gradually recover all allies' HP and MP
+[Bless]
+For 3 turns, allies recover 5% max HP and
+1% max MP per turn. You can't act meanwhile.
+
+# 26. Original: Take damage in place of an ally
+[Cover]
+Take the hits aimed at one ally
+until you use Cease Cover.
+
+# 28. Original: Take damage in place of an ally and counterattack
+[Cover Counter]
+Take the hits aimed at an ally
+and counterattack.
+
+# 29. Original: Bless all allies to restore HP and MP
+[Blessing]
+62% chance: heals 4-6% of max HP and MP
+plus a Cure shared among all allies.
+
+# 30. Original: A risky attack that causes massive damage if it hits
+[Risk Strike]
+30-70% to hit (50% at equal levels).
+x1.5 damage, x1.75 vs machines.
+
+# 31. Original: Stop enemies from moving
+[Pressure]
+Paralyzes an enemy: 4% per level above it
+(50% min, 95% max). Fails on bosses.
+
+# 32. Original: Unleash Lunarian power for a temporary status boost
+[Awaken]
+Full HP, x2 damage and healing for 3 actions,
+then HP drops to 1-8. Once per battle.
+
+# 33. Original: Draw enemy attacks
+[Taunt]
+Draws enemy attacks. +25% defense, but you
+can't evade or be covered by an ally.
+
+# 34. Original: Attack and steal at the same time
+[Smash and Grab]
+Attack, plus 4% steal chance per level above
+the enemy (5-95%). Failing costs nothing.
+
+# 35. Original: Cause massive damage even from the back row
+[Big Throw]
+Attack that ignores the back row, yours or
+theirs. +25% new moon, -25% waning moon.
+
+# 36. Original: Heals HP and some status ailments
+[Chakra #36]
+Heals 14-16% of YOUR current HP plus a Cura.
+Esuna. +25% new moon, -25% waning moon.
+
+# 38. Original: Strike an enemy's weak point for massive damage
+[Tenketsu]
+5% instant KO, 25% hits with a weakness,
+30% x1.25 damage, 40% normal attack.
+
+# 39. Original: Cause damage by throwing gil
+[Gil Toss]
+Hits all enemies. Costs 30 gil x your level
+per enemy. With less gil, less damage.
+
+# 40. Original: Remove magical effects and set a weak point
+[Piercing Sight]
+Casts Dispel, then 30% chance to add
+a random elemental weakness (not bosses).
+
+# 41. Original: (rota: sale como $B!](B)
+[Knowledge]
+Uses an item with double the effect.
+
+# 42. Original: Throw a shuriken to cause damage
+[Shuriken]
+Throw x1.25: level x item's attack. Never
+misses, ignores defense. The item is lost.
+
+# 43. Original: Fly up into the sky then attack for massive damage
+[Human Kite #43]
+Like Jump (x2 damage, any row), but stays
+in the air 50% longer, safe from attacks.
+
+# 45. Original: Confuse enemies
+[Illusions]
+Casts Entice to confuse an enemy.
+Better at new moon, worse at waning moon.
+
+# 46. Original: Random effects on enemies
+[Jive]
+Casts a random monster ability,
+such as Gaze or Bad Breath.
+
+# 47. Original: Casts two magic spells in one turn
+[Dualcast]
+Casts two magic spells in one turn.
+
+# 48. Original: Random effects on allies
+[Dance]
+Random white magic: 40% Cure. Also Heal, Cura,
+Curaga, Curaja, Esuna, Raise, Haste, Blink...
+
+# 49. Original: (rota: sale como $B!](B)
+[Omni]
+Attacks all enemies.
++25% new moon, -25% waning moon.
+
+# 50. Original: (rota: sale como $B!](B) -- texto deducido del nombre, sin comprobar
+[Double Item]
+Uses two items in one turn.
+
+# 51. Original: (rota: sale como $B!](B) -- texto deducido del nombre, sin comprobar
+[Double Throw]
+Throws two weapons in one turn.

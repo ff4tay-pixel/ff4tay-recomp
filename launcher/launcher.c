@@ -8,7 +8,7 @@
 #include <wchar.h>
 
 static const wchar_t NAME[] = L"Final Fantasy IV: The After Years";
-enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, NOTE, SAVES, KEYS, TEXT, VOLUME, PERCENT, BANDS, EDIT_BANDS };
+enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, NOTE, SAVES, KEYS, TEXT, VOLUME, PERCENT, MODS, MODS_STATE, MOD_LIST, MOD_NOTE, MOD_EDIT };
 
 // What is kept in graficos.ini, what the game is told, and what the window shows.
 typedef struct { const wchar_t *word, *value, *label, *note; } Choice;
@@ -20,6 +20,16 @@ static const Choice filters[] = {
 static const Choice scales[] = {
   {L"1", L"1", L"1x  (640 × 456, Wii)", 0}, {L"2", L"2", L"2x  (1280 × 912)", 0},
   {L"3", L"3", L"3x  (1920 × 1368)", 0}, {L"4", L"4", L"4x  (2560 × 1824)", 0}};
+
+// The mods. A new one is a line here: its key in graficos.ini, its name in WII_RECOMP_MODS_ON, and the file it's edited in.
+typedef struct { const wchar_t *key, *mod, *file, *label, *note; } Mod;
+static const Mod mods[] = {
+  {L"mod_bandas", L"bandas", L"mods\\bandas.txt", L"Bands explicadas",
+   L"Las 83 descripciones de las Bands dicen qu\u00e9 hace cada personaje: da\u00f1o, elemento, hechizos y probabilidades. No cambia el juego."},
+  {L"mod_comandos", L"comandos", L"mods\\comandos.txt", L"Comandos explicados",
+   L"Las descripciones de 43 comandos (men\u00fa Status, p\u00e1gina Abilities) dicen lo que hacen de verdad. No cambia el juego."},
+};
+enum { MOD_COUNT = sizeof mods / sizeof *mods };
 
 static wchar_t options_file[32768];
 static HFONT font;
@@ -43,7 +53,6 @@ static int read_yes(const wchar_t *key, const wchar_t *fallback) {
   return !_wcsicmp(value, L"si");
 }
 static int read_full(void) { return read_yes(L"pantalla_completa", L"no"); }
-static int read_bands(void) { return read_yes(L"mod_bandas", L"si"); }
 static int read_text(void) { return read_yes(L"texto_hd", L"si"); }
 
 static int read_volume(void) {
@@ -55,7 +64,14 @@ static int play(HWND owner) {
   wchar_t volume[8];
   swprintf(volume, 8, L"%d", read_volume());
   SetEnvironmentVariableW(L"WII_RECOMP_VOLUME", volume);
-  SetEnvironmentVariableW(L"WII_RECOMP_MODS", read_bands() ? L"mods" : 0);
+  wchar_t on[1024] = L"";
+  for (int i = 0; i < MOD_COUNT; i++) {
+    if (!read_yes(mods[i].key, L"si")) continue;
+    if (*on) wcscat(on, L",");
+    wcscat(on, mods[i].mod);
+  }
+  SetEnvironmentVariableW(L"WII_RECOMP_MODS", *on ? L"mods" : 0);
+  SetEnvironmentVariableW(L"WII_RECOMP_MODS_ON", *on ? on : 0);
   SetEnvironmentVariableW(L"WII_RECOMP_SAVES", L"saves");
   SetEnvironmentVariableW(L"WII_RECOMP_CONTROLLERS", L"controllers.ini");
   SetEnvironmentVariableW(L"WII_RECOMP_OPTIONS", L"graficos.ini");
@@ -100,6 +116,14 @@ static void add_list(HWND window, int id, const Choice *list, int chosen, int y)
   SendMessageW(box, CB_SETCURSEL, (WPARAM)chosen, 0);
 }
 
+static void show_mod_count(HWND window) {
+  wchar_t text[32];
+  int on = 0;
+  for (int i = 0; i < MOD_COUNT; i++) on += read_yes(mods[i].key, L"si");
+  swprintf(text, 32, L"%d de %d activos", on, MOD_COUNT);
+  SetDlgItemTextW(window, MODS_STATE, text);
+}
+
 static void fill(HWND window) {
   int filter = read_choice(L"filtro", filters, 0);
   add(window, L"STATIC", L"&Filtro:", 0, 24, 27, 100, 22, -1);
@@ -121,9 +145,9 @@ static void fill(HWND window) {
   add(window, L"STATIC", 0, SS_RIGHT, 354, 187, 46, 22, PERCENT);
   SetDlgItemInt(window, PERCENT, (UINT)read_volume(), FALSE);
   add(window, L"STATIC", L"Mods:", 0, 24, 227, 100, 22, -1);
-  HWND bands = add(window, L"BUTTON", L"&Bands explicadas", BS_AUTOCHECKBOX | WS_TABSTOP, 130, 225, 180, 24, BANDS);
-  SendMessageW(bands, BM_SETCHECK, read_bands() ? BST_CHECKED : BST_UNCHECKED, 0);
-  add(window, L"BUTTON", L"&Editar...", BS_PUSHBUTTON | WS_TABSTOP, 316, 222, 84, 28, EDIT_BANDS);
+  add(window, L"STATIC", 0, 0, 132, 227, 160, 22, MODS_STATE);
+  show_mod_count(window);
+  add(window, L"BUTTON", L"&Mods...", BS_PUSHBUTTON | WS_TABSTOP, 300, 222, 100, 28, MODS);
   add(window, L"BUTTON", L"&Jugar", BS_DEFPUSHBUTTON | WS_TABSTOP, 24, 266, 376, 44, PLAY);
   add(window, L"BUTTON", L"P&artidas", BS_PUSHBUTTON | WS_TABSTOP, 24, 320, 183, 28, SAVES);
   add(window, L"BUTTON", L"&Controles", BS_PUSHBUTTON | WS_TABSTOP, 217, 320, 183, 28, KEYS);
@@ -132,6 +156,75 @@ static void fill(HWND window) {
 
 static void keep(HWND window, const wchar_t *key, const wchar_t *word) {
   if (!WritePrivateProfileStringW(L"graficos", key, word, options_file)) fail(window, L"No se pudo guardar graficos.ini.");
+}
+
+// The mods' own window: a list with a box for each, and below it what the chosen one does.
+static LRESULT CALLBACK on_mods_message(HWND window, UINT message, WPARAM first, LPARAM second) {
+  static int filling;
+  HWND list = GetDlgItem(window, MOD_LIST);
+  switch (message) {
+  case WM_CREATE: {
+    filling = 1;
+    list = add(window, WC_LISTVIEWW, 0, LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOCOLUMNHEADER | WS_BORDER | WS_TABSTOP, 16, 16, 448, 220, MOD_LIST);
+    ListView_SetExtendedListViewStyle(list, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
+    LVCOLUMNW column = {.mask = LVCF_WIDTH, .cx = at(420)};
+    SendMessageW(list, LVM_INSERTCOLUMNW, 0, (LPARAM)&column);
+    for (int i = 0; i < MOD_COUNT; i++) {
+      LVITEMW item = {.mask = LVIF_TEXT, .iItem = i, .pszText = (wchar_t *)mods[i].label};
+      SendMessageW(list, LVM_INSERTITEMW, 0, (LPARAM)&item);
+      ListView_SetCheckState(list, i, read_yes(mods[i].key, L"si"));
+    }
+    add(window, L"STATIC", 0, SS_NOPREFIX, 18, 246, 446, 66, MOD_NOTE);
+    add(window, L"BUTTON", L"&Editar textos...", BS_PUSHBUTTON | WS_TABSTOP, 16, 318, 150, 30, MOD_EDIT);
+    add(window, L"BUTTON", L"Cerrar", BS_DEFPUSHBUTTON | WS_TABSTOP, 364, 318, 100, 30, IDCANCEL);
+    filling = 0;
+    ListView_SetItemState(list, 0, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+    SetFocus(list);
+    return 0;
+  }
+  case WM_NOTIFY: {
+    const NMLISTVIEW *change = (const NMLISTVIEW *)second;
+    if (filling || change->hdr.idFrom != MOD_LIST || change->hdr.code != LVN_ITEMCHANGED || change->iItem < 0 || change->iItem >= MOD_COUNT) return 0;
+    const Mod *mod = &mods[change->iItem];
+    if (change->uNewState & LVIS_SELECTED) SetDlgItemTextW(window, MOD_NOTE, mod->note), EnableWindow(GetDlgItem(window, MOD_EDIT), mod->file != 0);
+    if ((change->uNewState ^ change->uOldState) & LVIS_STATEIMAGEMASK) keep(window, mod->key, ListView_GetCheckState(list, change->iItem) ? L"si" : L"no");
+    return 0;
+  }
+  case WM_CTLCOLORSTATIC: SetBkMode((HDC)first, TRANSPARENT); return (LRESULT)GetSysColorBrush(COLOR_BTNFACE);
+  case WM_COMMAND:
+    if (LOWORD(first) == IDCANCEL) SendMessageW(window, WM_CLOSE, 0, 0);
+    if (LOWORD(first) == MOD_EDIT) {
+      int chosen = ListView_GetNextItem(list, -1, LVNI_SELECTED);
+      if (chosen >= 0 && mods[chosen].file) ShellExecuteW(window, L"open", L"notepad.exe", mods[chosen].file, 0, SW_SHOWNORMAL);
+    }
+    return 0;
+  case WM_CLOSE: {  // The main window comes back first, so another program's doesn't get in front.
+    HWND owner = GetWindow(window, GW_OWNER);
+    EnableWindow(owner, TRUE);
+    show_mod_count(owner);
+    DestroyWindow(window);
+    SetFocus(GetDlgItem(owner, MODS));
+    return 0;
+  }
+  }
+  return DefWindowProcW(window, message, first, second);
+}
+
+static HWND mods_window;
+
+static void open_mods(HWND owner) {
+  WNDCLASSW kind = {.lpfnWndProc = on_mods_message, .hInstance = GetModuleHandleW(0), .hCursor = LoadCursorW(0, (LPCWSTR)IDC_ARROW),
+                    .hbrBackground = GetSysColorBrush(COLOR_BTNFACE), .lpszClassName = L"ff4tay-mods"};
+  RegisterClassW(&kind);  // Fails harmlessly the second time.
+  DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
+  RECT size = {0, 0, at(480), at(364)}, over;
+  AdjustWindowRect(&size, style, FALSE);
+  GetWindowRect(owner, &over);
+  EnableWindow(owner, FALSE);
+  mods_window = CreateWindowExW(WS_EX_DLGMODALFRAME, kind.lpszClassName, L"Mods", style, over.left + at(24), over.top + at(40),
+                                size.right - size.left, size.bottom - size.top, owner, 0, kind.hInstance, 0);
+  if (!mods_window) { EnableWindow(owner, TRUE); return; }
+  ShowWindow(mods_window, SW_SHOW);
 }
 
 static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM first, LPARAM second) {
@@ -157,8 +250,7 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM first, LPAR
     } else if (id == SCALE && event == CBN_SELCHANGE && chosen >= 0) keep(window, L"resolucion", scales[chosen].word);
     else if (id == FULL) keep(window, L"pantalla_completa", IsDlgButtonChecked(window, FULL) ? L"si" : L"no");
     else if (id == TEXT) keep(window, L"texto_hd", IsDlgButtonChecked(window, TEXT) ? L"si" : L"no");
-    else if (id == BANDS) keep(window, L"mod_bandas", IsDlgButtonChecked(window, BANDS) ? L"si" : L"no");
-    else if (id == EDIT_BANDS) ShellExecuteW(window, L"open", L"notepad.exe", L"mods\\bandas.txt", 0, SW_SHOWNORMAL);
+    else if (id == MODS) open_mods(window);
     else if (id == SAVES) ShellExecuteW(window, L"open", L"saves", 0, 0, SW_SHOWNORMAL);
     else if (id == KEYS) ShellExecuteW(window, L"open", L"notepad.exe", L"controllers.ini", 0, SW_SHOWNORMAL);
     else if (id == PLAY) { if (!play(window)) DestroyWindow(window); }
@@ -181,7 +273,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
   if (GetLastError() == ERROR_ALREADY_EXISTS) return fail(0, L"El juego ya está abierto.");
   if (wcsstr(arguments, L"--jugar")) return play(0);  // For a shortcut that skips the window.
 
-  INITCOMMONCONTROLSEX controls = {sizeof controls, ICC_STANDARD_CLASSES | ICC_BAR_CLASSES};
+  INITCOMMONCONTROLSEX controls = {sizeof controls, ICC_STANDARD_CLASSES | ICC_BAR_CLASSES | ICC_LISTVIEW_CLASSES};
   InitCommonControlsEx(&controls);
   HDC screen = GetDC(0);
   dpi = GetDeviceCaps(screen, LOGPIXELSY);
@@ -200,6 +292,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
   ShowWindow(window, show);
   MSG message;
   while (GetMessageW(&message, 0, 0, 0) > 0) {
+    if (IsWindow(mods_window) && IsDialogMessageW(mods_window, &message)) continue;
     if (IsDialogMessageW(window, &message)) continue;  // Tab, Enter, Escape and the underlined letters.
     TranslateMessage(&message);
     DispatchMessageW(&message);

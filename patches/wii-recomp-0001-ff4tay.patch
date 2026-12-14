@@ -338,12 +338,13 @@ index 8c397e5..6e11ace 100644
    return c->red == GX_CHANNEL_RED && c->green == GX_CHANNEL_GREEN && c->blue == GX_CHANNEL_BLUE && c->alpha == GX_CHANNEL_ALPHA;
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..190028f
+index 0000000..79b955d
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,111 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
-+// WII_RECOMP_MODS. The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
++// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bandas,comandos); without it, all of them.
++// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
 +#include <stdio.h>
 +#include <stdlib.h>
 +#include <string.h>
@@ -351,11 +352,18 @@ index 0000000..190028f
 +#include "cpu.h"
 +#include "mods.h"
 +
-+enum { BAND_COUNT = 0x2bc, BAND_RECORDS = 0x2c0, BAND_BYTES = 0x274, BAND_NAME = 0xf4, NAME_BYTES = 0x40, BAND_TEXT = 0x134,
-+       TEXT_BYTES = 0x80, MOST_BANDS = 512, MOST_LINES = 2 };
-+typedef struct { char name[NAME_BYTES], text[TEXT_BYTES]; int number, lines, too_long, used; } BandText;  // Number: which of those called the same, or -1.
-+static BandText *bands;
-+static int band_count = -1;
++enum { NAME_BYTES = 0x40, TEXT_BYTES = 0x80, MOST_TEXTS = 1024, MOST_LINES = 2, MOST_RECORDS = 1024 };
++typedef struct { char name[NAME_BYTES], text[TEXT_BYTES]; int number, lines, too_long, used; } Text;  // Number: which of those called the same, or -1.
++
++// A table of records the battle context points to, each with an English name and description.
++typedef struct {
++  const char *mod;  // Its name in WII_RECOMP_MODS_ON, and its file's without .txt.
++  uint32_t count, records, record_bytes, name, name_bytes, text;
++  Text *texts;
++  int read, text_count;
++} Table;
++static Table bands = {"bandas", 0x2bc, 0x2c0, 0x274, 0xf4, 0x40, 0x134, 0, 0, 0};
++static Table commands = {"comandos", 0x2b4, 0x2b8, 0x224, 0xc2, 0x30, 0xf2, 0, 0, 0};
 +
 +// The file is UTF-8 and the game's letters are Windows-1252. The two agree on everything up to U+00FF that has a letter.
 +static void to_game_letters(char *line) {
@@ -368,17 +376,27 @@ index 0000000..190028f
 +  *to = 0;
 +}
 +
-+static void read_bands(void) {
-+  band_count = 0;
++static int is_on(const char *mod) {
++  const char *list = getenv("WII_RECOMP_MODS_ON");
++  if (!list) return 1;
++  size_t length = strlen(mod);
++  for (const char *at = list; (at = strstr(at, mod)); at += length) {
++    if ((at == list || at[-1] == ',') && (!at[length] || at[length] == ',')) return 1;
++  }
++  return 0;
++}
++
++static void read_texts(Table *table) {
++  table->read = 1;
 +  const char *folder = getenv("WII_RECOMP_MODS");
-+  if (!folder || !*folder) return;
++  if (!folder || !*folder || !is_on(table->mod)) return;
 +  char path[1024], line[1024];
-+  snprintf(path, sizeof path, "%s/bandas.txt", folder);
++  snprintf(path, sizeof path, "%s/%s.txt", folder, table->mod);
 +  FILE *file = fopen(path, "rb");
-+  if (!file) return;
-+  bands = calloc(MOST_BANDS, sizeof *bands);
-+  BandText *now = 0;
-+  for (int first = 1; bands && fgets(line, sizeof line, file); first = 0) {
++  if (!file) { fprintf(stderr, "mods: can't open %s\n", path); return; }
++  table->texts = calloc(MOST_TEXTS, sizeof *table->texts);
++  Text *now = 0;
++  for (int first = 1; table->texts && fgets(line, sizeof line, file); first = 0) {
 +    char *text = first && !strncmp(line, "\xef\xbb\xbf", 3) ? line + 3 : line;
 +    size_t length = strcspn(text, "\r\n");
 +    while (length && text[length - 1] == ' ') length--;
@@ -388,8 +406,8 @@ index 0000000..190028f
 +    length = strlen(text);
 +    if (*text == '[' && text[length - 1] == ']') {
 +      now = 0;
-+      if (band_count == MOST_BANDS || length - 2 >= NAME_BYTES) { fprintf(stderr, "mods: the Band %s is left out\n", text); continue; }
-+      now = &bands[band_count++];
++      if (table->text_count == MOST_TEXTS || length - 2 >= NAME_BYTES) { fprintf(stderr, "mods: %s in %s.txt is left out\n", text, table->mod); continue; }
++      now = &table->texts[table->text_count++];
 +      memcpy(now->name, text + 1, length - 2);
 +      now->number = -1;
 +      char *mark = strstr(now->name, " #"), *end;
@@ -409,38 +427,43 @@ index 0000000..190028f
 +    now->lines++;
 +  }
 +  fclose(file);
-+  for (int i = 0; i < band_count; i++) {
-+    if (bands[i].too_long) fprintf(stderr, "mods: the text of [%s] has more than %d lines or %d letters, so part of it is cut\n", bands[i].name, MOST_LINES, TEXT_BYTES - 1);
++  for (int i = 0; i < table->text_count; i++) {
++    if (table->texts[i].too_long) fprintf(stderr, "mods: [%s] in %s.txt has more than %d lines or %d letters, so part of it is cut\n", table->texts[i].name, table->mod, MOST_LINES, TEXT_BYTES - 1);
 +  }
 +}
 +
-+void mods_bands_loaded(uint32_t context) {
-+  if (band_count < 0) read_bands();
-+  uint32_t records = rd32(context + BAND_RECORDS), count = rd32(context + BAND_COUNT), changed = 0;
-+  if (!band_count || !records || count > 1024) return;
++static void change_texts(Table *table, uint32_t context) {
++  if (!table->read) read_texts(table);
++  uint32_t records = rd32(context + table->records), count = rd32(context + table->count), changed = 0;
++  if (!table->text_count || !records || count > MOST_RECORDS) return;
 +  for (uint32_t i = 0; i < count; i++) {
-+    uint32_t record = records + i * BAND_BYTES;
++    uint32_t record = records + i * table->record_bytes;
 +    char name[NAME_BYTES + 1] = "";
-+    for (int n = 0; n < NAME_BYTES; n++) name[n] = (char)rd8(record + BAND_NAME + (uint32_t)n);
-+    for (int m = 0; m < band_count; m++) {
-+      if (!bands[m].lines || strcmp(bands[m].name, name) || (bands[m].number >= 0 && (uint32_t)bands[m].number != i)) continue;
-+      for (int n = 0; n < TEXT_BYTES; n++) wr8(record + BAND_TEXT + (uint32_t)n, (uint8_t)bands[m].text[n]);
-+      bands[m].used = 1, changed++;
++    for (uint32_t n = 0; n < table->name_bytes; n++) name[n] = (char)rd8(record + table->name + n);
++    for (int m = 0; m < table->text_count; m++) {
++      Text *text = &table->texts[m];
++      if (!text->lines || strcmp(text->name, name) || (text->number >= 0 && (uint32_t)text->number != i)) continue;
++      for (uint32_t n = 0; n < TEXT_BYTES; n++) wr8(record + table->text + n, (uint8_t)text->text[n]);
++      text->used = 1, changed++;
 +    }
 +  }
-+  fprintf(stderr, "mods: %u of %u Band texts changed\n", changed, count);
-+  for (int m = 0; m < band_count; m++) if (!bands[m].used) fprintf(stderr, "mods: there's no Band called [%s]\n", bands[m].name);
++  fprintf(stderr, "mods: %s: %u of %u texts changed\n", table->mod, changed, count);
++  for (int m = 0; m < table->text_count; m++) if (!table->texts[m].used) fprintf(stderr, "mods: %s.txt: the game has no [%s]\n", table->mod, table->texts[m].name);
 +}
++
++void mods_bands_loaded(uint32_t context) { change_texts(&bands, context); }
++void mods_commands_loaded(uint32_t context) { change_texts(&commands, context); }
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..853f3de
+index 0000000..50cfa8b
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,4 @@
+@@ -0,0 +1,5 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
 +void mods_bands_loaded(uint32_t context);  // After the game fills its Band records.
++void mods_commands_loaded(uint32_t context);  // After it fills its command definitions.
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
 new file mode 100644
 index 0000000..2c7fadf

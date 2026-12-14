@@ -55,6 +55,40 @@ index 3c5e6c9..6b6afcb 100644
  // What happened to the ring since the last call, for the once-a-second report (debug.c):
  // how often it ran dry, the samples of silence played for that, the samples dropped as
  // it was full, how often the DMA's clock let time go, and the least and most it held
+diff --git a/recomp/runtime/console.c b/recomp/runtime/console.c
+index e03899f..90496a8 100644
+--- a/recomp/runtime/console.c
++++ b/recomp/runtime/console.c
+@@ -161,6 +161,8 @@ void console_remember(char **arguments) { started_with = arguments; }
+ // commands thread and the window still use them, which crashed on Linux after
+ // everything was saved. _exit runs no atexit handlers, so each one the runtime registers
+ // is called here too (test_recomp_runtime.py checks none is missing).
++int console_exit_code;
++
+ void console_power_off(const char *how) {
+   fprintf(stderr, "console: turning %s\n", how);
+   files_save_all();
+@@ -173,7 +175,7 @@ void console_power_off(const char *how) {
+ #endif
+   fflush(stdout);
+   fflush(stderr);
+-  _exit(0);
++  _exit(console_exit_code);
+ }
+ 
+ void console_hot_reset(void) {
+diff --git a/recomp/runtime/console.h b/recomp/runtime/console.h
+index bec2770..28d53be 100644
+--- a/recomp/runtime/console.h
++++ b/recomp/runtime/console.h
+@@ -28,6 +28,7 @@ int console_running(void);
+ void console_remember(char **arguments);
+ 
+ // Turns the console off: writes out open files, then exits. `how` is for the log.
++extern int console_exit_code;  // What the program ends with as the console turns off: 0, or what asks its launcher for something.
+ void console_power_off(const char *how) __attribute__((noreturn));
+ 
+ // A hot reset, which starts the whole Wii again: the Wii Menu on a console, or the same
 diff --git a/recomp/runtime/gx.h b/recomp/runtime/gx.h
 index ce6e63d..4299415 100644
 --- a/recomp/runtime/gx.h
@@ -549,13 +583,14 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..28c9900
+index 0000000..e463a0d
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,207 @@
+@@ -0,0 +1,226 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
++#include <stdatomic.h>
 +#include <stdio.h>
 +#include <stdlib.h>
 +#include <string.h>
@@ -587,7 +622,23 @@ index 0000000..28c9900
 +  *to = 0;
 +}
 +
++// What the options changed since the start. The window's thread adds here and the game's reads.
++enum { MOST_CHANGED = 64, MOD_NAME_BYTES = 32 };
++static struct { char mod[MOD_NAME_BYTES]; atomic_int on; } changed_mods[MOST_CHANGED];
++static atomic_int changed_count;
++
++void mods_set(const char *mod, int on) {
++  int count = atomic_load(&changed_count);
++  for (int i = 0; i < count; i++) if (!strcmp(changed_mods[i].mod, mod)) { atomic_store(&changed_mods[i].on, on); return; }
++  if (count == MOST_CHANGED) return;
++  snprintf(changed_mods[count].mod, MOD_NAME_BYTES, "%s", mod);
++  atomic_store(&changed_mods[count].on, on);
++  atomic_store(&changed_count, count + 1);
++}
++
 +static int is_on(const char *mod) {
++  int count = atomic_load(&changed_count);
++  for (int i = 0; i < count; i++) if (!strcmp(changed_mods[i].mod, mod)) return atomic_load(&changed_mods[i].on);
 +  const char *list = getenv("WII_RECOMP_MODS_ON");
 +  if (!list) return 1;
 +  size_t length = strlen(mod);
@@ -672,15 +723,11 @@ index 0000000..28c9900
 +  const char *mod;  // Its name in WII_RECOMP_MODS_ON.
 +  uint32_t spell, command;
 +  const char *before, *after;  // In the command's description, if it's there.
-+  int on;  // 0 until it's looked up, then 1 or -1.
 +} OnBosses;
-+static OnBosses sight = {"piercing_sight", DISPEL, 0x28, " (not bosses)", "", 0};
-+static OnBosses analyze = {"analyze", LIBRA, 0x15, "Bosses only show ?\?\?\?/?\?\?\?.", "Works on bosses too.", 0};
++static OnBosses sight = {"piercing_sight", DISPEL, 0x28, " (not bosses)", ""};
++static OnBosses analyze = {"analyze", LIBRA, 0x15, "Bosses only show ?\?\?\?/?\?\?\?.", "Works on bosses too."};
 +
-+static int works(OnBosses *change) {
-+  if (!change->on) change->on = getenv("WII_RECOMP_MODS") && is_on(change->mod) ? 1 : -1;
-+  return change->on > 0;
-+}
++static int works(const OnBosses *change) { return getenv("WII_RECOMP_MODS") && is_on(change->mod); }
 +
 +uint32_t mods_spell_flags(uint32_t flags, uint32_t spell) {
 +  return (spell == sight.spell && works(&sight)) || (spell == analyze.spell && works(&analyze)) ? flags | AFFECTS_BOSSES : flags;
@@ -690,9 +737,17 @@ index 0000000..28c9900
 +
 +// The game has one quicksave, and forgets it once a game is loaded: byte 0xBA of system.bin, set by the quicksave.
 +uint32_t mods_quicksave_left(void) {
-+  static int on = -1;
-+  if (on < 0) on = getenv("WII_RECOMP_MODS") && is_on("quicksave");
-+  return (uint32_t)on;
++  return getenv("WII_RECOMP_MODS") && is_on("quicksave");
++}
++
++// The table 0x801B9B68 has how long a step takes: 50 walking (index 4) and 35 running (5). Walking gets 36 (8).
++// Running gets 20, as the fastest in the table, 12, is too fast to steer. The table has no 20, but the game only uses the
++// index to read a word from there on, and 182 words on there is a constant 20 in the game's data (0x801B9E40).
++enum { STEP_TABLE = 0x801b9b68, WALKING = 4, RUNNING = 5, WALKING_FASTER = 8, RUNNING_FASTER = 182, RUNNING_TIME = 20, RUNNING_OTHERWISE = 3 };
++uint32_t mods_step(uint32_t speed) {
++  if ((speed != WALKING && speed != RUNNING) || !getenv("WII_RECOMP_MODS") || !is_on("walk_speed")) return speed;
++  if (speed == WALKING) return WALKING_FASTER;
++  return rd32(STEP_TABLE + RUNNING_FASTER * 4) == RUNNING_TIME ? RUNNING_FASTER : RUNNING_OTHERWISE;
 +}
 +
 +// Ceodore's Challenge Dungeon. His tale has all of it (maps 109-115) and the room of Challengingway before it (3707),
@@ -713,9 +768,7 @@ index 0000000..28c9900
 +}
 +
 +uint32_t mods_map_bytes(uint32_t map, uint32_t bytes) {
-+  static int on = -1;
-+  if (on < 0) on = getenv("WII_RECOMP_MODS") && is_on("ceodore_dungeon");
-+  if (!on || !map) return 0;
++  if (!map || !getenv("WII_RECOMP_MODS") || !is_on("ceodore_dungeon")) return 0;
 +  if (bytes == MIST_CAVE_BYTES && map_print(map, bytes) == 0xfa2cbcf7u) return bytes + sizeof door;
 +  if (bytes == ROOM_BYTES && map_print(map, bytes) == 0xe1200f6du) return bytes - sizeof if_flag + sizeof always;
 +  return 0;
@@ -762,13 +815,14 @@ index 0000000..28c9900
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..fbe2385
+index 0000000..b92e133
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,11 @@
+@@ -0,0 +1,13 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
++void mods_set(const char *mod, int on);  // While the game runs, for those that look each time. Any one thread.
 +void mods_bands_loaded(uint32_t context);  // After the game fills its Band records.
 +void mods_commands_loaded(uint32_t context);  // After it fills its command definitions.
 +uint32_t mods_spell_flags(uint32_t flags, uint32_t spell);  // The flags of a spell cast on a boss (record+0xB8).
@@ -776,13 +830,14 @@ index 0000000..fbe2385
 +uint32_t mods_map_bytes(uint32_t map, uint32_t bytes);  // The size of a map once changed, or 0 to leave it as it is.
 +void mods_map_change(uint32_t to, uint32_t map, uint32_t bytes);  // Writes it there.
 +uint32_t mods_quicksave_left(void);  // Whether the quicksave is still there after a game is loaded.
++uint32_t mods_step(uint32_t speed);  // How fast the player's character takes a step: an index of the game's table.
 +uint32_t mods_scan_boss(uint32_t boss);  // Whether Libra and Bestiary do, to hide its HP.
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
 new file mode 100644
-index 0000000..55673c0
+index 0000000..5d5075f
 --- /dev/null
 +++ b/recomp/runtime/options.h
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,31 @@
 +// The options over the game. options_screen.c draws them as one of the game's own menus;
 +// options_win.c keeps them in the .ini file, and has a plain menu for before the game has
 +// drawn any letters.
@@ -794,11 +849,15 @@ index 0000000..55673c0
 +int options_menu(struct GLFWwindow *window, int fullscreen);  // The plain menu. Returns whether full screen is wanted.
 +void options_keep(const char *key, const char *word);
 +void options_keep_fullscreen(int on);
++void options_restarting(void);
++enum { OPTIONS_RESTART_CODE = 77 };  // What the game ends with to be started again. The launcher knows it too.
 +
 +// From the window's thread, except where it says otherwise.
 +int options_screen_ready(void);  // The game has drawn its letters, and the backend can show the screen.
 +int options_screen_shown(void);
 +void options_screen_open(int fullscreen);  // The game gets no buttons until it's closed.
++void options_screen_close(void);
++int options_screen_restart_wanted(void);
 +int options_screen_press(uint32_t button, int fullscreen);  // One of input.h's. Returns whether full screen is wanted.
 +
 +// From the drawing thread. Each texture of the game's as it's read, and the one drawn in its place, if any.
@@ -812,10 +871,10 @@ index 0000000..55673c0
 +void window_pad_buttons(uint32_t held, int toggle);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..a18cb55
+index 0000000..71504de
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,292 @@
+@@ -0,0 +1,427 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and blue.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -828,12 +887,14 @@ index 0000000..a18cb55
 +#include "audio.h"
 +#include "gx.h"
 +#include "input.h"
++#include "mods.h"
 +#include "options.h"
 +
 +// Measured in the pixels the game's menus are made of: 400 by 228 to the screen.
-+enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, TOP = 112, ROW = 14, PADDING = 8, GAP = 2, NOTE_TOP_HEIGHT = 24 };
-+enum { FILTER, SATURATION, RESOLUTION, VOLUME, FULL, ROWS };
-+enum { ROWS_HEIGHT = ROWS * ROW + 2 * PADDING, HEIGHT = ROWS_HEIGHT + GAP + NOTE_TOP_HEIGHT };
++enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, UNDER = 6, ROW = 14, PADDING = 8, GAP = 2, LINE = 11 };
++enum { FILTER, SATURATION, RESOLUTION, VOLUME, FULL, MODS, RESTART, ROWS };
++enum { PAGE_OPTIONS, PAGE_MODS, PAGE_RESTART };
++enum { NO, YES, ANSWERS, ROWS_SEEN = 8, MOST_MODS = 64, MOD_NOTE_LINES = 3 };
 +enum { CELL = 24, CELLS = 21, SHEET = 512, LETTERS = 224, HAND = 36, STEP = 10, MOST_SATURATION = 200, MOST_VOLUME = 100 };
 +static const float TEXEL = 0.425f;  // One of the sheet's or the hand's, in the menus' pixels.
 +
@@ -846,7 +907,14 @@ index 0000000..a18cb55
 +enum { FILTER_COUNT = sizeof filters / sizeof *filters, SCALE_COUNT = sizeof scales / sizeof *scales };
 +
 +static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-+static int shown, row, full, scale;
++static int shown, page, row, first_row, full, scale, restart_wanted;
++
++// The mods, as the launcher lists them in WII_RECOMP_MODS_LIST: a line each, with | between
++// its key in the .ini file, its name in mods.c, whether it's on, whether it can change while
++// the game runs, its label and what it does.
++typedef struct { const char *key, *mod, *label, *note; int on, started_on, live; } Mod;
++static Mod mods[MOST_MODS];
++static int mod_count = -1;
 +static unsigned version = 1;  // Goes up with every change, so a picture is only made again after one.
 +static int drawable;  // The drawing thread has asked, so this backend can show it.
 +
@@ -901,10 +969,42 @@ index 0000000..a18cb55
 +  return now;
 +}
 +
++// Called with the lock held.
++static void read_mods(void) {
++  const char *given = getenv("WII_RECOMP_MODS_LIST");
++  char *list = given ? strdup(given) : 0;  // Kept, as the mods point into it.
++  mod_count = 0;
++  for (char *line = list, *next; line && *line && mod_count < MOST_MODS; line = next) {
++    char *parts[6] = {line};
++    int count = 1;
++    if ((next = strchr(line, '\n'))) *next++ = 0;
++    for (char *at = line; count < 6 && (at = strchr(at, '|')); count++) *at++ = 0, parts[count] = at;
++    if (count < 6) continue;
++    int on = *parts[2] == '1';
++    mods[mod_count++] = (Mod){.key = parts[0], .mod = parts[1], .label = parts[4], .note = parts[5], .on = on, .started_on = on, .live = *parts[3] == '1'};
++  }
++}
++
++static int waits(const Mod *mod) { return !mod->live && mod->on != mod->started_on; }
++static int scale_waits(void) { return scale * gx_scale_denominator != gx_scale_numerator; }
++static int restart_needed(void) {
++  int needed = scale_waits();
++  for (int i = 0; i < mod_count; i++) needed |= waits(&mods[i]);
++  return needed;
++}
++
++int options_screen_restart_wanted(void) {
++  pthread_mutex_lock(&lock);
++  int wanted = restart_wanted;
++  pthread_mutex_unlock(&lock);
++  return wanted;
++}
++
 +void options_screen_open(int fullscreen) {
 +  pthread_mutex_lock(&lock);
++  if (mod_count < 0) read_mods();
 +  if (!scale) scale = gx_scale_denominator == 1 && gx_scale_numerator <= SCALE_COUNT ? gx_scale_numerator : SCALE_COUNT;
-+  shown = 1, row = 0, full = fullscreen, version++;
++  shown = 1, page = PAGE_OPTIONS, row = first_row = 0, full = fullscreen, version++;
 +  pthread_mutex_unlock(&lock);
 +  input_block(1);
 +}
@@ -912,6 +1012,12 @@ index 0000000..a18cb55
 +static void close_screen(void) {
 +  shown = 0, version++;
 +  input_block(0);
++}
++
++void options_screen_close(void) {
++  pthread_mutex_lock(&lock);
++  if (shown) close_screen();
++  pthread_mutex_unlock(&lock);
 +}
 +
 +static int filter_index(void) {
@@ -927,6 +1033,13 @@ index 0000000..a18cb55
 +// Called with the lock held.
 +static void change(int way) {
 +  char word[16];
++  if (page == PAGE_MODS) {
++    Mod *mod = &mods[row];
++    mod->on = !mod->on;
++    options_keep(mod->key, mod->on ? "yes" : "no");
++    if (mod->live) mods_set(mod->mod, mod->on);
++    return;
++  }
 +  if (row == FILTER) {
 +    const Choice *next = &filters[(filter_index() + way + FILTER_COUNT) % FILTER_COUNT];
 +    gx_choose_pixel_filter(next->value);
@@ -943,18 +1056,35 @@ index 0000000..a18cb55
 +    audio_set_volume(stepped(audio_volume(), way, MOST_VOLUME));
 +    snprintf(word, sizeof word, "%d", audio_volume());
 +    options_keep("volume", word);
-+  } else full = !full;
++  } else if (row == FULL) full = !full;
++}
++
++static int page_rows(void) { return page == PAGE_OPTIONS ? ROWS : page == PAGE_MODS ? mod_count : ANSWERS; }
++
++static void go_to(int new_page, int new_row) { page = new_page, row = new_row, first_row = 0; }
++
++static void accept(void) {
++  if (page == PAGE_OPTIONS && row == MODS) { if (mod_count) go_to(PAGE_MODS, 0); }
++  else if (page == PAGE_OPTIONS && row == RESTART) go_to(PAGE_RESTART, NO);
++  else if (page == PAGE_RESTART && row == YES) restart_wanted = 1, close_screen();
++  else if (page == PAGE_RESTART) go_to(PAGE_OPTIONS, RESTART);
++  else change(1);
 +}
 +
 +int options_screen_press(uint32_t button, int fullscreen) {
 +  pthread_mutex_lock(&lock);
 +  if (shown) {
 +    full = fullscreen;
-+    if (button & BUTTON_B) close_screen();
-+    else if (button & BUTTON_UP) row = (row + ROWS - 1) % ROWS;
-+    else if (button & BUTTON_DOWN) row = (row + 1) % ROWS;
-+    else if (button & BUTTON_LEFT) change(-1);
-+    else if (button & (BUTTON_RIGHT | BUTTON_A)) change(1);
++    int rows = page_rows();
++    if (button & BUTTON_B) {
++      if (page == PAGE_OPTIONS) close_screen();
++      else go_to(PAGE_OPTIONS, page == PAGE_MODS ? MODS : RESTART);
++    } else if (button & BUTTON_UP) row = (row + rows - 1) % rows;
++    else if (button & BUTTON_DOWN) row = (row + 1) % rows;
++    else if (button & BUTTON_A) accept();
++    else if ((button & (BUTTON_LEFT | BUTTON_RIGHT)) && page != PAGE_RESTART) change(button & BUTTON_LEFT ? -1 : 1);
++    if (row < first_row) first_row = row;
++    if (row >= first_row + ROWS_SEEN) first_row = row - ROWS_SEEN + 1;
 +    fullscreen = full;
 +    version++;
 +  }
@@ -1058,33 +1188,97 @@ index 0000000..a18cb55
 +  box(c, x + 0.5f, y + 0.5f, x + 0.5f + (LONG - 1) * part, y + 3.5f, GRAY(0xe0));
 +}
 +
-+static void draw_all(Canvas *c) {
-+  static const char *const names[ROWS] = {"Filter", "Saturation", "Resolution", "Volume", "Full Screen"};
-+  enum { NAME_X = 28, VALUE_X = 120, BAR_X = 160 };
++#define WHITE GRAY(0xff)
++#define YELLOW 0xff00ffffu
++enum { NAME_X = 28, VALUE_X = 120, BAR_X = 160, MOD_VALUE_X = 205, MOD_WAITS_X = 235, NOTE_X = 10 };
++
++static int rows_seen(void) { return page == PAGE_RESTART ? ANSWERS + 1 : page_rows() < ROWS_SEEN ? page_rows() : ROWS_SEEN; }  // With the question over the answers.
++static int rows_height(void) { return rows_seen() * ROW + 2 * PADDING; }
++static int note_height(void) { return (page == PAGE_MODS ? MOD_NOTE_LINES : 1) * LINE + 13; }
++
++// Breaks the text at its spaces to fit the width, in at most this many lines.
++static void note_at(Canvas *c, float x, float y, float width, int lines, const char *text) {
++  char line[160];
++  while (*text && lines-- > 0) {
++    size_t fits = 0, at = 0;
++    float used = 0;
++    for (; text[at] && at < sizeof line - 1; at++) {
++      if (text[at] == ' ') fits = at;
++      used += advances[(uint8_t)text[at] - ' '] * TEXEL;
++      if (used > width) break;
++    }
++    if (!text[at] || !fits) fits = at;
++    if (!fits) return;
++    memcpy(line, text, fits), line[fits] = 0;
++    text_at(c, x, y, line, WHITE);
++    text += fits;
++    while (*text == ' ') text++;
++    y += LINE;
++  }
++}
++
++static const char *draw_options(Canvas *c) {
++  static const char *const names[ROWS] = {"Filter", "Saturation", "Resolution", "Volume", "Full Screen", "Mods", "Restart Game"};
 +  char text[64];
-+  const char *note = "";
-+  window_at(c, 0, ROWS_HEIGHT);
-+  window_at(c, ROWS_HEIGHT + GAP, NOTE_TOP_HEIGHT);
 +  for (int i = 0; i < ROWS; i++) {
 +    float y = (float)(PADDING + i * ROW) + 2;
 +    const char *value = text;
-+    text_at(c, NAME_X, y, names[i], GRAY(0xff));
++    uint32_t color = WHITE;
++    text_at(c, NAME_X, y, names[i], WHITE);
 +    if (i == FILTER) value = filters[filter_index()].label;
 +    else if (i == SATURATION) snprintf(text, sizeof text, "%d %%", gx_saturation()), bar_at(c, BAR_X, y + 3, (float)gx_saturation() / MOST_SATURATION);
-+    else if (i == RESOLUTION) value = scales[scale - 1];
-+    else if (i == VOLUME) snprintf(text, sizeof text, "%d %%", audio_volume()), bar_at(c, BAR_X, y + 3, (float)audio_volume() / MOST_VOLUME);
-+    else value = full ? "On" : "Off";
-+    text_at(c, VALUE_X, y, value, GRAY(0xff));
++    else if (i == RESOLUTION) {
++      value = scales[scale - 1];
++      if (scale_waits()) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
++    } else if (i == VOLUME) snprintf(text, sizeof text, "%d %%", audio_volume()), bar_at(c, BAR_X, y + 3, (float)audio_volume() / MOST_VOLUME);
++    else if (i == FULL) value = full ? "On" : "Off";
++    else if (i == MODS) {
++      int on = 0;
++      for (int m = 0; m < mod_count; m++) on += mods[m].on;
++      snprintf(text, sizeof text, "%d of %d on", on, mod_count);
++    } else value = restart_needed() ? "To apply the changes" : "", color = YELLOW;
++    text_at(c, VALUE_X, y, value, color);
 +  }
-+  if (row == FILTER) note = filters[filter_index()].note;
-+  else if (row == SATURATION) note = "Strength of the colors. 100 % is the original.";
-+  else if (row == RESOLUTION) note = scale * gx_scale_denominator == gx_scale_numerator ? "Size of the picture." : "Changes the next time you start the game.";
-+  else if (row == VOLUME) note = "Music and sound effects.";
-+  else note = "F11 also changes it.";
-+  text_at(c, 10, ROWS_HEIGHT + GAP + 7, note, GRAY(0xff));
-+  static const char close[] = "B: Close";
-+  text_at(c, WIDTH - 10 - text_width(close), ROWS_HEIGHT + GAP + 7, close, 0xff00ffffu);
-+  hand_at(c, 10, (float)(PADDING + row * ROW) - 1);
++  switch (row) {
++  case FILTER: return filters[filter_index()].note;
++  case SATURATION: return "Strength of the colors. 100 % is the original.";
++  case RESOLUTION: return scale_waits() ? "Changes when you restart the game." : "Size of the picture.";
++  case VOLUME: return "Music and sound effects.";
++  case FULL: return "F11 also changes it.";
++  case MODS: return "Choose the changes to the game.";
++  default: return "Starts the game again, with the changes applied.";
++  }
++}
++
++static const char *draw_mods(Canvas *c) {
++  static char note[512];
++  for (int i = 0; i < rows_seen(); i++) {
++    const Mod *mod = &mods[first_row + i];
++    float y = (float)(PADDING + i * ROW) + 2;
++    text_at(c, NAME_X, y, mod->label, WHITE);
++    text_at(c, MOD_VALUE_X, y, mod->on ? "On" : "Off", WHITE);
++    if (waits(mod)) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
++  }
++  snprintf(note, sizeof note, "%s%s", mods[row].note, mods[row].live ? "" : " Needs a restart.");
++  return note;
++}
++
++static const char *draw_restart(Canvas *c) {
++  static const char *const answers[ANSWERS] = {"No", "Yes"};
++  text_at(c, NAME_X, PADDING + 2, "Restart the game?", WHITE);
++  for (int i = 0; i < ANSWERS; i++) text_at(c, NAME_X, (float)(PADDING + (i + 1) * ROW) + 2, answers[i], WHITE);
++  return "What you haven't saved will be lost.";
++}
++
++static void draw_all(Canvas *c) {
++  const char *back = page == PAGE_OPTIONS ? "B: Close" : "B: Back";
++  float under = (float)(rows_height() + GAP);
++  window_at(c, 0, (float)rows_height());
++  window_at(c, under, (float)note_height());
++  const char *note = page == PAGE_OPTIONS ? draw_options(c) : page == PAGE_MODS ? draw_mods(c) : draw_restart(c);
++  note_at(c, NOTE_X, under + 7, WIDTH - 2 * NOTE_X - 45, page == PAGE_MODS ? MOD_NOTE_LINES : 1, note);
++  text_at(c, WIDTH - NOTE_X - text_width(back), under + (float)note_height() - 17, back, YELLOW);
++  hand_at(c, 10, (float)(PADDING + (row - first_row + (page == PAGE_RESTART)) * ROW) - 1);
 +}
 +
 +int options_screen_picture(int width, int height, OptionsPicture *out) {
@@ -1096,24 +1290,24 @@ index 0000000..a18cb55
 +  float across = (float)width / ACROSS, down = (float)height / DOWN;
 +  if (made != version || c.across != across || c.down != down) {
 +    c.across = across, c.down = down;
-+    c.width = at_x(&c, WIDTH), c.height = at_y(&c, HEIGHT);
++    c.width = at_x(&c, WIDTH), c.height = at_y(&c, (float)(rows_height() + GAP + note_height()));
 +    uint32_t *larger = realloc(c.pixels, (size_t)c.width * (size_t)c.height * 4);
 +    if (!larger) { pthread_mutex_unlock(&lock); return 0; }
 +    c.pixels = larger;
 +    draw_all(&c);
 +    made = version;
 +  }
-+  *out = (OptionsPicture){.pixels = c.pixels, .version = made, .x = at_x(&c, LEFT), .y = at_y(&c, TOP), .width = c.width, .height = c.height,
-+                          .rows = {{0, at_y(&c, ROWS_HEIGHT)}, {at_y(&c, ROWS_HEIGHT + GAP), c.height}}};
++  *out = (OptionsPicture){.pixels = c.pixels, .version = made, .x = at_x(&c, LEFT), .y = height - at_y(&c, UNDER) - c.height, .width = c.width, .height = c.height,
++                          .rows = {{0, at_y(&c, (float)rows_height())}, {at_y(&c, (float)(rows_height() + GAP)), c.height}}};
 +  pthread_mutex_unlock(&lock);
 +  return 1;
 +}
 diff --git a/recomp/runtime/options_win.c b/recomp/runtime/options_win.c
 new file mode 100644
-index 0000000..c644a6e
+index 0000000..f4ae60b
 --- /dev/null
 +++ b/recomp/runtime/options_win.c
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,124 @@
 +// The options on Windows: where they are kept, and the plain menu F1 opens until the game has
 +// drawn the letters its own-looking one needs (options_screen.c).
 +// WII_RECOMP_OPTIONS names the .ini file the choices are kept in (section [settings]),
@@ -1167,6 +1361,9 @@ index 0000000..c644a6e
 +}
 +
 +int options_available(void) { return *file != 0; }
++
++// The window that's about to go hands the front over, or the next game's could open behind another program's.
++void options_restarting(void) { AllowSetForegroundWindow(ASFW_ANY); }
 +
 +static HMENU choices(const Choice *list, int count, int first, int now) {
 +  HMENU menu = CreatePopupMenu();
@@ -1230,6 +1427,7 @@ index 0000000..c644a6e
 +#include "options.h"
 +int options_start(void) { return 0; }
 +int options_available(void) { return 0; }
++void options_restarting(void) {}
 +void options_keep(const char *key, const char *word) { (void)key; (void)word; }
 +void options_keep_fullscreen(int on) { (void)on; }
 +int options_menu(struct GLFWwindow *window, int fullscreen) { (void)window; return fullscreen; }
@@ -1422,7 +1620,7 @@ index 0000000..14b86dd
 +// The replacement for a texture, with its size and levels, or 0 for none. The caller frees it.
 +uint8_t *textures_replace(const uint8_t *rgba, unsigned format, unsigned *width, unsigned *height, unsigned *levels);
 diff --git a/recomp/runtime/window.c b/recomp/runtime/window.c
-index 0785f13..9ef934c 100644
+index 0785f13..9cc7bd6 100644
 --- a/recomp/runtime/window.c
 +++ b/recomp/runtime/window.c
 @@ -22,6 +22,7 @@
@@ -1444,7 +1642,7 @@ index 0785f13..9ef934c 100644
 +}
 +
 +static void toggle_options(void) {
-+  if (options_screen_shown()) want_fullscreen(options_screen_press(BUTTON_B, fullscreen));
++  if (options_screen_shown()) options_screen_close();
 +  else if (options_available() && options_screen_ready()) options_screen_open(fullscreen);
 +  else want_fullscreen(options_menu(window, fullscreen));
 +}
@@ -1515,3 +1713,21 @@ index 0785f13..9ef934c 100644
    glfwSetKeyCallback(window, on_key);
    glfwSetCursorPosCallback(window, on_mouse_move);
    glfwSetMouseButtonCallback(window, on_mouse_button);
+@@ -218,11 +271,15 @@ static void on_stop_signal(int number) {
+ void window_run(void) {
+   signal(SIGTERM, on_stop_signal);
+   signal(SIGINT, on_stop_signal);
+-  while (!glfwWindowShouldClose(window) && !stop_signal) {
++  while (!glfwWindowShouldClose(window) && !stop_signal && !options_screen_restart_wanted()) {
+     glfwWaitEventsTimeout(pads_wait_seconds());
+     pads_poll();
+   }
+-  if (stop_signal) fprintf(stderr, "console: asked to stop (signal %d)\n", (int)stop_signal);
++  if (options_screen_restart_wanted()) {
++    fprintf(stderr, "console: asked to start again from the options\n");
++    console_exit_code = OPTIONS_RESTART_CODE;
++    options_restarting();
++  } else if (stop_signal) fprintf(stderr, "console: asked to stop (signal %d)\n", (int)stop_signal);
+   else fprintf(stderr, "console: the window was asked to close\n");  // By the window system: its close button, or a program closing it.
+   if (power_button_press()) {
+     fprintf(stderr, "console: the power button is pressed\n");

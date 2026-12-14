@@ -52,6 +52,13 @@ for function, returns in ((0x80033A8C, (0x80034470, 0x800345E0, 0x800348A4, 0x80
     for back in returns:
         call = 'cpu.lr = 0x%08xu; f_800d9bd4();' % back
         PATCHES[function] += (call, call + ' if (mods_quicksave_left()) cpu.r[3] = 0;', 'uint32_t mods_quicksave_left(void);')
+# Each step of the character the player moves (kind 4, in 0x8001FE18 and its other entries): 0x80020114 and 0x80020128
+# set how long it takes, an index of the table 0x801B9B68: 5 running, 4 walking.
+for function in (0x8001FE18, 0x8001FEC0, 0x8001FEE8, 0x80020004, 0x80020008, 0x80020014, 0x8002002C, 0x80020030):
+    PATCHES[function] = ()
+    for register in (22, 23):
+        PATCHES[function] += ('wr32((cpu.r[29] + 56), cpu.r[%d]);' % register, 'wr32((cpu.r[29] + 56), mods_step(cpu.r[%d]));' % register,
+                              'uint32_t mods_step(uint32_t);')
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):

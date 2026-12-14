@@ -25,21 +25,24 @@ static const Choice scales[] = {
   {L"3", L"3", L"3x  (1920 × 1368)", 0}, {L"4", L"4", L"4x  (2560 × 1824)", 0}};
 
 // The mods. A new one is a line here: its key in settings.ini, its name in WII_RECOMP_MODS_ON, and the file it's edited in;
-// one of pictures has the folder of its textures instead of those two.
-typedef struct { const wchar_t *key, *mod, *file, *label, *note, *textures; } Mod;
+// one of pictures has the folder of its textures instead of those two. Live: it can change while the game runs (mods.c
+// looks each time), without a restart. The options in the game (F1) list them from here too, so no | in the texts.
+typedef struct { const wchar_t *key, *mod, *file, *label, *note, *textures; int live; } Mod;
 static const Mod mods[] = {
   {L"mod_bands", L"bands", L"mods\\bands.txt", L"Band descriptions",
    L"The 83 Band descriptions say what each character does: damage, elements, spells and chances. Text only, the game plays the same."},
   {L"mod_commands", L"commands", L"mods\\commands.txt", L"Command descriptions",
    L"43 command descriptions (Status menu, Abilities page) say what they really do. Text only, the game plays the same."},
   {L"mod_piercing_sight", L"piercing_sight", 0, L"Piercing Sight works on bosses",
-   L"Both its Dispel and its elemental weakness can work on bosses, with the usual chances. The Dispel spell works on them too. Changes the game's balance."},
+   L"Both its Dispel and its elemental weakness can work on bosses, with the usual chances. The Dispel spell works on them too. Changes the game's balance.", .live = 1},
   {L"mod_analyze", L"analyze", 0, L"Analyze works on bosses",
-   L"Analyze, Libra and Bestiary show the HP and the weaknesses of bosses, instead of question marks. Changes the game's balance."},
+   L"Analyze, Libra and Bestiary show the HP and the weaknesses of bosses, instead of question marks. Changes the game's balance.", .live = 1},
   {L"mod_quicksave", L"quicksave", 0, L"Permanent Quicksave",
-   L"The quicksave doesn't disappear after loading a game: it stays until you make another one."},
+   L"The quicksave doesn't disappear after loading a game: it stays until you make another one.", .live = 1},
+  {L"mod_walk_speed", L"walk_speed", 0, L"Faster walking",
+   L"You walk about as fast as you used to run, and run faster still. Only the character you move.", .live = 1},
   {L"mod_ceodore_dungeon", L"ceodore_dungeon", 0, L"Ceodore's Challenge Dungeon",
-   L"Ceodore's Tale has a Challenge Dungeon that can't be reached. This puts back its door, in the south of Mist Cave B1."},
+   L"Ceodore's Tale has a Challenge Dungeon that can't be reached. This puts back its door, in the south of Mist Cave B1.", .live = 1},
 };
 enum { MOD_COUNT = sizeof mods / sizeof *mods };
 
@@ -77,16 +80,23 @@ static int read_saturation(void) {
   return percent < 0 ? 0 : percent > 200 ? 200 : percent;
 }
 
-static int play(HWND owner) {
+enum { RESTART_CODE = 77 };  // The game ends with it to be started again: OPTIONS_RESTART_CODE in the runtime's options.h.
+
+static int play_once(HWND owner, int again) {
   wchar_t volume[8], saturation[8];
   swprintf(saturation, 8, L"%d", read_saturation());
   SetEnvironmentVariableW(L"WII_RECOMP_SATURATION", saturation);
   swprintf(volume, 8, L"%d", read_volume());
   SetEnvironmentVariableW(L"WII_RECOMP_VOLUME", volume);
   wchar_t on[1024] = L"", textures[1024] = L"";
+  static wchar_t list[16384];
+  *list = 0;
   if (read_text()) wcscat(textures, L"data/textures/text");
   for (int i = 0; i < MOD_COUNT; i++) {
-    if (!read_yes(mods[i].key, L"yes")) continue;
+    int wanted = read_yes(mods[i].key, L"yes");
+    size_t used = wcslen(list);
+    swprintf(list + used, sizeof list / sizeof *list - used, L"%ls|%ls|%d|%d|%ls|%ls\n", mods[i].key, mods[i].mod ? mods[i].mod : L"", wanted, mods[i].live, mods[i].label, mods[i].note);
+    if (!wanted) continue;
     if (mods[i].textures) {
       if (*textures) wcscat(textures, L";");
       wcscat(textures, mods[i].textures);
@@ -95,8 +105,10 @@ static int play(HWND owner) {
     if (*on) wcscat(on, L",");
     wcscat(on, mods[i].mod);
   }
-  SetEnvironmentVariableW(L"WII_RECOMP_MODS", *on ? L"mods" : 0);
-  SetEnvironmentVariableW(L"WII_RECOMP_MODS_ON", *on ? on : 0);
+  SetEnvironmentVariableW(L"WII_RECOMP_MODS", L"mods");
+  SetEnvironmentVariableW(L"WII_RECOMP_MODS_ON", *on ? on : L"none");  // Without it, all of them would be on.
+  SetEnvironmentVariableW(L"WII_RECOMP_MODS_LIST", list);
+  SetEnvironmentVariableW(L"WII_RECOMP_FRONT", again ? L"1" : 0);
   SetEnvironmentVariableW(L"WII_RECOMP_SAVES", L"saves");
   SetEnvironmentVariableW(L"WII_RECOMP_CONTROLLERS", L"controllers.ini");
   SetEnvironmentVariableW(L"WII_RECOMP_OPTIONS", L"settings.ini");
@@ -120,11 +132,17 @@ static int play(HWND owner) {
   DWORD code = 0;
   GetExitCodeProcess(game.hProcess, &code);
   CloseHandle(game.hThread), CloseHandle(game.hProcess), CloseHandle(log);
-  if (!code) return 0;
+  if (!code || code == RESTART_CODE) return (int)code;
   wchar_t text[256];
   swprintf(text, 256, L"The game stopped with error 0x%08lX.\nThe details are in log.txt, in the game's folder.", code);
   if (owner) ShowWindow(owner, SW_SHOW);
   return fail(owner, text);
+}
+
+static int play(HWND owner) {
+  int result = play_once(owner, 0);
+  while (result == RESTART_CODE) result = play_once(0, 1);  // It reads settings.ini again.
+  return result;
 }
 
 static int at(int size) { return MulDiv(size, dpi, 96); }

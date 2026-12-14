@@ -1,0 +1,346 @@
+diff --git a/recomp/runtime/gx.h b/recomp/runtime/gx.h
+index ce6e63d..78222d0 100644
+--- a/recomp/runtime/gx.h
++++ b/recomp/runtime/gx.h
+@@ -153,6 +153,8 @@ typedef struct {
+   // be needed by the next stage. Matrix is 1-3, or 0 for none.
+   uint8_t indirect, indirect_used, indirect_read, indirect_fetch, indirect_format, indirect_bias, indirect_matrix, indirect_kind, bump_alpha;
+   uint8_t wrap_s, wrap_t, add_previous;
++  uint8_t rescaled;  // The coordinate's scale isn't the map's size, so it isn't 0 to 1 across it. See read_rescaled in gx_tev.c.
++  uint8_t pixel_filter;  // How a small picture the game enlarges is drawn: see PIXEL_FILTERS in gx_tev.c.
+ } TevStage;
+ 
+ // One of the four textures indirect stages read their offsets from.
+@@ -253,6 +255,8 @@ void gx_constants_send(int binding, const void *data, size_t bytes);
+ // as 5/2 or 3/2, read as the program starts (gx_draw.c). It can be a fraction, so always
+ // multiply by it, as in width * EFB_SCALE, which leaves the division for last.
+ extern int gx_scale_numerator, gx_scale_denominator;
++int gx_pixel_filter(void);  // How small pictures are enlarged, as its place in PIXEL_FILTERS in gx_tev.c.
++void gx_choose_pixel_filter(int filter);  // From any thread. Draws made from then on use it.
+ #define EFB_SCALE gx_scale_numerator / gx_scale_denominator
+ void gx_choose_scale(void);  // Once the title is loaded, before anything is drawn.
+ #define MAX_VERTICES 65536
+diff --git a/recomp/runtime/gx_tev.c b/recomp/runtime/gx_tev.c
+index e6cdd1b..8009cf1 100644
+--- a/recomp/runtime/gx_tev.c
++++ b/recomp/runtime/gx_tev.c
+@@ -3,6 +3,9 @@
+ // a small shader written for it in gx_shader.c. Values, such as registers and
+ // constants, go to the shader in a block, so changing them needs no new shader.
+ #include <math.h>
++#include <stdatomic.h>
++#include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ 
+ #include "debug.h"
+@@ -308,6 +311,24 @@ static void read_coordinate_scale(TevValues *values, int coordinate) {
+   values->map_size[coordinate][3] = (float)((gx.bp[BP_COORDINATE_SCALE + coordinate * 2 + 1] & COORDINATE_SCALE_MASK) + 1);
+ }
+ 
++static const int FILTERED_LINES = 264;  // At most these many lines make a picture a small one.
++
++// The chip scales a coordinate to texels by its own registers, whatever the map's size. The
++// SDK keeps the two the same, but a game can set the scale itself (GXSetTexCoordScaleManually),
++// such as to 1 by 1 to give its coordinates in texels. Then the shader has to apply it.
++static void read_rescaled(TevKey *key, TevValues *values) {
++  for (int i = 0; i < key->stages; i++) {
++    TevStage *s = &key->stage[i];
++    if (!s->texture_on || s->indirect_used) continue;  // Those work in texels already.
++    read_map_size(values, s->map);
++    read_coordinate_scale(values, s->coordinate);
++    const float *size = values->map_size[s->map], *scale = values->map_size[s->coordinate] + 2;
++    s->rescaled = size[0] != scale[0] || size[1] != scale[1];
++    int filter = gx_pixel_filter();
++    if (s->rescaled && filter && size[1] <= FILTERED_LINES && gx_copy_find(s->map) && !gx_copy_is_depth(s->map)) s->pixel_filter = (uint8_t)filter;
++  }
++}
++
+ // A stage can move its texture coordinate by amounts read from another texture
+ // through a small matrix. The game's lighting tables are made this way: normals
+ // come from a texture and the matrix holds the light.
+@@ -388,6 +409,7 @@ unsigned gx_tev_read(TevKey *key, TevValues *values) {
+   }
+   key->wrap_output = !key->stage[last].color_clamp || !key->stage[last].alpha_clamp;
+   read_indirect_values(key, values);
++  read_rescaled(key, values);
+   read_colors(gx.tev_color, values->registers);
+   read_colors(gx.tev_konst, values->constants);
+   uint32_t test = gx.bp[BP_ALPHA_TEST];
+@@ -545,21 +567,31 @@ static void add_stage(ShaderText *text, const TevKey *key, int index) {
+   const TevStage *s = &key->stage[index];
+   gx_text_add(text, "  {  // Stage %d.\n", index);
+   if (s->indirect) add_indirect_coordinate(text, key, s);
++  if (s->texture_on && !s->indirect_used) {
++    gx_text_add(text, "    vec2 at = uv%d", s->coordinate);
++    if (s->rescaled) gx_text_add(text, " * map_size[%d].zw / map_size[%d].xy", s->coordinate, s->map);
++    gx_text_add(text, ";\n");
++  }
+   if (s->indirect_used && s->texture_on) {
+     gx_text_add(text, "    vec4 T = textureLod(map%d, stepped / map_size[%d].xy, 0.0).", s->map, s->map);
+     add_swizzle(text, s->texture_swap);
+     gx_text_add(text, ";\n");
++  } else if (s->texture_on && s->pixel_filter) {
++    static const char *const functions[] = {"", "filter_sharp", "filter_smooth", "filter_lines"};
++    gx_text_add(text, "    vec4 T = %s(map%d, map_size[%d].xy, at * map_size[%d].xy).", functions[s->pixel_filter], s->map, s->map, s->map);
++    add_swizzle(text, s->texture_swap);
++    gx_text_add(text, ";\n");
+   } else if (s->texture_on && (key->diagonal_maps & (1u << s->map))) {
+     // The chip's level of detail adds each coordinate's change across and down a pixel,
+     // where GPUs take the longer of two slopes (Dolphin's software Rasterizer.cpp,
+     // CalculateLOD). Slopes along each axis, each that sum long, give the chip's value.
+-    gx_text_add(text, "    vec2 D = abs(dFdx(uv%d)) + abs(dFdy(uv%d));\n", s->coordinate, s->coordinate);
++    gx_text_add(text, "    vec2 D = abs(dFdx(at)) + abs(dFdy(at));\n");
+     if (key->biased_maps & (1u << s->map)) gx_text_add(text, "    D *= exp2(map_bias[%d].%c);\n", s->map / BIASES_PER_VALUE, "xyzw"[s->map % BIASES_PER_VALUE]);
+-    gx_text_add(text, "    vec4 T = textureGrad(map%d, uv%d, vec2(D.x, 0.0), vec2(0.0, D.y)).", s->map, s->coordinate);
++    gx_text_add(text, "    vec4 T = textureGrad(map%d, at, vec2(D.x, 0.0), vec2(0.0, D.y)).", s->map);
+     add_swizzle(text, s->texture_swap);
+     gx_text_add(text, ";\n");
+   } else if (s->texture_on) {
+-    gx_text_add(text, "    vec4 T = texture(map%d, uv%d", s->map, s->coordinate);
++    gx_text_add(text, "    vec4 T = texture(map%d, at", s->map);
+     if (key->biased_maps & (1u << s->map)) gx_text_add(text, ", map_bias[%d].%c", s->map / BIASES_PER_VALUE, "xyzw"[s->map % BIASES_PER_VALUE]);
+     gx_text_add(text, ").");
+     add_swizzle(text, s->texture_swap);
+@@ -669,6 +701,84 @@ static void add_fog(ShaderText *text, const TevKey *key) {
+     "  result.rgb = vec3(fogged) / 255.0;\n");
+ }
+ 
++// Some games draw a scene small, copy it to a texture, and stretch that over the screen
++// with its coordinates in texels. WII_RECOMP_FILTER says how such a picture is enlarged:
++// its pixels kept square and sharp, their stairs smoothed into slopes (after Hyllian's xBR
++// rules), or with a television's lines. Each one reads the picture in the Wii's own pixels,
++// whatever size the copy was kept at. Unset or "original", nothing changes.
++enum { FILTER_NONE, FILTER_SHARP, FILTER_SMOOTH, FILTER_LINES };
++
++static const char *const PIXEL_FILTERS[] = {"original", "sharp", "smooth", "lines"};
++static atomic_int filter_now = -1;  // Until it's read from WII_RECOMP_FILTER.
++
++void gx_choose_pixel_filter(int filter) { atomic_store(&filter_now, filter); }
++
++int gx_pixel_filter(void) {
++  int filter = atomic_load_explicit(&filter_now, memory_order_relaxed);
++  if (filter >= 0) return filter;
++  const char *name = getenv("WII_RECOMP_FILTER");
++  filter = FILTER_NONE;
++  for (int i = 0; name && i < 4; i++) if (!strcmp(name, PIXEL_FILTERS[i])) filter = i;
++  if (name && *name && strcmp(name, PIXEL_FILTERS[filter])) fprintf(stderr, "WII_RECOMP_FILTER=%s isn't original, sharp, smooth or lines, so pictures aren't filtered\n", name);
++  gx_choose_pixel_filter(filter);
++  return filter;
++}
++
++static void add_pixel_filters(ShaderText *text, const TevKey *key) {
++  unsigned used = 0;
++  for (int i = 0; i < key->stages; i++) used |= 1u << key->stage[i].pixel_filter;
++  if (!(used & ~1u)) return;
++  // The pixel holding p, read at its middle.
++  gx_text_add(text, "vec4 pixel_at(sampler2D map, vec2 size, vec2 p) { return textureLod(map, (clamp(floor(p), vec2(0.0), size - 1.0) + 0.5) / size, 0.0); }\n");
++  // Square pixels, blended only across the one screen pixel where two meet, so they all look the same size.
++  gx_text_add(text,
++    "vec4 filter_sharp(sampler2D map, vec2 size, vec2 p) {\n"
++    "  vec2 width = max(fwidth(p), vec2(0.0001)), corner = floor(p - 0.5) + 0.5;\n"
++    "  vec2 mixed = clamp((p - corner - 0.5) / width + 0.5, 0.0, 1.0);\n"
++    "  return mix(mix(pixel_at(map, size, corner), pixel_at(map, size, corner + vec2(1.0, 0.0)), mixed.x),\n"
++    "             mix(pixel_at(map, size, corner + vec2(0.0, 1.0)), pixel_at(map, size, corner + vec2(1.0, 1.0)), mixed.x), mixed.y);\n}\n");
++  if (used & (1u << FILTER_LINES)) {
++    gx_text_add(text,
++      "vec4 filter_lines(sampler2D map, vec2 size, vec2 p) {\n"
++      "  vec4 color = filter_sharp(map, size, p);\n"
++      "  float beam = 0.5 - 0.5 * cos(6.2831853 * p.y);\n"
++      "  return vec4(min(color.rgb * mix(0.62, 1.12, beam), vec3(1.0)), color.a);\n}\n");
++  }
++  if (!(used & (1u << FILTER_SMOOTH))) return;
++  gx_text_add(text,
++    "float apart(vec4 a, vec4 b) {\n"
++    "  vec3 d = a.rgb - b.rgb;\n"
++    "  return 48.0 * abs(dot(d, vec3(0.299, 0.587, 0.114))) + 7.0 * abs(dot(d, vec3(-0.169, -0.331, 0.5))) + 6.0 * abs(dot(d, vec3(0.5, -0.419, -0.081)));\n}\n"
++    "bool alike(vec4 a, vec4 b) { return apart(a, b) < 2.5; }\n");
++  // For each corner of the pixel E, whether an edge cuts it off, and if so where the edge runs.
++  gx_text_add(text,
++    "vec4 filter_smooth(sampler2D map, vec2 size, vec2 p) {\n"
++    "  vec2 middle = floor(p) + 0.5, at = p - middle;\n"
++    "  float soft = max(fwidth(p.x), fwidth(p.y)) * 0.75 + 0.0001;\n"
++    "  vec4 E = pixel_at(map, size, middle), color = E;\n"
++    "  float most = 0.0;\n"
++    "  vec2 r = vec2(1.0, 0.0);\n"  // Right, turned a quarter each time; down is (-r.y, r.x).
++    "  for (int corner = 0; corner < 4; corner++, r = vec2(-r.y, r.x)) {\n"
++    "    vec2 d = vec2(-r.y, r.x);\n"
++    "#define P(x, y) pixel_at(map, size, middle + r * float(x) + d * float(y))\n"
++    "    vec4 B = P(0, -1), C = P(1, -1), D = P(-1, 0), F = P(1, 0), G = P(-1, 1), H = P(0, 1), I = P(1, 1);\n"
++    "    if (alike(E, F) || alike(E, H)) continue;\n"
++    "    vec4 F4 = P(2, 0), I4 = P(2, 1), H5 = P(0, 2), I5 = P(1, 2);\n"
++    "    float along = apart(E, C) + apart(E, G) + apart(I, H5) + apart(I, F4) + 4.0 * apart(H, F);\n"
++    "    float across = apart(H, D) + apart(H, I5) + apart(F, I4) + apart(F, B) + 4.0 * apart(E, I);\n"
++    "    if (along >= across) continue;\n"
++    "    if (!((!alike(F, B) && !alike(H, D)) || (alike(E, I) && !alike(F, I4) && !alike(H, I5)) || alike(E, G) || alike(E, C))) continue;\n"
++    "    float x = dot(at, r) + 0.5, y = dot(at, d) + 0.5;\n"
++    "    float inside = smoothstep(-soft, soft, x + y - 1.5);\n"
++    "    float shallow = apart(F, G), steep = apart(H, C);\n"
++    "    if (2.0 * shallow <= steep && !alike(E, G) && !alike(D, G)) inside = max(inside, smoothstep(-soft, soft, 0.5 * x + y - 1.0));\n"
++    "    if (shallow >= 2.0 * steep && !alike(E, C) && !alike(B, C)) inside = max(inside, smoothstep(-soft, soft, x + 0.5 * y - 1.0));\n"
++    "    if (inside > most) { most = inside; color = mix(E, apart(E, F) <= apart(E, H) ? F : H, inside); }\n"
++    "  }\n"
++    "#undef P\n"
++    "  return color;\n}\n");
++}
++
+ // Writes the shader for one set of color stages. Anything the stages can be set to
+ // has a line here, so there is no general shader to fall back on.
+ void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text) {
+@@ -699,6 +809,7 @@ void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text)
+   } else {
+     gx_text_add(text, "vec4 blend_alpha;\n");
+   }
++  add_pixel_filters(text, key);
+   gx_text_add(text, "void main() {\n  vec4 R0 = reg[0], R1 = reg[1], R2 = reg[2], R3 = reg[3];\n  vec2 stepped = vec2(0.0);\n");
+   if (key->bump_alpha) gx_text_add(text, "  int bump_alpha = 0;\n");
+   if (key->no_coordinates) gx_text_add(text, "  vec2 uv0 = vec2(0.0);\n");
+diff --git a/recomp/runtime/gx_vulkan.c b/recomp/runtime/gx_vulkan.c
+index 8c397e5..6e11ace 100644
+--- a/recomp/runtime/gx_vulkan.c
++++ b/recomp/runtime/gx_vulkan.c
+@@ -1067,7 +1067,7 @@ static int passes_texture_through(const TevKey *key, const GxChannels *c) {
+   if (s->alpha_in[0] != 7 || s->alpha_in[1] != 4 || s->alpha_in[2] != 5 || s->alpha_in[3] != 7) return 0;
+   if (s->color_bias || s->color_subtract || s->color_scale || s->color_target) return 0;
+   if (s->alpha_bias || s->alpha_subtract || s->alpha_scale || s->alpha_target || s->map != 0 || s->coordinate != 0) return 0;
+-  if (s->indirect || !s->texture_on || s->texture_swap != SWAP_IDENTITY || key->diagonal_maps) return 0;
++  if (s->indirect || s->rescaled || !s->texture_on || s->texture_swap != SWAP_IDENTITY || key->diagonal_maps) return 0;
+   // The raster must be the vertex color itself, unlit, for the white check to mean white.
+   if (!s->reads_raster || s->raster != 0 || s->raster_swap != SWAP_IDENTITY || !gx_light_plain(0)) return 0;
+   return c->red == GX_CHANNEL_RED && c->green == GX_CHANNEL_GREEN && c->blue == GX_CHANNEL_BLUE && c->alpha == GX_CHANNEL_ALPHA;
+diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
+new file mode 100644
+index 0000000..2c7fadf
+--- /dev/null
++++ b/recomp/runtime/options.h
+@@ -0,0 +1,6 @@
++// The options menu over the game. See options_win.c.
++#pragma once
++struct GLFWwindow;
++int options_start(void);  // Returns whether there's a menu.
++int options_menu(struct GLFWwindow *window, int fullscreen);  // Shows it, and returns whether full screen is wanted.
++void options_keep_fullscreen(int on);
+diff --git a/recomp/runtime/options_win.c b/recomp/runtime/options_win.c
+new file mode 100644
+index 0000000..97cf664
+--- /dev/null
++++ b/recomp/runtime/options_win.c
+@@ -0,0 +1,75 @@
++// The options menu on Windows: F1 opens it over the game, which carries on behind it.
++// WII_RECOMP_OPTIONS names the .ini file the choices are kept in (section [graficos]),
++// the one the launcher reads. Without it there's no menu.
++#ifdef _WIN32
++#include <windows.h>
++#include <stdio.h>
++#include <stdlib.h>
++#define GLFW_INCLUDE_NONE
++#define GLFW_EXPOSE_NATIVE_WIN32
++#include <GLFW/glfw3.h>
++#include <GLFW/glfw3native.h>
++
++#include "gx.h"
++#include "options.h"
++
++enum { FULLSCREEN = 1, FILTERS = 10, SCALES = 20 };
++typedef struct { const wchar_t *word, *label; int value; } Choice;
++static const Choice filters[] = {{L"nitido", L"Píxeles &nítidos", 1}, {L"suavizado", L"&Suavizado", 2},
++                                 {L"tele", L"Líneas de &tele", 3}, {L"original", L"&Original", 0}};
++static const Choice scales[] = {{L"1", L"&1x  (640 × 456, Wii)", 1}, {L"2", L"&2x  (1280 × 912)", 2},
++                                {L"3", L"&3x  (1920 × 1368)", 3}, {L"4", L"&4x  (2560 × 1824)", 4}};
++
++static wchar_t file[MAX_PATH * 4];
++static int next_scale;
++
++int options_start(void) {
++  const char *name = getenv("WII_RECOMP_OPTIONS");
++  wchar_t wide[MAX_PATH * 4];
++  if (!name || !*name || !MultiByteToWideChar(CP_ACP, 0, name, -1, wide, MAX_PATH * 4)) return 0;
++  if (!GetFullPathNameW(wide, MAX_PATH * 4, file, 0)) return 0;
++  next_scale = gx_scale_denominator == 1 ? gx_scale_numerator : 0;
++  return 1;
++}
++
++static void keep(const wchar_t *key, const wchar_t *word) {
++  if (!WritePrivateProfileStringW(L"graficos", key, word, file)) fprintf(stderr, "options: can't write the options file (error %lu)\n", GetLastError());
++}
++
++static HMENU choices(const Choice *list, int count, int first, int now) {
++  HMENU menu = CreatePopupMenu();
++  for (int i = 0; i < count; i++) AppendMenuW(menu, MF_STRING | (list[i].value == now ? MF_CHECKED : 0), (UINT_PTR)(first + i), list[i].label);
++  return menu;
++}
++
++void options_keep_fullscreen(int on) { if (*file) keep(L"pantalla_completa", on ? L"si" : L"no"); }
++
++int options_menu(GLFWwindow *window, int fullscreen) {
++  if (!*file) return fullscreen;
++  HWND owner = glfwGetWin32Window(window);
++  HMENU menu = CreatePopupMenu();
++  AppendMenuW(menu, MF_POPUP, (UINT_PTR)choices(filters, 4, FILTERS, gx_pixel_filter()), L"&Filtro");
++  AppendMenuW(menu, MF_POPUP, (UINT_PTR)choices(scales, 4, SCALES, next_scale), L"&Resolución (al volver a abrir el juego)");
++  AppendMenuW(menu, MF_STRING | (fullscreen ? MF_CHECKED : 0), FULLSCREEN, L"&Pantalla completa\tF11");
++  int cursor = glfwGetInputMode(window, GLFW_CURSOR);
++  glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
++  POINT at = {24, 24};
++  ClientToScreen(owner, &at);
++  int chosen = (int)TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_LEFTALIGN | TPM_TOPALIGN, at.x, at.y, 0, owner, 0);
++  DestroyMenu(menu);  // With the two inside it.
++  glfwSetInputMode(window, GLFW_CURSOR, cursor);
++  if (chosen >= FILTERS && chosen < FILTERS + 4) {
++    gx_choose_pixel_filter(filters[chosen - FILTERS].value);
++    keep(L"filtro", filters[chosen - FILTERS].word);
++  } else if (chosen >= SCALES && chosen < SCALES + 4) {
++    next_scale = scales[chosen - SCALES].value;
++    keep(L"resolucion", scales[chosen - SCALES].word);
++  } else if (chosen == FULLSCREEN) return !fullscreen;
++  return fullscreen;
++}
++#else
++#include "options.h"
++int options_start(void) { return 0; }
++void options_keep_fullscreen(int on) { (void)on; }
++int options_menu(struct GLFWwindow *window, int fullscreen) { (void)window; return fullscreen; }
++#endif
+diff --git a/recomp/runtime/window.c b/recomp/runtime/window.c
+index 0785f13..145d444 100644
+--- a/recomp/runtime/window.c
++++ b/recomp/runtime/window.c
+@@ -22,6 +22,7 @@
+ #include "pads.h"
+ #include "input.h"
+ #include "ios.h"
++#include "options.h"
+ 
+ enum { WINDOW_HEIGHT = 720, POWER_OFF_SECONDS = 5 };
+ 
+@@ -77,10 +78,19 @@ static void set_fullscreen(int on) {
+ }
+ 
+ static void on_key(GLFWwindow *from, int key, int scancode, int action, int mods) {
+-  (void)from; (void)scancode;
++  (void)scancode;
+   if (action == GLFW_REPEAT) return;
+   if (action == GLFW_PRESS && (key == GLFW_KEY_F11 || (key == GLFW_KEY_ENTER && (mods & GLFW_MOD_ALT)))) {
+     set_fullscreen(!fullscreen);
++    options_keep_fullscreen(fullscreen);
++    return;
++  }
++  if (action == GLFW_PRESS && key == GLFW_KEY_F1) {
++    int wanted = options_menu(from, fullscreen);
++    if (wanted != fullscreen) {
++      set_fullscreen(wanted);
++      options_keep_fullscreen(fullscreen);
++    }
+     return;
+   }
+   int down = action == GLFW_PRESS, player = controllers_keyboard_player();
+@@ -178,6 +188,9 @@ void window_create(void) {
+   window = glfwCreateWindow(WINDOW_HEIGHT * aspect_width / aspect_height, WINDOW_HEIGHT, "Wii Recomp", 0, 0);
+   if (!window) { fprintf(stderr, "stop: no window\n"); exit(10); }
+   glfwSetWindowAspectRatio(window, aspect_width, aspect_height);
++  const char *name = getenv("WII_RECOMP_TITLE_NAME");
++  if (name && *name) glfwSetWindowTitle(window, name);
++  options_start();
+   glfwSetKeyCallback(window, on_key);
+   glfwSetCursorPosCallback(window, on_mouse_move);
+   glfwSetMouseButtonCallback(window, on_mouse_button);

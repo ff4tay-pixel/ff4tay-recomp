@@ -93,7 +93,8 @@ with open(os.path.join(out, 'README.txt'), 'w', encoding='utf-8-sig', newline='\
 
 To play: double click "FF4 The After Years.exe", choose the options and press Play.
 A shortcut with --play after the name goes straight to the game.
-While playing, F1 opens the options.
+While playing, F1 (or pressing the left stick of a controller) opens the options:
+up and down choose, left and right change, Backspace (B) closes. The game goes on behind them.
 
 Keys: arrows = move, Enter = A, Backspace = B, 1 = X, 2 = Y, X = L, C = R, Z = ZL, V = ZR,
       "=" = +, "-" = -, H = HOME, F11 = full screen. Change them in controllers.ini.

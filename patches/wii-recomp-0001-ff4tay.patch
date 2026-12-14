@@ -56,40 +56,44 @@ index 3c5e6c9..6b6afcb 100644
  // how often it ran dry, the samples of silence played for that, the samples dropped as
  // it was full, how often the DMA's clock let time go, and the least and most it held
 diff --git a/recomp/runtime/gx.h b/recomp/runtime/gx.h
-index ce6e63d..78222d0 100644
+index ce6e63d..4299415 100644
 --- a/recomp/runtime/gx.h
 +++ b/recomp/runtime/gx.h
-@@ -153,6 +153,8 @@ typedef struct {
+@@ -153,6 +153,9 @@ typedef struct {
    // be needed by the next stage. Matrix is 1-3, or 0 for none.
    uint8_t indirect, indirect_used, indirect_read, indirect_fetch, indirect_format, indirect_bias, indirect_matrix, indirect_kind, bump_alpha;
    uint8_t wrap_s, wrap_t, add_previous;
 +  uint8_t rescaled;  // The coordinate's scale isn't the map's size, so it isn't 0 to 1 across it. See read_rescaled in gx_tev.c.
 +  uint8_t pixel_filter;  // How a small picture the game enlarges is drawn: see PIXEL_FILTERS in gx_tev.c.
++  uint8_t saturation;  // How strong its colors are, in percent plus 1, or 0 to leave them alone.
  } TevStage;
  
  // One of the four textures indirect stages read their offsets from.
-@@ -253,6 +255,8 @@ void gx_constants_send(int binding, const void *data, size_t bytes);
+@@ -253,6 +256,10 @@ void gx_constants_send(int binding, const void *data, size_t bytes);
  // as 5/2 or 3/2, read as the program starts (gx_draw.c). It can be a fraction, so always
  // multiply by it, as in width * EFB_SCALE, which leaves the division for last.
  extern int gx_scale_numerator, gx_scale_denominator;
 +int gx_pixel_filter(void);  // How small pictures are enlarged, as its place in PIXEL_FILTERS in gx_tev.c.
 +void gx_choose_pixel_filter(int filter);  // From any thread. Draws made from then on use it.
++int gx_saturation(void);  // How strong the colors of those pictures are: 0 (gray) to 200, with 100 for the game's own.
++void gx_choose_saturation(int percent);  // From any thread, as above.
  #define EFB_SCALE gx_scale_numerator / gx_scale_denominator
  void gx_choose_scale(void);  // Once the title is loaded, before anything is drawn.
  #define MAX_VERTICES 65536
 diff --git a/recomp/runtime/gx_draw.c b/recomp/runtime/gx_draw.c
-index b7ca3a2..7c6a585 100644
+index b7ca3a2..e9f50b9 100644
 --- a/recomp/runtime/gx_draw.c
 +++ b/recomp/runtime/gx_draw.c
-@@ -10,6 +10,7 @@
+@@ -10,6 +10,8 @@
  #include "debug.h"
  #include "debug.h"
  #include "gx_backend.h"
 +#include "textures.h"
++#include "options.h"
  #include "gx_inspect.h"
  #include "memory_watch.h"
  #include "title.h"
-@@ -64,6 +65,7 @@ typedef struct {
+@@ -64,6 +66,7 @@ typedef struct {
    TextureMemo memo;
    unsigned checked_frame;
    GxTexture *texture;
@@ -97,7 +101,7 @@ index b7ca3a2..7c6a585 100644
  } CacheEntry;
  
  static CacheEntry cache[CACHE_SLOTS];
-@@ -114,7 +116,7 @@ static void report_unsupported_sampling(int map, uint32_t mode) {
+@@ -114,7 +117,7 @@ static void report_unsupported_sampling(int map, uint32_t mode) {
  
  // A wrap mode of 3 clamps, as Dolphin's tests found. With no mip filter only the full
  // image is read, and when the largest level is below the smallest, the largest wins.
@@ -106,7 +110,7 @@ index b7ca3a2..7c6a585 100644
    static const uint8_t wraps[4] = {GX_WRAP_CLAMP, GX_WRAP_REPEAT, GX_WRAP_MIRROR, GX_WRAP_CLAMP};
    uint32_t mode = gx.bp[map < 4 ? BP_TEXTURE_MODE_LOW + map : BP_TEXTURE_MODE_HIGH + map - 4];
    uint32_t limits = gx.bp[map < 4 ? BP_TEXTURE_LIMITS_LOW + map : BP_TEXTURE_LIMITS_HIGH + map - 4];
-@@ -135,6 +137,13 @@ static void use_texture(int map, GxTexture *texture, int has_levels) {
+@@ -135,6 +138,13 @@ static void use_texture(int map, GxTexture *texture, int has_levels) {
      sampling.min_level = smallest < largest ? smallest : largest;
      sampling.max_level = largest;
    }
@@ -120,7 +124,7 @@ index b7ca3a2..7c6a585 100644
    gx_backend->texture_bind(map, texture, &sampling);
  }
  
-@@ -144,17 +153,24 @@ static void bind_texture(int map) {
+@@ -144,17 +154,25 @@ static void bind_texture(int map) {
    uint32_t palette = gx.bp[map < 4 ? BP_TEXTURE_PALETTE + map : BP_TEXTURE_PALETTE_HIGH + map - 4];
    GxTexture *copied = gx_copy_find(map);
    if (copied) {
@@ -140,6 +144,7 @@ index b7ca3a2..7c6a585 100644
 +    if (texture.rgba) {
 +      unsigned width = texture.width, height = texture.height, levels = 0;
 +      uint8_t *other = textures_replace(texture.rgba, (image >> 20) & 15, &width, &height, &levels);
++      options_screen_see(texture.rgba, (image >> 20) & 15, texture.width, texture.height, other, width, height);
 +      entry->replaced = other ? (uint8_t)levels : 0;
 +      if (other) gx_backend->texture_upload(entry->texture, width, height, levels, other);
 +      else gx_backend->texture_upload(entry->texture, texture.width, texture.height, texture.levels, texture.rgba);
@@ -149,7 +154,7 @@ index b7ca3a2..7c6a585 100644
  }
  
 diff --git a/recomp/runtime/gx_tev.c b/recomp/runtime/gx_tev.c
-index e6cdd1b..8009cf1 100644
+index e6cdd1b..d16724b 100644
 --- a/recomp/runtime/gx_tev.c
 +++ b/recomp/runtime/gx_tev.c
 @@ -3,6 +3,9 @@
@@ -162,7 +167,7 @@ index e6cdd1b..8009cf1 100644
  #include <string.h>
  
  #include "debug.h"
-@@ -308,6 +311,24 @@ static void read_coordinate_scale(TevValues *values, int coordinate) {
+@@ -308,6 +311,27 @@ static void read_coordinate_scale(TevValues *values, int coordinate) {
    values->map_size[coordinate][3] = (float)((gx.bp[BP_COORDINATE_SCALE + coordinate * 2 + 1] & COORDINATE_SCALE_MASK) + 1);
  }
  
@@ -179,15 +184,18 @@ index e6cdd1b..8009cf1 100644
 +    read_coordinate_scale(values, s->coordinate);
 +    const float *size = values->map_size[s->map], *scale = values->map_size[s->coordinate] + 2;
 +    s->rescaled = size[0] != scale[0] || size[1] != scale[1];
-+    int filter = gx_pixel_filter();
-+    if (s->rescaled && filter && size[1] <= FILTERED_LINES && gx_copy_find(s->map) && !gx_copy_is_depth(s->map)) s->pixel_filter = (uint8_t)filter;
++    int filter = gx_pixel_filter(), saturation = gx_saturation();
++    if (s->rescaled && (filter || saturation != 100) && size[1] <= FILTERED_LINES && gx_copy_find(s->map) && !gx_copy_is_depth(s->map)) {
++      s->pixel_filter = (uint8_t)filter;
++      s->saturation = saturation == 100 ? 0 : (uint8_t)(saturation + 1);
++    }
 +  }
 +}
 +
  // A stage can move its texture coordinate by amounts read from another texture
  // through a small matrix. The game's lighting tables are made this way: normals
  // come from a texture and the matrix holds the light.
-@@ -388,6 +409,7 @@ unsigned gx_tev_read(TevKey *key, TevValues *values) {
+@@ -388,6 +412,7 @@ unsigned gx_tev_read(TevKey *key, TevValues *values) {
    }
    key->wrap_output = !key->stage[last].color_clamp || !key->stage[last].alpha_clamp;
    read_indirect_values(key, values);
@@ -195,7 +203,7 @@ index e6cdd1b..8009cf1 100644
    read_colors(gx.tev_color, values->registers);
    read_colors(gx.tev_konst, values->constants);
    uint32_t test = gx.bp[BP_ALPHA_TEST];
-@@ -545,21 +567,31 @@ static void add_stage(ShaderText *text, const TevKey *key, int index) {
+@@ -545,21 +570,31 @@ static void add_stage(ShaderText *text, const TevKey *key, int index) {
    const TevStage *s = &key->stage[index];
    gx_text_add(text, "  {  // Stage %d.\n", index);
    if (s->indirect) add_indirect_coordinate(text, key, s);
@@ -209,7 +217,7 @@ index e6cdd1b..8009cf1 100644
      add_swizzle(text, s->texture_swap);
      gx_text_add(text, ";\n");
 +  } else if (s->texture_on && s->pixel_filter) {
-+    static const char *const functions[] = {"", "filter_sharp", "filter_smooth", "filter_lines"};
++    static const char *const functions[] = {"", "filter_sharp", "filter_smooth", "filter_lines", "filter_soft", "filter_crt"};
 +    gx_text_add(text, "    vec4 T = %s(map%d, map_size[%d].xy, at * map_size[%d].xy).", functions[s->pixel_filter], s->map, s->map, s->map);
 +    add_swizzle(text, s->texture_swap);
 +    gx_text_add(text, ";\n");
@@ -230,18 +238,32 @@ index e6cdd1b..8009cf1 100644
      if (key->biased_maps & (1u << s->map)) gx_text_add(text, ", map_bias[%d].%c", s->map / BIASES_PER_VALUE, "xyzw"[s->map % BIASES_PER_VALUE]);
      gx_text_add(text, ").");
      add_swizzle(text, s->texture_swap);
-@@ -669,6 +701,84 @@ static void add_fog(ShaderText *text, const TevKey *key) {
+@@ -569,6 +604,12 @@ static void add_stage(ShaderText *text, const TevKey *key, int index) {
+     // it notes the second as needing more of them.
+     gx_text_add(text, "    vec4 T = vec4(%s);\n", key->no_coordinates ? "0.0" : "1.0");
+   }
++  // The game can also draw the picture at its own size before it enlarges it. What isn't to
++  // be done twice waits for the enlarging: fewer than 0.9 texels to one of the Wii's pixels.
++  if (s->saturation) {
++    gx_text_add(text, "    if (fwidth(at.y) * map_size[%d].y * %d.0 / %d.0 < 0.9) T.rgb = clamp(mix(vec3(dot(T.rgb, vec3(0.299, 0.587, 0.114))), T.rgb, %d.0 / 100.0), 0.0, 1.0);\n",
++                s->map, gx_scale_numerator, gx_scale_denominator, s->saturation - 1);
++  }
+   if (key->depth_mode && key->depth_mode != DEPTH_FROZEN && index == key->stages - 1) gx_text_add(text, "    depth_texture = T;\n");
+   if (s->reads_raster && s->raster == RASTER_NONE) gx_text_add(text, "    vec4 C = vec4(0.0);\n");
+   else if (s->reads_raster && s->raster == RASTER_BUMP) gx_text_add(text, "    vec4 C = vec4(float(bump_alpha) / 255.0);\n");
+@@ -669,6 +710,131 @@ static void add_fog(ShaderText *text, const TevKey *key) {
      "  result.rgb = vec3(fogged) / 255.0;\n");
  }
  
 +// Some games draw a scene small, copy it to a texture, and stretch that over the screen
 +// with its coordinates in texels. WII_RECOMP_FILTER says how such a picture is enlarged:
 +// its pixels kept square and sharp, their stairs smoothed into slopes (after Hyllian's xBR
-+// rules), or with a television's lines. Each one reads the picture in the Wii's own pixels,
++// rules), with a television's lines, its pixels with softened edges, or as a picture tube
++// shows it, with lines, colored stripes and a glow. Each one reads the picture in the Wii's own pixels,
 +// whatever size the copy was kept at. Unset or "original", nothing changes.
-+enum { FILTER_NONE, FILTER_SHARP, FILTER_SMOOTH, FILTER_LINES };
++enum { FILTER_NONE, FILTER_SHARP, FILTER_SMOOTH, FILTER_LINES, FILTER_SOFT, FILTER_CRT, FILTERS };
 +
-+static const char *const PIXEL_FILTERS[] = {"original", "sharp", "smooth", "lines"};
++static const char *const PIXEL_FILTERS[] = {"original", "sharp", "smooth", "lines", "soft", "crt"};
 +static atomic_int filter_now = -1;  // Until it's read from WII_RECOMP_FILTER.
 +
 +void gx_choose_pixel_filter(int filter) { atomic_store(&filter_now, filter); }
@@ -251,10 +273,23 @@ index e6cdd1b..8009cf1 100644
 +  if (filter >= 0) return filter;
 +  const char *name = getenv("WII_RECOMP_FILTER");
 +  filter = FILTER_NONE;
-+  for (int i = 0; name && i < 4; i++) if (!strcmp(name, PIXEL_FILTERS[i])) filter = i;
-+  if (name && *name && strcmp(name, PIXEL_FILTERS[filter])) fprintf(stderr, "WII_RECOMP_FILTER=%s isn't original, sharp, smooth or lines, so pictures aren't filtered\n", name);
++  for (int i = 0; name && i < FILTERS; i++) if (!strcmp(name, PIXEL_FILTERS[i])) filter = i;
++  if (name && *name && strcmp(name, PIXEL_FILTERS[filter])) fprintf(stderr, "WII_RECOMP_FILTER=%s isn't original, sharp, smooth, lines, soft or crt, so pictures aren't filtered\n", name);
 +  gx_choose_pixel_filter(filter);
 +  return filter;
++}
++
++// WII_RECOMP_SATURATION is how strong the colors of those same pictures are, in percent.
++static atomic_int saturation_now = -1;  // Until it's read.
++
++void gx_choose_saturation(int percent) { atomic_store(&saturation_now, percent < 0 ? 0 : percent > 200 ? 200 : percent); }
++
++int gx_saturation(void) {
++  int percent = atomic_load_explicit(&saturation_now, memory_order_relaxed);
++  if (percent >= 0) return percent;
++  const char *wanted = getenv("WII_RECOMP_SATURATION");
++  gx_choose_saturation(wanted && *wanted ? atoi(wanted) : 100);
++  return atomic_load_explicit(&saturation_now, memory_order_relaxed);
 +}
 +
 +static void add_pixel_filters(ShaderText *text, const TevKey *key) {
@@ -276,6 +311,39 @@ index e6cdd1b..8009cf1 100644
 +      "  vec4 color = filter_sharp(map, size, p);\n"
 +      "  float beam = 0.5 - 0.5 * cos(6.2831853 * p.y);\n"
 +      "  return vec4(min(color.rgb * mix(0.62, 1.12, beam), vec3(1.0)), color.a);\n}\n");
++  }
++  // Like sharp, but two pixels blend over more than half of each, or one screen pixel if that's more.
++  if (used & (1u << FILTER_SOFT | 1u << FILTER_CRT)) {
++    gx_text_add(text,
++      "vec4 filter_soft(sampler2D map, vec2 size, vec2 p) {\n"
++      "  vec2 width = clamp(fwidth(p), vec2(0.6), vec2(1.0)), corner = floor(p - 0.5) + 0.5;\n"
++      "  vec2 mixed = smoothstep(0.0, 1.0, (p - corner - 0.5) / width + 0.5);\n"
++      "  return mix(mix(pixel_at(map, size, corner), pixel_at(map, size, corner + vec2(1.0, 0.0)), mixed.x),\n"
++      "             mix(pixel_at(map, size, corner + vec2(0.0, 1.0)), pixel_at(map, size, corner + vec2(1.0, 1.0)), mixed.x), mixed.y);\n}\n");
++  }
++  // Lines that bright colors widen, a red, a green and a blue stripe to each pixel, and the
++  // light of what's around. Lines and stripes fade out where the screen is too coarse to hold them.
++  if (used & (1u << FILTER_CRT)) {
++    gx_text_add(text,
++      "vec4 filter_crt(sampler2D map, vec2 size, vec2 p) {\n"
++      "  vec4 color = filter_soft(map, size, p);\n"
++      "  if (fwidth(p.y) * %d.0 / %d.0 >= 0.9) return textureLod(map, p / size, 0.0);\n"  // Not enlarged: see add_stage.
++      "  vec2 fine = 1.0 - smoothstep(vec2(0.25), vec2(0.5), fwidth(p));\n"
++      "  vec3 glow = vec3(0.0);\n"
++      "  float total = 0.0;\n"
++      "  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {\n"
++      "    vec2 spot = floor(p) + 0.5 + vec2(x, y), away = spot - p;\n"
++      "    float weight = exp(-0.4 * dot(away, away));\n"
++      "    vec3 near = pixel_at(map, size, spot).rgb;\n"
++      "    glow += near * near * weight;\n"
++      "    total += weight;\n"
++      "  }\n"
++      "  float light = max(color.r, max(color.g, color.b));\n"
++      "  float beam = 0.5 - 0.5 * cos(6.2831853 * p.y);\n"
++      "  float line = mix(1.0, mix(mix(0.45, 0.75, light), 1.2, beam), fine.y);\n"
++      "  vec3 stripes = 1.0 + 0.22 * fine.x * cos(6.2831853 * (p.x - vec3(1.0, 3.0, 5.0) / 6.0));\n"
++      "  return vec4(min(color.rgb * line * stripes * 1.08 + 0.14 * glow / total, vec3(1.0)), color.a);\n}\n",
++      gx_scale_numerator, gx_scale_denominator);
 +  }
 +  if (!(used & (1u << FILTER_SMOOTH))) return;
 +  gx_text_add(text,
@@ -315,7 +383,7 @@ index e6cdd1b..8009cf1 100644
  // Writes the shader for one set of color stages. Anything the stages can be set to
  // has a line here, so there is no general shader to fall back on.
  void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text) {
-@@ -699,6 +809,7 @@ void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text)
+@@ -699,6 +865,7 @@ void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text)
    } else {
      gx_text_add(text, "vec4 blend_alpha;\n");
    }
@@ -324,10 +392,18 @@ index e6cdd1b..8009cf1 100644
    if (key->bump_alpha) gx_text_add(text, "  int bump_alpha = 0;\n");
    if (key->no_coordinates) gx_text_add(text, "  vec2 uv0 = vec2(0.0);\n");
 diff --git a/recomp/runtime/gx_vulkan.c b/recomp/runtime/gx_vulkan.c
-index 8c397e5..6e11ace 100644
+index 8c397e5..a1610e0 100644
 --- a/recomp/runtime/gx_vulkan.c
 +++ b/recomp/runtime/gx_vulkan.c
-@@ -1067,7 +1067,7 @@ static int passes_texture_through(const TevKey *key, const GxChannels *c) {
+@@ -11,6 +11,7 @@
+ #include <time.h>
+ 
+ #include "gx_vulkan.h"
++#include "options.h"
+ #include "debug.h"
+ #include "timeline.h"
+ 
+@@ -1067,7 +1068,7 @@ static int passes_texture_through(const TevKey *key, const GxChannels *c) {
    if (s->alpha_in[0] != 7 || s->alpha_in[1] != 4 || s->alpha_in[2] != 5 || s->alpha_in[3] != 7) return 0;
    if (s->color_bias || s->color_subtract || s->color_scale || s->color_target) return 0;
    if (s->alpha_bias || s->alpha_subtract || s->alpha_scale || s->alpha_target || s->map != 0 || s->coordinate != 0) return 0;
@@ -336,6 +412,141 @@ index 8c397e5..6e11ace 100644
    // The raster must be the vertex color itself, unlit, for the white check to mean white.
    if (!s->reads_raster || s->raster != 0 || s->raster_swap != SWAP_IDENTITY || !gx_light_plain(0)) return 0;
    return c->red == GX_CHANNEL_RED && c->green == GX_CHANNEL_GREEN && c->blue == GX_CHANNEL_BLUE && c->alpha == GX_CHANNEL_ALPHA;
+@@ -1629,6 +1630,44 @@ static void copy_depth_requested(GxTexture *to, const GxRectangle *from, int wid
+   }
+ }
+ 
++// The options, laid over the finished picture in the window's own pixels. Each frame has its
++// own copy in memory the card reads, written again only when the options change.
++static void options_to_window(VkCommandBuffer commands, VkImage image) {
++  static struct { Ring ring; unsigned version; int width, height, swapped; } copies[FRAMES_IN_FLIGHT];
++  OptionsPicture picture;
++  if (!options_screen_picture((int)vk.swap_extent.width, (int)vk.swap_extent.height, &picture)) return;
++  int slot = (int)(vk.frame - vk.frames), swapped = vk.swap_format == VK_FORMAT_B8G8R8A8_UNORM || vk.swap_format == VK_FORMAT_B8G8R8A8_SRGB;
++  size_t count = (size_t)picture.width * (size_t)picture.height;
++  Ring *ring = &copies[slot].ring;
++  if (ring->size < count * BYTES_PER_PIXEL) {
++    if (ring->buffer) {  // The frame's last turn is over, so the card is done with it.
++      vkDestroyBuffer(vk.device, ring->buffer, 0);
++      vkFreeMemory(vk.device, ring->memory, 0);
++    }
++    *ring = vk_create_ring(count * BYTES_PER_PIXEL, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
++    copies[slot].version = 0;
++  }
++  if (copies[slot].version != picture.version || copies[slot].width != picture.width || copies[slot].height != picture.height || copies[slot].swapped != swapped) {
++    uint32_t *to = (uint32_t *)ring->mapped;
++    if (!swapped) memcpy(to, picture.pixels, count * BYTES_PER_PIXEL);
++    else for (size_t i = 0; i < count; i++) {
++      uint32_t color = picture.pixels[i];
++      to[i] = (color & 0xff00ff00u) | (color >> 16 & 255) | (color & 255) << 16;
++    }
++    copies[slot].version = picture.version, copies[slot].width = picture.width, copies[slot].height = picture.height, copies[slot].swapped = swapped;
++  }
++  barrier(commands, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++          VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
++  VkBufferImageCopy regions[2];
++  for (int i = 0; i < 2; i++) {
++    int top = picture.rows[i][0], bottom = picture.rows[i][1];
++    regions[i] = (VkBufferImageCopy){.bufferOffset = (VkDeviceSize)top * (VkDeviceSize)picture.width * BYTES_PER_PIXEL, .bufferRowLength = (uint32_t)picture.width,
++                                     .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageOffset = {picture.x, picture.y + top, 0},
++                                     .imageExtent = {(uint32_t)picture.width, (uint32_t)(bottom - top), 1}};
++  }
++  vkCmdCopyBufferToImage(commands, ring->buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 2, regions);
++}
++
+ static void blit_to_window(VkCommandBuffer commands, uint32_t image_index, const GxRectangle *from) {
+   VkImage image = vk.swap_images[image_index];
+   barrier(commands, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+@@ -1638,6 +1677,7 @@ static void blit_to_window(VkCommandBuffer commands, uint32_t image_index, const
+   blit_areas(from, (int)vk.swap_extent.width, (int)vk.swap_extent.height, blit.srcOffsets, blit.dstOffsets);
+   vkCmdBlitImage(commands, vk.efb_color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+   efb_color_to_target(commands);
++  options_to_window(commands, image);
+   barrier(commands, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+           VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0);
+ }
+diff --git a/recomp/runtime/gx_vulkan.h b/recomp/runtime/gx_vulkan.h
+index 3e1df79..5e5516f 100644
+--- a/recomp/runtime/gx_vulkan.h
++++ b/recomp/runtime/gx_vulkan.h
+@@ -71,6 +71,7 @@ typedef struct {
+ 
+   VkSwapchainKHR swapchain;
+   VkExtent2D swap_extent;
++  VkFormat swap_format;
+   int swap_window_width, swap_window_height;  // GLFW's count, which on a Retina screen isn't the extent's.
+   VkImage *swap_images;
+   VkSemaphore *swap_done;  // One per image: an image's present can outlast our frame.
+diff --git a/recomp/runtime/gx_vulkan_device.c b/recomp/runtime/gx_vulkan_device.c
+index e2836eb..a1cea0c 100644
+--- a/recomp/runtime/gx_vulkan_device.c
++++ b/recomp/runtime/gx_vulkan_device.c
+@@ -442,6 +442,7 @@ void vk_create_swapchain(void) {
+   for (uint32_t i = 0; i < vk.swap_count; i++) vkDestroySemaphore(vk.device, vk.swap_done[i], 0);
+   if (old) vkDestroySwapchainKHR(vk.device, old, 0);
+   vk.swap_extent = extent;
++  vk.swap_format = format.format;
+   vkGetSwapchainImagesKHR(vk.device, vk.swapchain, &vk.swap_count, 0);
+   vk.swap_images = realloc(vk.swap_images, vk.swap_count * sizeof *vk.swap_images);
+   vk.swap_done = realloc(vk.swap_done, vk.swap_count * sizeof *vk.swap_done);
+diff --git a/recomp/runtime/input.c b/recomp/runtime/input.c
+index 89363a6..a4b25f3 100644
+--- a/recomp/runtime/input.c
++++ b/recomp/runtime/input.c
+@@ -42,6 +42,7 @@ static struct {
+   float kilograms, lean_x, lean_y;
+ } board = {.enabled = 1, .kilograms = 60};
+ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++static int blocking, waiting[PLAYERS];  // See input_block.
+ 
+ static int valid(int player) { return player >= 0 && player < PLAYERS; }
+ 
+@@ -95,7 +96,18 @@ void input_stick(int player, float x, float y) {
+ // Called with the lock held.
+ static uint32_t current_buttons(Player *p) {
+   if (p->pulsed && time_base() >= p->pulse_until) p->pulsed = 0;
+-  return p->held | p->pulsed | p->pad;
++  uint32_t buttons = p->held | p->pulsed | p->pad;
++  int *wait = &waiting[p - players];
++  if (blocking) return 0;
++  if (*wait && !buttons) *wait = 0;
++  return *wait ? 0 : buttons;
++}
++
++void input_block(int on) {
++  pthread_mutex_lock(&lock);
++  blocking = on;
++  for (int i = 0; i < PLAYERS; i++) waiting[i] = 1;
++  pthread_mutex_unlock(&lock);
+ }
+ 
+ void input_pad_buttons(int player, uint32_t buttons) {
+@@ -143,9 +155,9 @@ void input_snapshot(int player, PlayerState *out) {
+   out->pointer_x = p->pointer_x;
+   out->pointer_y = p->pointer_y;
+   out->roll = p->roll;
+-  memcpy(out->sticks, p->sticks, sizeof out->sticks);
++  if (!blocking && !waiting[player]) memcpy(out->sticks, p->sticks, sizeof out->sticks);
+   memcpy(out->accel, p->accel, sizeof out->accel);
+-  memcpy(out->nunchuk_stick, p->nunchuk_stick, sizeof out->nunchuk_stick);
++  if (!blocking && !waiting[player]) memcpy(out->nunchuk_stick, p->nunchuk_stick, sizeof out->nunchuk_stick);
+   memcpy(out->nunchuk_accel, p->nunchuk_accel, sizeof out->nunchuk_accel);
+   out->attachment = attachment_of(p);
+   memcpy(out->gyro, p->gyro, sizeof out->gyro);
+diff --git a/recomp/runtime/input.h b/recomp/runtime/input.h
+index 1fce4fb..f83d761 100644
+--- a/recomp/runtime/input.h
++++ b/recomp/runtime/input.h
+@@ -48,6 +48,9 @@ void input_pointer(int player, float x, float y);
+ void input_stick(int player, float x, float y);  // The left stick, -1 to 1 with y growing up.
+ void input_snapshot(int player, PlayerState *out);
+ uint32_t input_buttons(int player);
++// While on, the game sees nothing pressed and the sticks at rest. Once off, each player's
++// controls come back when they have let go of everything, so what closed a menu isn't seen.
++void input_block(int on);
+ // A host controller's share of a player's buttons, kept apart from the keyboard's holds so
+ // each lets go of only its own.
+ void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
 index 0000000..28c9900
@@ -568,23 +779,343 @@ index 0000000..fbe2385
 +uint32_t mods_scan_boss(uint32_t boss);  // Whether Libra and Bestiary do, to hide its HP.
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
 new file mode 100644
-index 0000000..2c7fadf
+index 0000000..55673c0
 --- /dev/null
 +++ b/recomp/runtime/options.h
-@@ -0,0 +1,6 @@
-+// The options menu over the game. See options_win.c.
+@@ -0,0 +1,27 @@
++// The options over the game. options_screen.c draws them as one of the game's own menus;
++// options_win.c keeps them in the .ini file, and has a plain menu for before the game has
++// drawn any letters.
 +#pragma once
++#include <stdint.h>
 +struct GLFWwindow;
-+int options_start(void);  // Returns whether there's a menu.
-+int options_menu(struct GLFWwindow *window, int fullscreen);  // Shows it, and returns whether full screen is wanted.
++int options_start(void);  // Returns whether there are options to show.
++int options_available(void);
++int options_menu(struct GLFWwindow *window, int fullscreen);  // The plain menu. Returns whether full screen is wanted.
++void options_keep(const char *key, const char *word);
 +void options_keep_fullscreen(int on);
++
++// From the window's thread, except where it says otherwise.
++int options_screen_ready(void);  // The game has drawn its letters, and the backend can show the screen.
++int options_screen_shown(void);
++void options_screen_open(int fullscreen);  // The game gets no buttons until it's closed.
++int options_screen_press(uint32_t button, int fullscreen);  // One of input.h's. Returns whether full screen is wanted.
++
++// From the drawing thread. Each texture of the game's as it's read, and the one drawn in its place, if any.
++void options_screen_see(const uint8_t *rgba, unsigned format, unsigned width, unsigned height, const uint8_t *other, unsigned other_width, unsigned other_height);
++// What to lay over a window of this size, or 0 for nothing. Only the rows between each pair are drawn on.
++// The pixels are 0xAABBGGRR, last until the next call, and are the same while the version is.
++typedef struct { const uint32_t *pixels; unsigned version; int x, y, width, height, rows[2][2]; } OptionsPicture;
++int options_screen_picture(int width, int height, OptionsPicture *out);
++
++// window.c: a controller's buttons, as the Wii's, at each poll; and the press that opens or closes the options.
++void window_pad_buttons(uint32_t held, int toggle);
+diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
+new file mode 100644
+index 0000000..a18cb55
+--- /dev/null
++++ b/recomp/runtime/options_screen.c
+@@ -0,0 +1,292 @@
++// The options over the game, in windows that look like its own: the same letters and the same
++// hand, which are kept as the game itself draws them, and the same border and blue.
++// The window's thread presses the buttons; the drawing thread asks for the picture as it
++// shows each frame. The game carries on behind, so a filter can be seen as it's chosen.
++#include <pthread.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "audio.h"
++#include "gx.h"
++#include "input.h"
++#include "options.h"
++
++// Measured in the pixels the game's menus are made of: 400 by 228 to the screen.
++enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, TOP = 112, ROW = 14, PADDING = 8, GAP = 2, NOTE_TOP_HEIGHT = 24 };
++enum { FILTER, SATURATION, RESOLUTION, VOLUME, FULL, ROWS };
++enum { ROWS_HEIGHT = ROWS * ROW + 2 * PADDING, HEIGHT = ROWS_HEIGHT + GAP + NOTE_TOP_HEIGHT };
++enum { CELL = 24, CELLS = 21, SHEET = 512, LETTERS = 224, HAND = 36, STEP = 10, MOST_SATURATION = 200, MOST_VOLUME = 100 };
++static const float TEXEL = 0.425f;  // One of the sheet's or the hand's, in the menus' pixels.
++
++typedef struct { const char *word, *label, *note; int value; } Choice;
++static const Choice filters[] = {
++  {"sharp", "Sharp pixels", "Crisp, square pixels.", 1}, {"soft", "Soft pixels", "Square pixels with softened edges.", 4},
++  {"smooth", "Smooth", "Redrawn outlines, no jagged edges.", 2}, {"scanlines", "Scanlines", "Dark lines between the rows.", 3},
++  {"crt", "CRT television", "An old TV: lines, color stripes and glow.", 5}, {"original", "Original", "Enlarged the way the Wii does it.", 0}};
++static const char *const scales[] = {"1x  (640 x 456)", "2x  (1280 x 912)", "3x  (1920 x 1368)", "4x  (2560 x 1824)"};
++enum { FILTER_COUNT = sizeof filters / sizeof *filters, SCALE_COUNT = sizeof scales / sizeof *scales };
++
++static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++static int shown, row, full, scale;
++static unsigned version = 1;  // Goes up with every change, so a picture is only made again after one.
++static int drawable;  // The drawing thread has asked, so this backend can show it.
++
++// What the game draws with: the letters' coverage, at the size they're drawn at, and the hand.
++static uint8_t *sheet;
++static unsigned sheet_side;
++static float advances[LETTERS];
++static uint8_t hand[HAND * HAND * 4];
++static int has_hand;
++
++static uint64_t hash_of(const uint8_t *bytes, size_t length) {
++  uint64_t hash = 14695981039346656037ull;
++  for (size_t i = 0; i < length; i++) hash = (hash ^ bytes[i]) * 1099511628211ull;
++  return hash;
++}
++
++void options_screen_see(const uint8_t *rgba, unsigned format, unsigned width, unsigned height, const uint8_t *other, unsigned other_width, unsigned other_height) {
++  if (!has_hand && format == 9 && width == HAND && height == HAND && hash_of(rgba, sizeof hand) == 0xfd027a8cc61e0d77ull) {
++    pthread_mutex_lock(&lock);
++    memcpy(hand, rgba, sizeof hand);
++    has_hand = 1, version++;
++    pthread_mutex_unlock(&lock);
++  }
++  if (sheet || format != 0 || width != SHEET || height != SHEET || hash_of(rgba, SHEET * SHEET * 4) != 0x442e79d413871d65ull) return;
++  int use_other = other && other_width == other_height && other_width >= SHEET;
++  const uint8_t *from = use_other ? other : rgba;
++  unsigned side = use_other ? other_width : SHEET;
++  uint8_t *made = malloc((size_t)side * side);
++  if (!made) return;
++  for (size_t i = 0; i < (size_t)side * side; i++) made[i] = from[i * 4 + 3];
++  pthread_mutex_lock(&lock);
++  for (int letter = 0; letter < LETTERS; letter++) {
++    int left = letter % CELLS * CELL, top = letter / CELLS * CELL, last = -1;
++    for (int y = 0; y < CELL; y++) for (int x = 0; x < CELL; x++) if (rgba[((top + y) * SHEET + left + x) * 4 + 3] > 64 && x > last) last = x;
++    advances[letter] = last < 0 ? 8 : (float)(last + 2);
++  }
++  sheet_side = side, sheet = made, version++;
++  pthread_mutex_unlock(&lock);
++}
++
++int options_screen_ready(void) {
++  pthread_mutex_lock(&lock);
++  int ready = sheet && drawable;
++  pthread_mutex_unlock(&lock);
++  return ready;
++}
++
++int options_screen_shown(void) {
++  pthread_mutex_lock(&lock);
++  int now = shown;
++  pthread_mutex_unlock(&lock);
++  return now;
++}
++
++void options_screen_open(int fullscreen) {
++  pthread_mutex_lock(&lock);
++  if (!scale) scale = gx_scale_denominator == 1 && gx_scale_numerator <= SCALE_COUNT ? gx_scale_numerator : SCALE_COUNT;
++  shown = 1, row = 0, full = fullscreen, version++;
++  pthread_mutex_unlock(&lock);
++  input_block(1);
++}
++
++static void close_screen(void) {
++  shown = 0, version++;
++  input_block(0);
++}
++
++static int filter_index(void) {
++  for (int i = 0; i < FILTER_COUNT; i++) if (filters[i].value == gx_pixel_filter()) return i;
++  return 0;
++}
++
++static int stepped(int value, int way, int most) {
++  value = (value + STEP / 2) / STEP * STEP + way * STEP;
++  return value < 0 ? 0 : value > most ? most : value;
++}
++
++// Called with the lock held.
++static void change(int way) {
++  char word[16];
++  if (row == FILTER) {
++    const Choice *next = &filters[(filter_index() + way + FILTER_COUNT) % FILTER_COUNT];
++    gx_choose_pixel_filter(next->value);
++    options_keep("filter", next->word);
++  } else if (row == SATURATION) {
++    gx_choose_saturation(stepped(gx_saturation(), way, MOST_SATURATION));
++    snprintf(word, sizeof word, "%d", gx_saturation());
++    options_keep("saturation", word);
++  } else if (row == RESOLUTION) {
++    scale = (scale - 1 + way + SCALE_COUNT) % SCALE_COUNT + 1;
++    snprintf(word, sizeof word, "%d", scale);
++    options_keep("resolution", word);
++  } else if (row == VOLUME) {
++    audio_set_volume(stepped(audio_volume(), way, MOST_VOLUME));
++    snprintf(word, sizeof word, "%d", audio_volume());
++    options_keep("volume", word);
++  } else full = !full;
++}
++
++int options_screen_press(uint32_t button, int fullscreen) {
++  pthread_mutex_lock(&lock);
++  if (shown) {
++    full = fullscreen;
++    if (button & BUTTON_B) close_screen();
++    else if (button & BUTTON_UP) row = (row + ROWS - 1) % ROWS;
++    else if (button & BUTTON_DOWN) row = (row + 1) % ROWS;
++    else if (button & BUTTON_LEFT) change(-1);
++    else if (button & (BUTTON_RIGHT | BUTTON_A)) change(1);
++    fullscreen = full;
++    version++;
++  }
++  pthread_mutex_unlock(&lock);
++  return fullscreen;
++}
++
++// --- The picture ---
++typedef struct { uint32_t *pixels; int width, height; float across, down; } Canvas;  // Pixels 0xAABBGGRR.
++
++static int at_x(const Canvas *c, float x) { return (int)(x * c->across + 0.5f); }
++static int at_y(const Canvas *c, float y) { return (int)(y * c->down + 0.5f); }
++
++static void box(Canvas *c, float left, float top, float right, float bottom, uint32_t color) {
++  for (int y = at_y(c, top); y < at_y(c, bottom) && y < c->height; y++)
++    for (int x = at_x(c, left); x < at_x(c, right) && x < c->width; x++) c->pixels[y * c->width + x] = color;
++}
++
++#define GRAY(v) (0xff000000u | (v) * 0x010101u)
++#define EDGE_BLUE 0xff772525u
++static void window_at(Canvas *c, float top, float height) {
++  static const uint32_t outside[] = {GRAY(0xf8), GRAY(0xc8), GRAY(0x20), EDGE_BLUE}, inside[] = {GRAY(0x20), GRAY(0xc8), GRAY(0xf8), EDGE_BLUE};
++  float bottom = top + height;
++  for (int i = 0; i < 4; i++) {  // The light falls the same way on every side, as in the game's.
++    box(c, (float)i, top + i, WIDTH - i, top + i + 1, outside[i]);
++    box(c, (float)i, bottom - i - 1, WIDTH - i, bottom - i, inside[i]);
++    box(c, (float)i, top + i + 1, i + 1, bottom - i - 1, outside[i]);
++    box(c, WIDTH - i - 1, top + i + 1, WIDTH - i, bottom - i - 1, inside[i]);
++  }
++  int first = at_y(c, top + 4), last = at_y(c, bottom - 4);
++  for (int y = first; y < last && y < c->height; y++) {
++    float t = (float)(y - first) / (float)(last - first);
++    uint32_t red = (uint32_t)(64 - 37 * t), blue = (uint32_t)(212 - 123 * t);
++    for (int x = at_x(c, 4); x < at_x(c, WIDTH - 4) && x < c->width; x++) c->pixels[y * c->width + x] = 0xff000000u | blue << 16 | red << 8 | red;
++  }
++}
++
++static uint32_t blend(uint32_t under, uint32_t over, float amount) {
++  uint32_t out = 0xff000000u;
++  for (int shift = 0; shift < 24; shift += 8) {
++    float a = (float)(under >> shift & 255), b = (float)(over >> shift & 255);
++    out |= (uint32_t)(a + (b - a) * amount + 0.5f) << shift;
++  }
++  return out;
++}
++
++static float sheet_at(float x, float y) {
++  x -= 0.5f, y -= 0.5f;
++  int left = x < 0 ? 0 : (int)x, top = y < 0 ? 0 : (int)y, side = (int)sheet_side;
++  int right = left + 1 < side ? left + 1 : left, bottom = top + 1 < side ? top + 1 : top;
++  float u = x < 0 ? 0 : x - (float)left, v = y < 0 ? 0 : y - (float)top;
++  float above = sheet[top * side + left] * (1 - u) + sheet[top * side + right] * u;
++  float below = sheet[bottom * side + left] * (1 - u) + sheet[bottom * side + right] * u;
++  return above * (1 - v) + below * v;
++}
++
++static float text_width(const char *text) {
++  float width = 0;
++  for (; *text; text++) width += advances[(uint8_t)*text - ' '] * TEXEL;
++  return width;
++}
++
++static void text_at(Canvas *c, float x, float y, const char *text, uint32_t color) {
++  enum { SAMPLES = 3 };  // A side, as the letters are larger than they're drawn. Each stops short of the next cell.
++  float detail = (float)sheet_side / SHEET;
++  for (; *text; text++) {
++    int letter = (uint8_t)*text - ' ';
++    float left = (float)(letter % CELLS * CELL), top = (float)(letter / CELLS * CELL);
++    for (int py = at_y(c, y); py < at_y(c, y + CELL * TEXEL) && py < c->height; py++) {
++      for (int px = at_x(c, x); px < at_x(c, x + CELL * TEXEL) && px < c->width; px++) {
++        float sum = 0;
++        for (int i = 0; i < SAMPLES * SAMPLES; i++) {
++          float u = (((float)px + ((float)(i % SAMPLES) + 0.5f) / SAMPLES) / c->across - x) / TEXEL;
++          float v = (((float)py + ((float)(i / SAMPLES) + 0.5f) / SAMPLES) / c->down - y) / TEXEL;
++          if (u >= 0 && u < advances[letter] && u < CELL - 1 && v >= 0.25f && v < CELL - 0.25f) sum += sheet_at((left + u) * detail, (top + v) * detail);
++        }
++        if (sum > 0) c->pixels[py * c->width + px] = blend(c->pixels[py * c->width + px], color, sum / (255.0f * SAMPLES * SAMPLES));
++      }
++    }
++    x += advances[letter] * TEXEL;
++  }
++}
++
++static void hand_at(Canvas *c, float x, float y) {
++  if (!has_hand) { text_at(c, x + 8, y + 2, ">", GRAY(0xff)); return; }
++  for (int py = at_y(c, y); py < at_y(c, y + HAND * TEXEL) && py < c->height; py++) {
++    for (int px = at_x(c, x); px < at_x(c, x + HAND * TEXEL) && px < c->width; px++) {
++      int u = (int)((((float)px + 0.5f) / c->across - x) / TEXEL), v = (int)((((float)py + 0.5f) / c->down - y) / TEXEL);
++      if (u < 0 || v < 0 || u >= HAND || v >= HAND) continue;
++      const uint8_t *from = &hand[(v * HAND + u) * 4];
++      uint32_t color = 0xff000000u | (uint32_t)from[2] << 16 | (uint32_t)from[1] << 8 | from[0];
++      c->pixels[py * c->width + px] = blend(c->pixels[py * c->width + px], color, from[3] / 255.0f);
++    }
++  }
++}
++
++static void bar_at(Canvas *c, float x, float y, float part) {
++  enum { LONG = 80 };
++  box(c, x, y, x + LONG, y + 4, GRAY(0xf8));
++  box(c, x + 0.5f, y + 0.5f, x + LONG - 0.5f, y + 3.5f, GRAY(0x20));
++  box(c, x + 0.5f, y + 0.5f, x + 0.5f + (LONG - 1) * part, y + 3.5f, GRAY(0xe0));
++}
++
++static void draw_all(Canvas *c) {
++  static const char *const names[ROWS] = {"Filter", "Saturation", "Resolution", "Volume", "Full Screen"};
++  enum { NAME_X = 28, VALUE_X = 120, BAR_X = 160 };
++  char text[64];
++  const char *note = "";
++  window_at(c, 0, ROWS_HEIGHT);
++  window_at(c, ROWS_HEIGHT + GAP, NOTE_TOP_HEIGHT);
++  for (int i = 0; i < ROWS; i++) {
++    float y = (float)(PADDING + i * ROW) + 2;
++    const char *value = text;
++    text_at(c, NAME_X, y, names[i], GRAY(0xff));
++    if (i == FILTER) value = filters[filter_index()].label;
++    else if (i == SATURATION) snprintf(text, sizeof text, "%d %%", gx_saturation()), bar_at(c, BAR_X, y + 3, (float)gx_saturation() / MOST_SATURATION);
++    else if (i == RESOLUTION) value = scales[scale - 1];
++    else if (i == VOLUME) snprintf(text, sizeof text, "%d %%", audio_volume()), bar_at(c, BAR_X, y + 3, (float)audio_volume() / MOST_VOLUME);
++    else value = full ? "On" : "Off";
++    text_at(c, VALUE_X, y, value, GRAY(0xff));
++  }
++  if (row == FILTER) note = filters[filter_index()].note;
++  else if (row == SATURATION) note = "Strength of the colors. 100 % is the original.";
++  else if (row == RESOLUTION) note = scale * gx_scale_denominator == gx_scale_numerator ? "Size of the picture." : "Changes the next time you start the game.";
++  else if (row == VOLUME) note = "Music and sound effects.";
++  else note = "F11 also changes it.";
++  text_at(c, 10, ROWS_HEIGHT + GAP + 7, note, GRAY(0xff));
++  static const char close[] = "B: Close";
++  text_at(c, WIDTH - 10 - text_width(close), ROWS_HEIGHT + GAP + 7, close, 0xff00ffffu);
++  hand_at(c, 10, (float)(PADDING + row * ROW) - 1);
++}
++
++int options_screen_picture(int width, int height, OptionsPicture *out) {
++  static Canvas c;
++  static unsigned made;
++  pthread_mutex_lock(&lock);
++  drawable = 1;
++  if (!shown || !sheet || width < ACROSS || height < DOWN) { pthread_mutex_unlock(&lock); return 0; }
++  float across = (float)width / ACROSS, down = (float)height / DOWN;
++  if (made != version || c.across != across || c.down != down) {
++    c.across = across, c.down = down;
++    c.width = at_x(&c, WIDTH), c.height = at_y(&c, HEIGHT);
++    uint32_t *larger = realloc(c.pixels, (size_t)c.width * (size_t)c.height * 4);
++    if (!larger) { pthread_mutex_unlock(&lock); return 0; }
++    c.pixels = larger;
++    draw_all(&c);
++    made = version;
++  }
++  *out = (OptionsPicture){.pixels = c.pixels, .version = made, .x = at_x(&c, LEFT), .y = at_y(&c, TOP), .width = c.width, .height = c.height,
++                          .rows = {{0, at_y(&c, ROWS_HEIGHT)}, {at_y(&c, ROWS_HEIGHT + GAP), c.height}}};
++  pthread_mutex_unlock(&lock);
++  return 1;
++}
 diff --git a/recomp/runtime/options_win.c b/recomp/runtime/options_win.c
 new file mode 100644
-index 0000000..1bf652d
+index 0000000..c644a6e
 --- /dev/null
 +++ b/recomp/runtime/options_win.c
-@@ -0,0 +1,91 @@
-+// The options menu on Windows: F1 opens it over the game, which carries on behind it.
+@@ -0,0 +1,120 @@
++// The options on Windows: where they are kept, and the plain menu F1 opens until the game has
++// drawn the letters its own-looking one needs (options_screen.c).
 +// WII_RECOMP_OPTIONS names the .ini file the choices are kept in (section [settings]),
 +// the one the launcher reads. Without it there's no menu.
 +#ifdef _WIN32
@@ -600,12 +1131,14 @@ index 0000000..1bf652d
 +#include "gx.h"
 +#include "options.h"
 +
-+enum { FULLSCREEN = 1, FILTERS = 10, SCALES = 20, VOLUMES = 30 };
++enum { FULLSCREEN = 1, FILTERS = 10, SCALES = 20, VOLUMES = 30, COLORS = 50 };
 +static const int volumes[] = {100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 0};
-+enum { VOLUME_STEPS = sizeof volumes / sizeof *volumes };
++static const int colors[] = {200, 180, 160, 150, 140, 130, 120, 110, 100, 90, 80, 60, 40, 20, 0};
++enum { VOLUME_STEPS = sizeof volumes / sizeof *volumes, COLOR_STEPS = sizeof colors / sizeof *colors };
 +typedef struct { const wchar_t *word, *label; int value; } Choice;
-+static const Choice filters[] = {{L"sharp", L"&Sharp pixels", 1}, {L"smooth", L"S&mooth", 2},
-+                                 {L"scanlines", L"S&canlines", 3}, {L"original", L"&Original", 0}};
++static const Choice filters[] = {{L"sharp", L"&Sharp pixels", 1}, {L"soft", L"So&ft pixels", 4}, {L"smooth", L"S&mooth", 2},
++                                 {L"scanlines", L"S&canlines", 3}, {L"crt", L"CR&T television", 5}, {L"original", L"&Original", 0}};
++enum { FILTER_COUNT = sizeof filters / sizeof *filters };
 +static const Choice scales[] = {{L"1", L"&1x  (640 × 456, Wii)", 1}, {L"2", L"&2x  (1280 × 912)", 2},
 +                                {L"3", L"&3x  (1920 × 1368)", 3}, {L"4", L"&4x  (2560 × 1824)", 4}};
 +
@@ -625,6 +1158,16 @@ index 0000000..1bf652d
 +  if (!WritePrivateProfileStringW(L"settings", key, word, file)) fprintf(stderr, "options: can't write the options file (error %lu)\n", GetLastError());
 +}
 +
++void options_keep(const char *key, const char *word) {
++  wchar_t wide_key[32], wide_word[32];
++  if (!*file) return;
++  swprintf(wide_key, 32, L"%hs", key);
++  swprintf(wide_word, 32, L"%hs", word);
++  keep(wide_key, wide_word);
++}
++
++int options_available(void) { return *file != 0; }
++
 +static HMENU choices(const Choice *list, int count, int first, int now) {
 +  HMENU menu = CreatePopupMenu();
 +  for (int i = 0; i < count; i++) AppendMenuW(menu, MF_STRING | (list[i].value == now ? MF_CHECKED : 0), (UINT_PTR)(first + i), list[i].label);
@@ -637,7 +1180,16 @@ index 0000000..1bf652d
 +  if (!*file) return fullscreen;
 +  HWND owner = glfwGetWin32Window(window);
 +  HMENU menu = CreatePopupMenu();
-+  AppendMenuW(menu, MF_POPUP, (UINT_PTR)choices(filters, 4, FILTERS, gx_pixel_filter()), L"&Filter");
++  AppendMenuW(menu, MF_POPUP, (UINT_PTR)choices(filters, FILTER_COUNT, FILTERS, gx_pixel_filter()), L"&Filter");
++  HMENU strong = CreatePopupMenu();
++  int nearest = 0;
++  for (int i = 1; i < COLOR_STEPS; i++) if (abs(colors[i] - gx_saturation()) < abs(colors[nearest] - gx_saturation())) nearest = i;
++  for (int i = 0; i < COLOR_STEPS; i++) {
++    wchar_t label[32];
++    swprintf(label, 32, colors[i] == 100 ? L"%d %%  (original)" : colors[i] ? L"%d %%" : L"%d %%  (black and white)", colors[i]);
++    AppendMenuW(strong, MF_STRING | (i == nearest ? MF_CHECKED : 0), (UINT_PTR)(COLORS + i), label);
++  }
++  AppendMenuW(menu, MF_POPUP, (UINT_PTR)strong, L"&Saturation");
 +  AppendMenuW(menu, MF_POPUP, (UINT_PTR)choices(scales, 4, SCALES, next_scale), L"&Resolution (next time you start the game)");
 +  HMENU loud = CreatePopupMenu();
 +  for (int i = 0; i < VOLUME_STEPS; i++) {
@@ -655,7 +1207,7 @@ index 0000000..1bf652d
 +  int chosen = (int)TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_LEFTALIGN | TPM_TOPALIGN, at.x, at.y, 0, owner, 0);
 +  DestroyMenu(menu);  // With those inside it.
 +  glfwSetInputMode(window, GLFW_CURSOR, cursor);
-+  if (chosen >= FILTERS && chosen < FILTERS + 4) {
++  if (chosen >= FILTERS && chosen < FILTERS + FILTER_COUNT) {
 +    gx_choose_pixel_filter(filters[chosen - FILTERS].value);
 +    keep(L"filter", filters[chosen - FILTERS].word);
 +  } else if (chosen >= SCALES && chosen < SCALES + 4) {
@@ -666,15 +1218,57 @@ index 0000000..1bf652d
 +    audio_set_volume(volumes[chosen - VOLUMES]);
 +    swprintf(word, 8, L"%d", volumes[chosen - VOLUMES]);
 +    keep(L"volume", word);
++  } else if (chosen >= COLORS && chosen < COLORS + COLOR_STEPS) {
++    wchar_t word[8];
++    gx_choose_saturation(colors[chosen - COLORS]);
++    swprintf(word, 8, L"%d", colors[chosen - COLORS]);
++    keep(L"saturation", word);
 +  } else if (chosen == FULLSCREEN) return !fullscreen;
 +  return fullscreen;
 +}
 +#else
 +#include "options.h"
 +int options_start(void) { return 0; }
++int options_available(void) { return 0; }
++void options_keep(const char *key, const char *word) { (void)key; (void)word; }
 +void options_keep_fullscreen(int on) { (void)on; }
 +int options_menu(struct GLFWwindow *window, int fullscreen) { (void)window; return fullscreen; }
 +#endif
+diff --git a/recomp/runtime/pads.c b/recomp/runtime/pads.c
+index ed3e855..e638406 100644
+--- a/recomp/runtime/pads.c
++++ b/recomp/runtime/pads.c
+@@ -12,12 +12,14 @@
+ 
+ #include "controllers.h"
+ #include "input.h"
++#include "options.h"
+ #include "pad_map.h"
+ #include "pads.h"
+ 
+ enum { PADS = 8, VIRTUAL_PADS = 4, COMMANDS = 64, RUMBLE_REFRESH_MS = 100, RUMBLE_FOR_MS = 250, BATTERY_EVERY_MS = 5000,
+        STATS_EVERY_MS = 5000 };
+ static const double POLL_CONNECTED = 0.004, POLL_IDLE = 0.05;  // Seconds between polls.
++static const float MENU_STICK = 0.6f;  // How far the stick goes to move the options' hand.
+ static const float TRIGGER_PRESSED = 0.5f, TURN_SPEED = 120;  // Degrees a second, for a virtual controller's turn.
+ static const Uint64 PRESS_NS = 100000000;  // How long pad press holds a button, as the pipe's press does.
+ 
+@@ -258,6 +260,15 @@ static void pass_to_player(Pad *pad, float seconds, uint64_t now_ms) {
+   uint32_t pressed = state.buttons & ~pad->last_buttons;
+   pad->last_buttons = state.buttons;
+   input_pad_buttons(player, pad_wii_buttons(&state, layout));
++  if (player == 0) {
++    // Pressing the left stick in opens the options. There the stick moves the hand too.
++    PadInput menu = state;
++    if (state.left[0] < -MENU_STICK) menu.buttons |= PAD_LEFT;
++    if (state.left[0] > MENU_STICK) menu.buttons |= PAD_RIGHT;
++    if (state.left[1] < -MENU_STICK) menu.buttons |= PAD_DOWN;
++    if (state.left[1] > MENU_STICK) menu.buttons |= PAD_UP;
++    window_pad_buttons(pad_wii_buttons(&menu, PAD_AS_CLASSIC), (pressed & PAD_LEFT_STICK) != 0);
++  }
+   if (layout == PAD_AS_CLASSIC) input_classic_sticks(player, state.left, state.right);
+   else if (layout == PAD_AS_REMOTE) input_nunchuk_stick(player, state.left[0], state.left[1]);
+   if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
 diff --git a/recomp/runtime/textures.c b/recomp/runtime/textures.c
 new file mode 100644
 index 0000000..59c82f0
@@ -828,7 +1422,7 @@ index 0000000..14b86dd
 +// The replacement for a texture, with its size and levels, or 0 for none. The caller frees it.
 +uint8_t *textures_replace(const uint8_t *rgba, unsigned format, unsigned *width, unsigned *height, unsigned *levels);
 diff --git a/recomp/runtime/window.c b/recomp/runtime/window.c
-index 0785f13..145d444 100644
+index 0785f13..9ef934c 100644
 --- a/recomp/runtime/window.c
 +++ b/recomp/runtime/window.c
 @@ -22,6 +22,7 @@
@@ -839,28 +1433,79 @@ index 0785f13..145d444 100644
  
  enum { WINDOW_HEIGHT = 720, POWER_OFF_SECONDS = 5 };
  
-@@ -77,10 +78,19 @@ static void set_fullscreen(int on) {
+@@ -76,11 +77,60 @@ static void set_fullscreen(int on) {
+   fullscreen = on;
  }
  
++static void want_fullscreen(int wanted) {
++  if (wanted == fullscreen) return;
++  set_fullscreen(wanted);
++  options_keep_fullscreen(fullscreen);
++}
++
++static void toggle_options(void) {
++  if (options_screen_shown()) want_fullscreen(options_screen_press(BUTTON_B, fullscreen));
++  else if (options_available() && options_screen_ready()) options_screen_open(fullscreen);
++  else want_fullscreen(options_menu(window, fullscreen));
++}
++
++// A controller's buttons in the options: each press once, and a held direction again and again.
++void window_pad_buttons(uint32_t held, int toggle) {
++  enum { DIRECTIONS = BUTTON_UP | BUTTON_DOWN | BUTTON_LEFT | BUTTON_RIGHT };
++  static const double FIRST = 0.4, NEXT = 0.12;  // Seconds.
++  static uint32_t before;
++  static double again;
++  double now = glfwGetTime();
++  uint32_t pressed = held & ~before;
++  if (pressed & DIRECTIONS) again = now + FIRST;
++  else if ((held & DIRECTIONS) && now >= again) pressed |= held & DIRECTIONS, again = now + NEXT;
++  before = held;
++  if (toggle) {
++    if (options_screen_shown() || options_screen_ready()) toggle_options();  // Not the plain menu, which needs a mouse or keys.
++  } else if (pressed && options_screen_shown()) want_fullscreen(options_screen_press(pressed, fullscreen));
++}
++
++// A key while the options are shown.
++static void options_key(int key) {
++  KeyControl controls[KEY_CONTROLS];
++  int count = controllers_controls_for(key, controls, KEY_CONTROLS);
++  uint32_t button = key == GLFW_KEY_ESCAPE ? BUTTON_B : 0;
++  for (int i = 0; i < count; i++) button |= control_buttons[controls[i]];
++  if (button) want_fullscreen(options_screen_press(button, fullscreen));
++}
++
  static void on_key(GLFWwindow *from, int key, int scancode, int action, int mods) {
--  (void)from; (void)scancode;
-+  (void)scancode;
-   if (action == GLFW_REPEAT) return;
+   (void)from; (void)scancode;
+-  if (action == GLFW_REPEAT) return;
++  if (action == GLFW_REPEAT) {
++    if (options_screen_shown() && (key == GLFW_KEY_UP || key == GLFW_KEY_DOWN || key == GLFW_KEY_LEFT || key == GLFW_KEY_RIGHT)) options_key(key);
++    return;
++  }
    if (action == GLFW_PRESS && (key == GLFW_KEY_F11 || (key == GLFW_KEY_ENTER && (mods & GLFW_MOD_ALT)))) {
-     set_fullscreen(!fullscreen);
-+    options_keep_fullscreen(fullscreen);
+-    set_fullscreen(!fullscreen);
++    want_fullscreen(!fullscreen);
++    options_screen_press(0, fullscreen);  // So it shows the change.
 +    return;
 +  }
 +  if (action == GLFW_PRESS && key == GLFW_KEY_F1) {
-+    int wanted = options_menu(from, fullscreen);
-+    if (wanted != fullscreen) {
-+      set_fullscreen(wanted);
-+      options_keep_fullscreen(fullscreen);
-+    }
++    toggle_options();
++    return;
++  }
++  if (action == GLFW_PRESS && options_screen_shown()) {
++    options_key(key);
      return;
    }
    int down = action == GLFW_PRESS, player = controllers_keyboard_player();
-@@ -178,6 +188,9 @@ void window_create(void) {
+@@ -130,7 +180,7 @@ static void on_mouse_move(GLFWwindow *from, double x, double y) {
+ 
+ static void on_mouse_button(GLFWwindow *from, int button, int action, int mods) {
+   (void)from; (void)mods;
+-  if (scripted()) return;
++  if (scripted() || (action == GLFW_PRESS && options_screen_shown())) return;
+   int player = controllers_mouse_player();
+   if (player >= 0 && button == GLFW_MOUSE_BUTTON_LEFT) input_hold(player, BUTTON_A, action == GLFW_PRESS);
+   if (player >= 0 && button == GLFW_MOUSE_BUTTON_RIGHT) input_hold(player, BUTTON_B, action == GLFW_PRESS);
+@@ -178,6 +228,9 @@ void window_create(void) {
    window = glfwCreateWindow(WINDOW_HEIGHT * aspect_width / aspect_height, WINDOW_HEIGHT, "Wii Recomp", 0, 0);
    if (!window) { fprintf(stderr, "stop: no window\n"); exit(10); }
    glfwSetWindowAspectRatio(window, aspect_width, aspect_height);

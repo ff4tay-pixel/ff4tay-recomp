@@ -8,15 +8,18 @@
 #include <wchar.h>
 
 static const wchar_t NAME[] = L"Final Fantasy IV: The After Years";
-enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, NOTE, SAVES, KEYS, TEXT, VOLUME, PERCENT, MODS, MODS_STATE, MOD_LIST, MOD_NOTE, MOD_EDIT };
+enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, NOTE, SAVES, KEYS, TEXT, VOLUME, PERCENT, MODS, MODS_STATE, MOD_LIST, MOD_NOTE, MOD_EDIT, SATURATION, SATURATION_PERCENT };
 
 // What is kept in settings.ini, what the game is told, and what the window shows.
 typedef struct { const wchar_t *word, *value, *label, *note; } Choice;
 static const Choice filters[] = {
   {L"sharp", L"sharp", L"Sharp pixels", L"Crisp, square pixels."},
+  {L"soft", L"soft", L"Soft pixels", L"Square pixels with softened edges."},
   {L"smooth", L"smooth", L"Smooth", L"Redrawn outlines, no jagged edges."},
-  {L"scanlines", L"lines", L"Scanlines", L"Like an old TV."},
+  {L"scanlines", L"lines", L"Scanlines", L"Dark lines between the rows."},
+  {L"crt", L"crt", L"CRT television", L"An old TV: lines, color stripes and glow."},
   {L"original", L"original", L"Original", L"Enlarged the way the Wii does it."}};
+enum { FILTER_COUNT = sizeof filters / sizeof *filters, SCALE_COUNT = 4 };
 static const Choice scales[] = {
   {L"1", L"1", L"1x  (640 × 456, Wii)", 0}, {L"2", L"2", L"2x  (1280 × 912)", 0},
   {L"3", L"3", L"3x  (1920 × 1368)", 0}, {L"4", L"4", L"4x  (2560 × 1824)", 0}};
@@ -49,10 +52,10 @@ static int fail(HWND owner, const wchar_t *text) {
   return 1;
 }
 
-static int read_choice(const wchar_t *key, const Choice *list, int fallback) {
+static int read_choice(const wchar_t *key, const Choice *list, int count, int fallback) {
   wchar_t value[64];
   GetPrivateProfileStringW(L"settings", key, L"", value, 64, options_file);
-  for (int i = 0; i < 4; i++) if (!_wcsicmp(value, list[i].word)) return i;
+  for (int i = 0; i < count; i++) if (!_wcsicmp(value, list[i].word)) return i;
   return fallback;
 }
 
@@ -69,8 +72,15 @@ static int read_volume(void) {
   return volume < 0 ? 0 : volume > 100 ? 100 : volume;
 }
 
+static int read_saturation(void) {
+  int percent = (int)GetPrivateProfileIntW(L"settings", L"saturation", 100, options_file);
+  return percent < 0 ? 0 : percent > 200 ? 200 : percent;
+}
+
 static int play(HWND owner) {
-  wchar_t volume[8];
+  wchar_t volume[8], saturation[8];
+  swprintf(saturation, 8, L"%d", read_saturation());
+  SetEnvironmentVariableW(L"WII_RECOMP_SATURATION", saturation);
   swprintf(volume, 8, L"%d", read_volume());
   SetEnvironmentVariableW(L"WII_RECOMP_VOLUME", volume);
   wchar_t on[1024] = L"", textures[1024] = L"";
@@ -91,8 +101,8 @@ static int play(HWND owner) {
   SetEnvironmentVariableW(L"WII_RECOMP_CONTROLLERS", L"controllers.ini");
   SetEnvironmentVariableW(L"WII_RECOMP_OPTIONS", L"settings.ini");
   SetEnvironmentVariableW(L"WII_RECOMP_TITLE_NAME", L"Final Fantasy IV: The After Years   (F1: options)");
-  SetEnvironmentVariableW(L"WII_RECOMP_FILTER", filters[read_choice(L"filter", filters, 0)].value);
-  SetEnvironmentVariableW(L"WII_RECOMP_SCALE", scales[read_choice(L"resolution", scales, 3)].value);
+  SetEnvironmentVariableW(L"WII_RECOMP_FILTER", filters[read_choice(L"filter", filters, FILTER_COUNT, 0)].value);
+  SetEnvironmentVariableW(L"WII_RECOMP_SCALE", scales[read_choice(L"resolution", scales, SCALE_COUNT, 3)].value);
   SetEnvironmentVariableW(L"WII_RECOMP_FULLSCREEN", read_full() ? L"1" : 0);
   SetEnvironmentVariableW(L"WII_RECOMP_TEXTURES", *textures ? textures : 0);
   SECURITY_ATTRIBUTES inherit = {sizeof inherit, 0, TRUE};
@@ -125,9 +135,9 @@ static HWND add(HWND parent, const wchar_t *kind, const wchar_t *text, DWORD sty
   return made;
 }
 
-static void add_list(HWND window, int id, const Choice *list, int chosen, int y) {
+static void add_list(HWND window, int id, const Choice *list, int count, int chosen, int y) {
   HWND box = add(window, L"COMBOBOX", 0, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 130, y, 270, 200, id);
-  for (int i = 0; i < 4; i++) SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)list[i].label);
+  for (int i = 0; i < count; i++) SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)list[i].label);
   SendMessageW(box, CB_SETCURSEL, (WPARAM)chosen, 0);
 }
 
@@ -140,32 +150,39 @@ static void show_mod_count(HWND window) {
 }
 
 static void fill(HWND window) {
-  int filter = read_choice(L"filter", filters, 0);
+  int filter = read_choice(L"filter", filters, FILTER_COUNT, 0);
   add(window, L"STATIC", L"&Filter:", 0, 24, 27, 100, 22, -1);
-  add_list(window, FILTER, filters, filter, 24);
+  add_list(window, FILTER, filters, FILTER_COUNT, filter, 24);
   add(window, L"STATIC", filters[filter].note, SS_NOPREFIX, 132, 54, 280, 20, NOTE);
-  add(window, L"STATIC", L"&Resolution:", 0, 24, 89, 100, 22, -1);
-  add_list(window, SCALE, scales, read_choice(L"resolution", scales, 3), 86);
-  HWND full = add(window, L"BUTTON", L"F&ull screen", BS_AUTOCHECKBOX | WS_TABSTOP, 130, 124, 270, 24, FULL);
+  add(window, L"STATIC", L"S&aturation:", 0, 24, 87, 100, 22, -1);
+  HWND saturation = add(window, TRACKBAR_CLASSW, 0, TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, 122, 82, 230, 32, SATURATION);
+  SendMessageW(saturation, TBM_SETRANGE, FALSE, MAKELPARAM(0, 20));
+  SendMessageW(saturation, TBM_SETPAGESIZE, 0, 2);
+  SendMessageW(saturation, TBM_SETPOS, TRUE, (read_saturation() + 5) / 10);
+  add(window, L"STATIC", 0, SS_RIGHT, 354, 87, 46, 22, SATURATION_PERCENT);
+  SetDlgItemInt(window, SATURATION_PERCENT, (UINT)read_saturation(), FALSE);
+  add(window, L"STATIC", L"&Resolution:", 0, 24, 129, 100, 22, -1);
+  add_list(window, SCALE, scales, SCALE_COUNT, read_choice(L"resolution", scales, SCALE_COUNT, 3), 126);
+  HWND full = add(window, L"BUTTON", L"F&ull screen", BS_AUTOCHECKBOX | WS_TABSTOP, 130, 164, 270, 24, FULL);
   SendMessageW(full, BM_SETCHECK, read_full() ? BST_CHECKED : BST_UNCHECKED, 0);
-  HWND text = add(window, L"BUTTON", L"&High resolution text", BS_AUTOCHECKBOX | WS_TABSTOP, 130, 150, 270, 24, TEXT);
+  HWND text = add(window, L"BUTTON", L"&High resolution text", BS_AUTOCHECKBOX | WS_TABSTOP, 130, 190, 270, 24, TEXT);
   SendMessageW(text, BM_SETCHECK, read_text() ? BST_CHECKED : BST_UNCHECKED, 0);
-  add(window, L"STATIC", L"&Volume:", 0, 24, 187, 100, 22, -1);
-  HWND volume = add(window, TRACKBAR_CLASSW, 0, TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, 122, 182, 230, 32, VOLUME);
+  add(window, L"STATIC", L"&Volume:", 0, 24, 227, 100, 22, -1);
+  HWND volume = add(window, TRACKBAR_CLASSW, 0, TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, 122, 222, 230, 32, VOLUME);
   SendMessageW(volume, TBM_SETRANGE, FALSE, MAKELPARAM(0, 100));
   SendMessageW(volume, TBM_SETTICFREQ, 10, 0);
   SendMessageW(volume, TBM_SETPAGESIZE, 0, 10);
   SendMessageW(volume, TBM_SETLINESIZE, 0, 5);
   SendMessageW(volume, TBM_SETPOS, TRUE, read_volume());
-  add(window, L"STATIC", 0, SS_RIGHT, 354, 187, 46, 22, PERCENT);
+  add(window, L"STATIC", 0, SS_RIGHT, 354, 227, 46, 22, PERCENT);
   SetDlgItemInt(window, PERCENT, (UINT)read_volume(), FALSE);
-  add(window, L"STATIC", L"Mods:", 0, 24, 227, 100, 22, -1);
-  add(window, L"STATIC", 0, 0, 132, 227, 160, 22, MODS_STATE);
+  add(window, L"STATIC", L"Mods:", 0, 24, 267, 100, 22, -1);
+  add(window, L"STATIC", 0, 0, 132, 267, 160, 22, MODS_STATE);
   show_mod_count(window);
-  add(window, L"BUTTON", L"&Mods...", BS_PUSHBUTTON | WS_TABSTOP, 300, 222, 100, 28, MODS);
-  add(window, L"BUTTON", L"&Play", BS_DEFPUSHBUTTON | WS_TABSTOP, 24, 266, 376, 44, PLAY);
-  add(window, L"BUTTON", L"&Saves", BS_PUSHBUTTON | WS_TABSTOP, 24, 320, 183, 28, SAVES);
-  add(window, L"BUTTON", L"&Controls", BS_PUSHBUTTON | WS_TABSTOP, 217, 320, 183, 28, KEYS);
+  add(window, L"BUTTON", L"&Mods...", BS_PUSHBUTTON | WS_TABSTOP, 300, 262, 100, 28, MODS);
+  add(window, L"BUTTON", L"&Play", BS_DEFPUSHBUTTON | WS_TABSTOP, 24, 306, 376, 44, PLAY);
+  add(window, L"BUTTON", L"&Saves", BS_PUSHBUTTON | WS_TABSTOP, 24, 360, 183, 28, SAVES);
+  add(window, L"BUTTON", L"&Controls", BS_PUSHBUTTON | WS_TABSTOP, 217, 360, 183, 28, KEYS);
   SetFocus(GetDlgItem(window, PLAY));
 }
 
@@ -249,6 +266,13 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM first, LPAR
   case WM_CTLCOLORSTATIC: SetBkMode((HDC)first, TRANSPARENT); return (LRESULT)GetSysColorBrush(COLOR_BTNFACE);
   case WM_HSCROLL: {
     wchar_t text[8];
+    if ((HWND)second == GetDlgItem(window, SATURATION)) {  // In tens, as the game makes its shaders again for each value.
+      int percent = (int)SendDlgItemMessageW(window, SATURATION, TBM_GETPOS, 0, 0) * 10;
+      swprintf(text, 8, L"%d", percent);
+      SetDlgItemTextW(window, SATURATION_PERCENT, text);
+      if (id != TB_THUMBTRACK) keep(window, L"saturation", text);
+      return 0;
+    }
     int volume = (int)SendDlgItemMessageW(window, VOLUME, TBM_GETPOS, 0, 0);
     swprintf(text, 8, L"%d", volume);
     SetDlgItemTextW(window, PERCENT, text);
@@ -298,7 +322,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
                     .hbrBackground = GetSysColorBrush(COLOR_BTNFACE), .lpszClassName = L"ff4tay-launcher", .hIcon = LoadIconW(0, (LPCWSTR)IDI_APPLICATION)};
   RegisterClassW(&kind);
   DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-  RECT size = {0, 0, at(424), at(366)};
+  RECT size = {0, 0, at(424), at(406)};
   AdjustWindowRect(&size, style, FALSE);
   int width = size.right - size.left, height = size.bottom - size.top;
   HWND window = CreateWindowExW(0, kind.lpszClassName, NAME, style, (GetSystemMetrics(SM_CXSCREEN) - width) / 2,

@@ -338,10 +338,10 @@ index 8c397e5..6e11ace 100644
    return c->red == GX_CHANNEL_RED && c->green == GX_CHANNEL_GREEN && c->blue == GX_CHANNEL_BLUE && c->alpha == GX_CHANNEL_ALPHA;
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..46adcce
+index 0000000..28c9900
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,207 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -484,6 +484,56 @@ index 0000000..46adcce
 +  return (uint32_t)on;
 +}
 +
++// Ceodore's Challenge Dungeon. His tale has all of it (maps 109-115) and the room of Challengingway before it (3707),
++// whose way out leads to the tile 16,30 of Mist Cave B1 (3700), but the cave has no door to the room. This puts it there,
++// a tile above, like the cave's other doors. Challengingway only speaks if flag 0x17 is set, which the tale does elsewhere
++// (map 3602): he does anyway now, and no flag is written. Both maps are known by their bytes, so no other is touched.
++// A map: 0x36 bytes of header (+0x25 width, +0x26 height, +0x35 events), two layers of tiles together, a byte of wall for each tile, events.
++enum { MIST_CAVE_BYTES = 6715, ROOM_BYTES = 779, MAP_EVENTS = 0x35, MAP_TILES = 0x36, CAVE_SIDE = 32, EVENT_BYTES = 0x24,
++       DOOR_X = 16, DOOR_Y = 29, DOOR_TILE = 0x78, WALL_TILE = 0x37, TILES_READ = 2 };
++// A door (kind 4) as that of 3701 to 3706, with another id and place: to the map 3707, tile 4,11, looking up.
++static const uint8_t door[EVENT_BYTES] = {0x14, DOOR_X, DOOR_Y, 1, 1, 4, [0x16] = 3707 >> 8, 3707 & 0xff, 0, 4, 11, 1, 0, 0, 0x79, 0x30};
++static const uint8_t if_flag[] = {0x3d, 6, 1, 0, 4, 0, 0x17, 0x81}, always[] = {0x3f, 2, 0, 4};  // Go to line 4 of what he says.
++
++static uint32_t map_print(uint32_t map, uint32_t bytes) {
++  uint32_t print = 2166136261u;
++  for (uint32_t i = 0; i < bytes; i++) print = (print ^ rd8(map + i)) * 16777619u;
++  return print;
++}
++
++uint32_t mods_map_bytes(uint32_t map, uint32_t bytes) {
++  static int on = -1;
++  if (on < 0) on = getenv("WII_RECOMP_MODS") && is_on("ceodore_dungeon");
++  if (!on || !map) return 0;
++  if (bytes == MIST_CAVE_BYTES && map_print(map, bytes) == 0xfa2cbcf7u) return bytes + sizeof door;
++  if (bytes == ROOM_BYTES && map_print(map, bytes) == 0xe1200f6du) return bytes - sizeof if_flag + sizeof always;
++  return 0;
++}
++
++void mods_map_change(uint32_t to, uint32_t map, uint32_t bytes) {
++  if (bytes == MIST_CAVE_BYTES) {
++    uint32_t tile = DOOR_Y * CAVE_SIDE + DOOR_X, above = tile - CAVE_SIDE;
++    for (uint32_t i = 0; i < bytes; i++) wr8(to + i, rd8(map + i));
++    for (uint32_t i = 0; i < sizeof door; i++) wr8(to + bytes + i, door[i]);
++    wr8(to + MAP_EVENTS, (uint8_t)(rd8(map + MAP_EVENTS) + 1));
++    wr8(to + MAP_TILES + above * TILES_READ, 0), wr8(to + MAP_TILES + above * TILES_READ + 1, WALL_TILE);  // Over who goes in.
++    wr8(to + MAP_TILES + tile * TILES_READ, DOOR_TILE);
++    wr8(to + MAP_TILES + CAVE_SIDE * CAVE_SIDE * TILES_READ + tile, 0);
++    fprintf(stderr, "mods: ceodore_dungeon: door added to Mist Cave B1\n");
++    return;
++  }
++  uint32_t from = 0;
++  for (uint32_t i = 0; i < bytes && from < bytes;) {
++    uint32_t same = 0;
++    while (same < sizeof if_flag && i + same < bytes && rd8(map + i + same) == if_flag[same]) same++;
++    if (same == sizeof if_flag) {
++      for (uint32_t n = 0; n < sizeof always; n++) wr8(to + from++, always[n]);
++      i += sizeof if_flag;
++      fprintf(stderr, "mods: ceodore_dungeon: Challengingway speaks\n");
++    } else wr8(to + from++, rd8(map + i++));
++  }
++}
++
 +static void change_boss_text(OnBosses *change, uint32_t context) {
 +  uint32_t records = rd32(context + commands.records), text = records + change->command * commands.record_bytes + commands.text;
 +  char now[TEXT_BYTES + 1] = "", new[2 * TEXT_BYTES] = "";
@@ -501,10 +551,10 @@ index 0000000..46adcce
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..ff3caf4
+index 0000000..fbe2385
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,11 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -512,6 +562,8 @@ index 0000000..ff3caf4
 +void mods_commands_loaded(uint32_t context);  // After it fills its command definitions.
 +uint32_t mods_spell_flags(uint32_t flags, uint32_t spell);  // The flags of a spell cast on a boss (record+0xB8).
 +uint32_t mods_sight_boss(uint32_t boss);  // Whether Piercing Sight sees a target as a boss.
++uint32_t mods_map_bytes(uint32_t map, uint32_t bytes);  // The size of a map once changed, or 0 to leave it as it is.
++void mods_map_change(uint32_t to, uint32_t map, uint32_t bytes);  // Writes it there.
 +uint32_t mods_quicksave_left(void);  // Whether the quicksave is still there after a game is loaded.
 +uint32_t mods_scan_boss(uint32_t boss);  // Whether Libra and Bestiary do, to hide its HP.
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h

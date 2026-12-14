@@ -26,6 +26,25 @@ PATCHES = {  # Function: the line as translated, the line wanted, what it needs 
     0x8009CD64: ('cpu.r[0] = rd32((cpu.r[6] + 76));', 'cpu.r[0] = mods_scan_boss(rd32((cpu.r[6] + 76)));',
                  'uint32_t mods_scan_boss(uint32_t);'),  # 0x8009CE70: Libra and Bestiary, show ????/???? instead of the HP?
 }
+# 0x80026E30: a map comes out of its file, in memory of its own (the pair at r1+0x50: where, bytes). If the mods change it,
+# the game gives memory for the new one, with its own functions, and takes back the old.
+CALL = 'cpu.lr = 0x80026e34u; f_80044368();'
+PATCHES[0x80026AD0] = (CALL, CALL + ''' {
+  uint32_t map = cpu.r[3], bytes = cpu.r[4], wanted = mods_map_bytes(map, bytes);
+  if (wanted) {
+    cpu.r[3] = cpu.r[1] + 0x78, cpu.r[4] = wanted;
+    f_80011770();
+    uint32_t to = rd32(cpu.r[1] + 0x78);
+    if (to) {
+      mods_map_change(to, map, bytes);
+      wr32(cpu.r[1] + 0x50, map), wr32(cpu.r[1] + 0x54, bytes);
+      cpu.r[3] = cpu.r[1] + 0x50;
+      f_800118b0();
+      map = to, bytes = wanted;
+    }
+    cpu.r[3] = map, cpu.r[4] = bytes;
+  }
+ }''', 'uint32_t mods_map_bytes(uint32_t, uint32_t); void mods_map_change(uint32_t, uint32_t, uint32_t);')
 # The title menu also forgets the quicksave, whatever is chosen: it compares the byte with 0 (the calls that return to
 # these addresses) and writes it if it's different. With the mod they always look equal.
 for function, returns in ((0x80033A8C, (0x80034470, 0x800345E0, 0x800348A4, 0x80034A2C, 0x80034CC0, 0x80034EDC)), (0x80033C08, (0x80033D10,))):

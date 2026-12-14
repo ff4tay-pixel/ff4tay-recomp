@@ -35,6 +35,8 @@ static const Mod mods[] = {
    L"Analyze, Libra and Bestiary show the HP and the weaknesses of bosses, instead of question marks. Changes the game's balance."},
   {L"mod_quicksave", L"quicksave", 0, L"Permanent Quicksave",
    L"The quicksave doesn't disappear after loading a game: it stays until you make another one."},
+  {L"mod_ceodore_dungeon", L"ceodore_dungeon", 0, L"Ceodore's Challenge Dungeon",
+   L"Ceodore's Tale has a Challenge Dungeon that can't be reached. This puts back its door, in the south of Mist Cave B1."},
 };
 enum { MOD_COUNT = sizeof mods / sizeof *mods };
 

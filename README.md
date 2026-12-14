@@ -1,7 +1,7 @@
 # ff4tay-recomp
 
 Native PC recompilation of Final Fantasy IV: The After Years (WiiWare, WF4E).
-The game starts and is playable with `run.bat`, through wii-recomp (`../recomp-tools/wii-recomp`, commit `dba8093`) plus the patches in `patches/`.
+The game is playable. `python -I tools/package.py` makes a standalone folder with its own launcher; `run.bat` starts the development build. It runs through wii-recomp (`../recomp-tools/wii-recomp`, commit `dba8093`) plus the patches in `patches/`.
 The plan, the results and how to regenerate them are in `docs/recomp.md` of the sibling repository `ff4tay-disassembly`.
 
 Not included (see `.gitignore`), needed to work:

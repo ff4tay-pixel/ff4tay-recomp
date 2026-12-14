@@ -1,7 +1,7 @@
 """Build the standalone folder: the launcher, the native game, its libraries, its data and the saves.
 
 Usage:  python -I tools/package.py [target folder]     (default ../FF4-The-After-Years)
-Can be run again to update the program: saves, controllers.ini, graficos.ini and data/nand that are already there are kept.
+Can be run again to update the program: saves, controllers.ini, graficos.ini, mods and data/nand that are already there are kept.
 The result holds the game: it is for personal use, do not share it.
 """
 import os
@@ -52,6 +52,9 @@ shutil.copytree(os.path.join(ROOT, 'textures'), os.path.join(out, 'data', 'textu
 keep(os.path.join(BUILD, 'saves'), 'saves')
 keep(os.path.join(ROOT, 'controllers.ini'), 'controllers.ini')
 keep(os.path.join(ROOT, 'graficos.ini'), 'graficos.ini')
+for name in os.listdir(os.path.join(ROOT, 'mods')):
+    folder('mods')
+    keep(os.path.join(ROOT, 'mods', name), 'mods', name)
 licenses = folder('licenses')
 shutil.copy2(os.path.join(TOOL, 'LICENSE'), os.path.join(licenses, 'wii-recomp-GPLv3.txt'))
 shutil.copy2(os.path.join(TOOL, 'CREDITS.md'), os.path.join(licenses, 'wii-recomp-credits.md'))

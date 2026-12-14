@@ -1,0 +1,428 @@
+# Descripciones de las Bands en inglés, tal como salen en el juego.
+#
+# Cómo se usa: entre corchetes, el nombre exacto de la Band; debajo, su nueva descripción.
+#   - Dos líneas como máximo y 127 caracteres en total. Se admiten acentos.
+#   - Si dos Bands se llaman igual, añade # y su número: [Twincast #61].
+#   - No uses ; (el juego lo convierte en un salto de línea; aquí se cambia por una coma) ni _ ni ~ (los borra).
+#   - Las líneas que empiezan por # no cuentan. La original está anotada encima de cada una.
+# Guarda el archivo y vuelve a abrir el juego. Si algo no cabe, lo dice log.txt.
+#
+# Vocabulario:
+#   150% attack     daño x1.5 de un ataque normal de ese personaje
+#   75% magic       daño x0.75 de un ataque mágico directo, con Intellect o con Spirit
+#   any row         no se reduce por estar en la fila trasera (atacante o enemigo)
+#   never misses    todos los golpes aciertan (sure hit)
+#   ignores DEF     no resta la defensa del enemigo
+#   cap 99,999      el límite de daño por golpe sube de 9999 a 99999
+# Los datos salen de los guiones del juego (ff4tay-disassembly, docs/band_abilities.md).
+
+# 0. Original: Slice a single enemy with a sword wreathed in holy power
+[Holy Blade]
+Cecil: 175% holy attack. Rosa: 88% holy magic (Intellect).
+Both x1.5 vs undead. One enemy.
+
+# 1. Original: Attack all enemies
+[Vibra Edge]
+Biggs, Wedge: 75% attack each, never miss.
+All enemies.
+
+# 2. Original: Slice through a single enemy
+[Cross Slash]
+Hooded Man: 163% attack, never misses, any row.
+Ceodore: 150% attack. One enemy.
+
+# 3. Original: Cause massive damage to machine-type enemies
+[Machine Break]
+Cecil: 175% attack. Cid: 88% attack. Never miss.
+Both x1.5 vs machines. One enemy.
+
+# 4. Original: Send a head-busting lightning-charged strike towards an enemy
+[Lightning Brain Buster]
+Luca: 188% attack, lightning + projectile, any row.
+Rydia: 75% lightning magic (Intellect). One enemy.
+
+# 5. Original: Combine the power of Calca and Brina to cast a random spell
+[Calca and Brina]
+20% each: 188% x2 ignoring DEF / heal 18% + Cura x2 / Fira,
+Thundara or Blizzara x2 + 50% x2. 2%: self-KO blast.
+
+# 6. Original: Attack all enemies with fire and lightning
+[Go! Calcabrina!]
+Luca: 175% attack, any row. Calca: 125% magic (INT) + Fira.
+Brina: 125% magic (SPR) + Thundara. Fire/lightning, all foes.
+
+# 7. Original: Strike at a single enemy with a pincer attack
+[Twin Wing Frenzy]
+Yang, Ursula: 138% attack each, never miss, any row.
+One enemy.
+
+# 8. Original: A powerful, calculated strike against a single enemy
+[Five Star Crimson Palm]
+Yang: 75%, ignores DEF. Ursula: 113%, never misses, ignores
+DEF and rows. 60%: casts Slow. 50%: casts Death. One enemy.
+
+# 9. Original: Practice some black magic
+[A Little Black Magic]
+Leonora casts a random fire, ice or lightning spell on all:
+30% odd ("Fire?"), 30% basic, 30% -ra, 10% -aga.
+
+# 10. Original: Deal massive non-elemental damage to a single enemy
+[Particle Bomb]
+Palom casts B Flare and Leonora casts F Flare.
+Non-elemental damage. One enemy.
+
+# 11. Original: A blazing body slam against a single enemy
+[Blazing Moon Ring]
+Edge: 125% fire magic (Intellect).
+Gekkou: 150% attack, fire + projectile, any row. One enemy.
+
+# 12. Original: Freeze then shatter a single enemy
+[Frozen Moon Dance]
+Izayoi: 138% ice magic (Intellect).
+Edge: 144% ice attack, any row. One enemy.
+
+# 13. Original: An aerial attack against all enemies
+[Gale Twin Break]
+Edge, Zangetsu: 81% attack each on a random enemy (any row),
+then 13% attack each on all enemies.
+
+# 14. Original: Attack all enemies
+[Wild Moon]
+Edge, Tsukinowa: 69% attack each, any row.
+All enemies.
+
+# 15. Original: Restore party HP and cure some status ailments, relative to the lost HP of Band members
+[Phantom Lightflies]
+Gekkou, Izayoi: each heals the party by 25% of own lost HP.
+Cures Berserk, Poison and Paralysis.
+
+# 16. Original: Speed up time for all allies
+[Gale Rush]
+Tsukinowa casts a minor Haste on the whole party.
+
+# 17. Original: Attack all enemies with fire, ice, and lightning
+[Wheel of Elements]
+All four: 138% fire/ice/lightning/projectile magic (Intellect)
++ damage equal to 10% of their current HP. All enemies.
+
+# 18. Original: Attack all enemies with fire
+[Ultimate Art: Advent of Phoenix]
+All five: 125% fire magic (Intellect) + damage equal to their
+own lost HP. All enemies. Damage cap 99,999.
+
+# 19. Original: Restore party HP and certain status ailments
+[Feast of the Land]
+Heals the party by Edward's level x 22.5. Cures ailments,
+except KO, Stone and gradual Stone.
+
+# 20. Original: Cast a spell together for greater power
+[Twincast #20]
+50%: Fireburst. 50%: Comet.
+All enemies.
+
+# 21. Original: Slice through a single enemy together
+[Cross Slash Prime]
+Kain: 175% attack. Ceodore: 163% attack.
+Both never miss, any row. One enemy.
+
+# 22. Original: Critically strike a single enemy
+[X Chaser]
+Rosa: 200% projectile, never misses, ignores DEF and rows,
+75% chance to cast Death. Cid: 50% attack. One enemy.
+
+# 23. Original: Attack all enemies with divine wrath
+[Saint Dive]
+Kain: 125% holy attack, never misses, any row. Rosa: 100%
+holy magic (Spirit). Both x1.5 vs undead. All enemies.
+
+# 24. Original: Restore party members' HP with the blessings of the moon
+[Divine Heal]
+New moon: Cura, Curaga, Esuna. Waxing: Curaga x3.
+Full: Curaga x2, Shell. Waning: Curaga x2, Protect. Party.
+
+# 25. Original: Enchant weapons with fire to attack the enemy
+[Rocket Launcher]
+Ceodore: 175% fire attack, any row.
+Cid: 75% attack. One enemy.
+
+# 26. Original: Cast a powerful black magic spell together
+[Double Black Magic]
+90%: both cast the same Firaga, Thundaga or Blizzaga.
+10%: both cast Meteor. All enemies.
+
+# 27. Original: Strikes all enemies with the pair's emotions
+[Broken Heart]
+Edge: 175% attack. Rydia: 75% attack.
+Both from any row. All enemies.
+
+# 28. Original: Imbues your weapons with the power of fire and strikes all enemies
+[Flare Tornado]
+Rydia, Luca and Edge each cast Firaga (own Intellect).
+All enemies.
+
+# 29. Original: A punishing flame move that attacks all enemies
+[Inferno]
+Rydia and Edge each cast Inferno.
+All enemies.
+
+# 30. Original: Blows away all enemies with the power of lightning
+[Thunder Wave]
+Ceodore: 100% attack, any row. Rydia: 75% lightning magic
+(Intellect). Both never miss. All enemies.
+
+# 31. Original: Both characters throw axes at a single enemy
+[Double Tomahawk]
+Cid: 163% attack, never misses, any row.
+Luca: 150% attack. One enemy.
+
+# 32. Original: A magical ice attack that targets all enemies
+[Frost Wave]
+Leonora: Blizzaga + 44% ice magic. Izayoi: Frost + 50%
+ice magic (Intellect). All enemies.
+
+# 33. Original: Damage all enemies with a powered-up kite
+[Mecha-kite]
+Zangetsu: 163% projectile attack, never misses, any row.
+Luca: 81% attack, any row. All enemies.
+
+# 34. Original: Strike a single enemy with the combined power of three
+[Delta Evolution]
+Ceodore: 175% attack. Luca, Ursula: 125% attack each.
+All from any row. One enemy.
+
+# 35. Original: Causes assorted magical effects by the focused energy of three mages
+[Pure White Magic]
+Curaja, Curaga x2, Esuna, Blink, Protect, Shell, Haste and
+Float on the whole party.
+
+# 36. Original: Two fighters slice away at all enemies
+[Vibra Plus]
+Cecil, Ceodore: 9 hits each on random enemies, 8 at 25%
+and the last at 75%. Never miss.
+
+# 37. Original: Sword and fist strike at a single enemy
+[Twin Rush]
+Ceodore: 163% attack, never misses, any row.
+Ursula: 150% attack. One enemy.
+
+# 38. Original: A magical ice and lightning attack that targets all enemies, but damages at random
+[Thunderstorm]
+Thundara + Blizzara (plus 6% magic each) on a random enemy.
+1 to 4 rounds: 65% for a 2nd, 40% for a 3rd, 20% for a 4th.
+
+# 39. Original: Whip and turn the enemy into a pig
+[Call Me Queen]
+Rydia, Leonora, Harley, Izayoi: 100% attack each, never miss,
+any row. Then Izayoi casts Pig. One enemy.
+
+# 40. Original: Combine the power of four to strike a single enemy
+[Sword and Fist]
+Cecil, Yang: 175% each. Ceodore, Ursula: 138% each.
+Never miss, any row. One enemy. Damage cap 99,999.
+
+# 41. Original: The song and dance of three fighters triggers a random effect
+[Mystic Waltz]
+50%: Confuse, and 50% each for Hold, Silence, Berserk, Sleep.
+50%: each deals own HP as damage + 50% attack. All foes.
+
+# 42. Original: Attack a single enemy with sword and spear
+[Sky Grinder]
+Cecil, Kain: 163% attack each, never miss, any row.
+One enemy. Damage cap 99,999.
+
+# 43. Original: Slows down all enemies
+[Double Pressure]
+Cecil casts Slow (no accuracy roll) on all enemies.
+30% chance to also cast Hold.
+
+# 44. Original: Inflicts non-elemental magic damage on all enemies
+[Ultima Spark]
+Cecil: F Flare x2 + 100% magic (Spirit). Golbez: Flare +
+100% magic (Intellect). All enemies. Damage cap 99,999.
+
+# 45. Original: Inflicts ice-elemental magic damage on all enemies
+[Blizzara Storm]
+Palom, Tsukinowa: Blizzara + 75% ice magic (Intellect) each.
+All enemies.
+
+# 46. Original: Cecil borrows the power of Odin to cut through all enemies
+[Iron Flash]
+Cecil: 125% attack, any row. Rydia: 63% magic (Intellect)
+and 40% chance to cast Death. All enemies.
+
+# 47. Original: Summon clones to confuse and attack one enemy
+[Mirage Dive]
+Kain: 188% projectile, any row. Edge: 163%, ignores DEF, any
+row, gains Blink. Both never miss. One enemy.
+
+# 48. Original: Holy magical attack on all enemies
+[Holy Burst]
+Rosa casts Holy and Rydia casts Flare.
+All enemies.
+
+# 49. Original: Holy magical attack on all enemies
+[Holy Ray]
+Rosa and Porom each cast Holy (own Spirit).
+All enemies.
+
+# 50. Original: Cover a single enemy in a swirl of flame
+[Flame Zapper]
+Cecil: 175% fire attack. Palom: 88% fire magic (Intellect).
+Both x1.5 vs undead. One enemy.
+
+# 51. Original: Set your sights on one enemy and punch through it
+[Aiming Trust]
+Kain, Cid: 125% attack each, never miss, any row.
+Then Cid casts Death. One enemy.
+
+# 52. Original: Calca and Brina attack all enemies in their fully  completed form
+[Final Calcabrina]
+Luca, Cid: 175% attack, any row. Calca, Brina: 125% magic,
+fire + lightning, + Fira / Thundara. All enemies.
+
+# 53. Original: Three fighters whip a single enemy repeatedly
+[Wild Whip]
+Rydia, Harley, Izayoi: 138% attack each, never miss, any row.
+One enemy.
+
+# 54. Original: Strike all enemies with a sword containing holy power
+[Holy Cross]
+Cecil, Ceodore: 125% holy attack. Rosa: 88% holy magic
+(Spirit). All x1.5 vs undead. All enemies.
+
+# 55. Original: Cast Curaja, Protect, Shell and Haste on users
+[Effect Form]
+Rosa casts Curaja, Protect, Shell and Haste on
+Cecil, Rosa and Kain.
+
+# 56. Original: Palom attacks all enemies using lightning
+[Palom in the Sky]
+Palom, Leonora: Thundaga each. Luca: 150% attack, never
+misses, any row. All enemies. Palom gets Curaja.
+
+# 57. Original: Throw Ceodore and Ursula to cause damage on all enemies
+[Makeshift Cannon]
+Ceodore, Ursula, Luca: 175% attack. Palom, Porom: 88% magic.
+Never miss, any row. All enemies. Damage cap 99,999.
+
+# 58. Original: An offense/defense mix combining the powers of all five fighters
+[Final Fantasy]
+Cecil, Kain, Edge: 150%, never miss, ignore DEF and rows.
+Rydia: Flare on the enemy. Rosa: Curaga, Protect, Shell.
+
+# 59. Original: Freeze then shatter all enemies
+[Ice Crush]
+Palom, Leonora: Blizzaga each. Luca: 150%, never misses, any
+row. All enemies. 50% chance Palom loses half his HP.
+
+# 60. Original: Combo strike on a single enemy
+[Oboro Strike]
+Edge, Yang: 150% attack each, never miss,
+ignore DEF and rows. One enemy.
+
+# 61. Original: Two fighters combine to cast powerful magic
+[Twincast #61]
+25% each: Firaga x2, Thundaga x2, Blizzaga x2
+or Flare + Holy. All enemies.
+
+# 62. Original: Five fighters combine to cast powerful magic
+[Infinity]
+Holy from Rosa, Porom and Leonora, Flare from Rydia and
+Palom. All enemies. Damage cap 99,999.
+
+# 63. Original: Cast a succession of powerful black magic
+[Tri-disaster]
+Rydia casts Thundaga, Palom Blizzaga and Leonora Firaga.
+All enemies.
+
+# 64. Original: Use Dragon's fog to conjure up illusions
+[Mirage Song]
+Rydia casts Blink on the whole party.
+
+# 65. Original: Holy magical damage on one enemy
+[Sprite Bred]
+Porom and Leonora each cast Holy (own Spirit).
+One enemy.
+
+# 66. Original: Four kings join together for a combo attack
+[Kings' Quad]
+Cecil, Yang: 163%, any row. Edge: 150%, ignores DEF. Edward:
+50% of his HP as damage, heals party by 25% of his HP.
+
+# 67. Original: Flame damage to all enemies
+[Explosive Kick]
+Yang: 175% attack, never misses, any row. Gekkou: 88% fire
+magic (Intellect), x1.5 vs undead. All enemies.
+
+# 68. Original: Three fighters combine to attack one enemy
+[Trinity Crusade]
+Cecil, Kain: 150% each, never miss, ignore DEF and rows.
+Rosa casts Holy. One enemy. Damage cap 99,999.
+
+# 69. Original: Petrifies and shatters all enemies
+[Break Breaker]
+Cecil: 75% attack, any row. Palom, Porom: 100% magic. Never
+miss. All foes. Up to 3 Breaks at random (50% each).
+
+# 70. Original: Two fighters attack one enemy
+[Spiral Blow]
+Kain, Golbez: 163% attack each, never miss, any row.
+One enemy.
+
+# 71. Original: Sword and fist strike at a single enemy
+[Twin Drive]
+Cecil, Yang: 144% attack each, never miss, any row.
+One enemy.
+
+# 72. Original: Yang basks in the blessings of the Sylphs
+[Sylph Protection]
+Casts Curaga x2, Haste, Protect and Shell on Yang.
+
+# 73. Original: Attack one enemy to the beat of the music
+[Sword Dance]
+Cecil: 150% attack, never misses, any row.
+Edward: 150% magic (Spirit). One enemy.
+
+# 74. Original: Attack one enemy to the beat of the music
+[Fist Dance]
+Yang: 150% attack, never misses, any row.
+Edward: 150% magic (Spirit). One enemy.
+
+# 75. Original: Restore all allies' HP
+[Healing Wind]
+Porom casts Curaja x2 and Esuna on the whole party.
+
+# 76. Original: Imbue your sword with magic and attack one enemy
+[Advanced Blade]
+Cecil: 188%, Ceodore: 175%. Never miss, any row. Golbez:
+150% magic (Intellect). One enemy. Damage cap 99,999.
+
+# 77. Original: Rapidly attack a single enemy with fireballs
+[Rapid Fire]
+Ceodore, Tsukinowa: 138% attack each, never miss, any row.
+Palom: 150% fire magic (Intellect). One enemy.
+
+# 78. Original: Focus attack at an enemy's critical point with magic
+[Petal Whirlwind]
+Porom: Holy at 75%. Leonora: Flare at 75%. Ursula: 125%,
+never misses, ignores DEF and rows. One enemy. Cap 99,999.
+
+# 79. Original: Five fighters slice away at all enemies
+[Vibra Prime]
+Cecil, Kain, Cid, Ceodore: 138% each. Rosa: 88%, ignores DEF.
+Never miss, any row. All enemies. Damage cap 99,999.
+
+# 80. Original: Surprise one enemy with an attack
+[Temptation]
+Rosa, Rydia, Izayoi, Harley: 75% magic (Intellect) + 20%
+of their HP as damage each. Then Confuse. One enemy.
+
+# 81. Original: Create a new item that does...something
+[Weapon In Progress]
+50%: 1000 damage, Cid and Luca 88%, Edward and Harley 35% of
+HP, all foes. 50%: party heals 200 + 50% of their HP.
+
+# 82. Original: Two fighters attack an enemy from the air simultaneously
+[Double Jump]
+Kain: 188% projectile. Ceodore: 175% projectile. Never miss,
+ignore DEF and rows. One enemy. Damage cap 99,999.

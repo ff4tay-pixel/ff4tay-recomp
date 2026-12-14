@@ -8,7 +8,7 @@
 #include <wchar.h>
 
 static const wchar_t NAME[] = L"Final Fantasy IV: The After Years";
-enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, NOTE, SAVES, KEYS, TEXT };
+enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, NOTE, SAVES, KEYS, TEXT, VOLUME, PERCENT, BANDS, EDIT_BANDS };
 
 // What is kept in graficos.ini, what the game is told, and what the window shows.
 typedef struct { const wchar_t *word, *value, *label, *note; } Choice;
@@ -43,9 +43,19 @@ static int read_yes(const wchar_t *key, const wchar_t *fallback) {
   return !_wcsicmp(value, L"si");
 }
 static int read_full(void) { return read_yes(L"pantalla_completa", L"no"); }
+static int read_bands(void) { return read_yes(L"mod_bandas", L"si"); }
 static int read_text(void) { return read_yes(L"texto_hd", L"si"); }
 
+static int read_volume(void) {
+  int volume = (int)GetPrivateProfileIntW(L"graficos", L"volumen", 50, options_file);
+  return volume < 0 ? 0 : volume > 100 ? 100 : volume;
+}
+
 static int play(HWND owner) {
+  wchar_t volume[8];
+  swprintf(volume, 8, L"%d", read_volume());
+  SetEnvironmentVariableW(L"WII_RECOMP_VOLUME", volume);
+  SetEnvironmentVariableW(L"WII_RECOMP_MODS", read_bands() ? L"mods" : 0);
   SetEnvironmentVariableW(L"WII_RECOMP_SAVES", L"saves");
   SetEnvironmentVariableW(L"WII_RECOMP_CONTROLLERS", L"controllers.ini");
   SetEnvironmentVariableW(L"WII_RECOMP_OPTIONS", L"graficos.ini");
@@ -101,9 +111,22 @@ static void fill(HWND window) {
   SendMessageW(full, BM_SETCHECK, read_full() ? BST_CHECKED : BST_UNCHECKED, 0);
   HWND text = add(window, L"BUTTON", L"&Texto en alta resoluci\u00f3n", BS_AUTOCHECKBOX | WS_TABSTOP, 130, 150, 270, 24, TEXT);
   SendMessageW(text, BM_SETCHECK, read_text() ? BST_CHECKED : BST_UNCHECKED, 0);
-  add(window, L"BUTTON", L"&Jugar", BS_DEFPUSHBUTTON | WS_TABSTOP, 24, 192, 376, 44, PLAY);
-  add(window, L"BUTTON", L"P&artidas", BS_PUSHBUTTON | WS_TABSTOP, 24, 246, 183, 28, SAVES);
-  add(window, L"BUTTON", L"&Controles", BS_PUSHBUTTON | WS_TABSTOP, 217, 246, 183, 28, KEYS);
+  add(window, L"STATIC", L"&Volumen:", 0, 24, 187, 100, 22, -1);
+  HWND volume = add(window, TRACKBAR_CLASSW, 0, TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, 122, 182, 230, 32, VOLUME);
+  SendMessageW(volume, TBM_SETRANGE, FALSE, MAKELPARAM(0, 100));
+  SendMessageW(volume, TBM_SETTICFREQ, 10, 0);
+  SendMessageW(volume, TBM_SETPAGESIZE, 0, 10);
+  SendMessageW(volume, TBM_SETLINESIZE, 0, 5);
+  SendMessageW(volume, TBM_SETPOS, TRUE, read_volume());
+  add(window, L"STATIC", 0, SS_RIGHT, 354, 187, 46, 22, PERCENT);
+  SetDlgItemInt(window, PERCENT, (UINT)read_volume(), FALSE);
+  add(window, L"STATIC", L"Mods:", 0, 24, 227, 100, 22, -1);
+  HWND bands = add(window, L"BUTTON", L"&Bands explicadas", BS_AUTOCHECKBOX | WS_TABSTOP, 130, 225, 180, 24, BANDS);
+  SendMessageW(bands, BM_SETCHECK, read_bands() ? BST_CHECKED : BST_UNCHECKED, 0);
+  add(window, L"BUTTON", L"&Editar...", BS_PUSHBUTTON | WS_TABSTOP, 316, 222, 84, 28, EDIT_BANDS);
+  add(window, L"BUTTON", L"&Jugar", BS_DEFPUSHBUTTON | WS_TABSTOP, 24, 266, 376, 44, PLAY);
+  add(window, L"BUTTON", L"P&artidas", BS_PUSHBUTTON | WS_TABSTOP, 24, 320, 183, 28, SAVES);
+  add(window, L"BUTTON", L"&Controles", BS_PUSHBUTTON | WS_TABSTOP, 217, 320, 183, 28, KEYS);
   SetFocus(GetDlgItem(window, PLAY));
 }
 
@@ -116,6 +139,14 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM first, LPAR
   switch (message) {
   case WM_CREATE: fill(window); return 0;
   case WM_CTLCOLORSTATIC: SetBkMode((HDC)first, TRANSPARENT); return (LRESULT)GetSysColorBrush(COLOR_BTNFACE);
+  case WM_HSCROLL: {
+    wchar_t text[8];
+    int volume = (int)SendDlgItemMessageW(window, VOLUME, TBM_GETPOS, 0, 0);
+    swprintf(text, 8, L"%d", volume);
+    SetDlgItemTextW(window, PERCENT, text);
+    if (id != TB_THUMBTRACK) keep(window, L"volumen", text);
+    return 0;
+  }
   case WM_DESTROY: PostQuitMessage(0); return 0;
   case WM_COMMAND: {
     int chosen = id == FILTER || id == SCALE ? (int)SendDlgItemMessageW(window, id, CB_GETCURSEL, 0, 0) : 0;
@@ -126,6 +157,8 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM first, LPAR
     } else if (id == SCALE && event == CBN_SELCHANGE && chosen >= 0) keep(window, L"resolucion", scales[chosen].word);
     else if (id == FULL) keep(window, L"pantalla_completa", IsDlgButtonChecked(window, FULL) ? L"si" : L"no");
     else if (id == TEXT) keep(window, L"texto_hd", IsDlgButtonChecked(window, TEXT) ? L"si" : L"no");
+    else if (id == BANDS) keep(window, L"mod_bandas", IsDlgButtonChecked(window, BANDS) ? L"si" : L"no");
+    else if (id == EDIT_BANDS) ShellExecuteW(window, L"open", L"notepad.exe", L"mods\\bandas.txt", 0, SW_SHOWNORMAL);
     else if (id == SAVES) ShellExecuteW(window, L"open", L"saves", 0, 0, SW_SHOWNORMAL);
     else if (id == KEYS) ShellExecuteW(window, L"open", L"notepad.exe", L"controllers.ini", 0, SW_SHOWNORMAL);
     else if (id == PLAY) { if (!play(window)) DestroyWindow(window); }
@@ -148,7 +181,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
   if (GetLastError() == ERROR_ALREADY_EXISTS) return fail(0, L"El juego ya está abierto.");
   if (wcsstr(arguments, L"--jugar")) return play(0);  // For a shortcut that skips the window.
 
-  INITCOMMONCONTROLSEX controls = {sizeof controls, ICC_STANDARD_CLASSES};
+  INITCOMMONCONTROLSEX controls = {sizeof controls, ICC_STANDARD_CLASSES | ICC_BAR_CLASSES};
   InitCommonControlsEx(&controls);
   HDC screen = GetDC(0);
   dpi = GetDeviceCaps(screen, LOGPIXELSY);
@@ -158,7 +191,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
                     .hbrBackground = GetSysColorBrush(COLOR_BTNFACE), .lpszClassName = L"ff4tay-launcher", .hIcon = LoadIconW(0, (LPCWSTR)IDI_APPLICATION)};
   RegisterClassW(&kind);
   DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-  RECT size = {0, 0, at(424), at(292)};
+  RECT size = {0, 0, at(424), at(366)};
   AdjustWindowRect(&size, style, FALSE);
   int width = size.right - size.left, height = size.bottom - size.top;
   HWND window = CreateWindowExW(0, kind.lpszClassName, NAME, style, (GetSystemMetrics(SM_CXSCREEN) - width) / 2,

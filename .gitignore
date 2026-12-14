@@ -6,4 +6,6 @@ build/
 # Downloaded: decomp-toolkit, public symbol lists (tools/fetch_refs.py)
 bin/
 refs/
+# Made from the game's own pictures (tools/portraits.py)
+textures/portraits/
 __pycache__/

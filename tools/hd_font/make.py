@@ -1,4 +1,4 @@
-"""Draw the high resolution version of the game's letter sheet, as textures/512x512_0_442e79d413871d65.tga.
+"""Draw the high resolution version of the game's letter sheet, as textures/text/512x512_0_442e79d413871d65.tga.
 
 Usage:  python -I tools/hd_font/make.py [mem2.raw] [font name]     (Windows; the font must be installed)
 The game draws all its text from one 512x512 I4 texture at 0x90017600: 21 cells of 24x24 a row, in Windows-1252 order
@@ -31,7 +31,7 @@ for value in sheet:
 work = tempfile.mkdtemp()
 with open(os.path.join(work, 'sheet.gray'), 'wb') as f:
     f.write(sheet)
-target = os.path.join(ROOT, 'textures', '512x512_0_%016x.tga' % key)
+target = os.path.join(ROOT, 'textures', 'text', '512x512_0_%016x.tga' % key)
 os.makedirs(os.path.dirname(target), exist_ok=True)
 script = ("Add-Type -AssemblyName System.Drawing; [Environment]::CurrentDirectory='%s'; Add-Type -Path '%s' -ReferencedAssemblies System.Drawing; "
           "[Fit]::Make('%s','%s','preview.png')" % (work, os.path.join(HERE, 'sheet.cs'), font, target))

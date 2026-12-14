@@ -75,6 +75,9 @@ for name in ('tmd.bin', os.path.join('sys', 'main.dol'), os.path.join('sys', 'bo
     os.makedirs(os.path.dirname(target), exist_ok=True)
     shutil.copy2(os.path.join(BUILD, 'disc', name), target)
 keep(os.path.join(TOOL, 'wii', 'nand'), 'data', 'nand')
+for name in os.listdir(folder('data', 'textures')):  # From before each kind had its own folder.
+    if name.endswith('.tga'):
+        os.remove(os.path.join(out, 'data', 'textures', name))
 shutil.copytree(os.path.join(ROOT, 'textures'), os.path.join(out, 'data', 'textures'), dirs_exist_ok=True)
 keep(os.path.join(BUILD, 'saves'), 'saves')
 keep(os.path.join(ROOT, 'controllers.ini'), 'controllers.ini')

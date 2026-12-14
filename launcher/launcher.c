@@ -21,13 +21,16 @@ static const Choice scales[] = {
   {L"1", L"1", L"1x  (640 × 456, Wii)", 0}, {L"2", L"2", L"2x  (1280 × 912)", 0},
   {L"3", L"3", L"3x  (1920 × 1368)", 0}, {L"4", L"4", L"4x  (2560 × 1824)", 0}};
 
-// The mods. A new one is a line here: its key in settings.ini, its name in WII_RECOMP_MODS_ON, and the file it's edited in.
-typedef struct { const wchar_t *key, *mod, *file, *label, *note; } Mod;
+// The mods. A new one is a line here: its key in settings.ini, its name in WII_RECOMP_MODS_ON, and the file it's edited in;
+// one of pictures has the folder of its textures instead of those two.
+typedef struct { const wchar_t *key, *mod, *file, *label, *note, *textures; } Mod;
 static const Mod mods[] = {
   {L"mod_bands", L"bands", L"mods\\bands.txt", L"Band descriptions",
    L"The 83 Band descriptions say what each character does: damage, elements, spells and chances. Text only, the game plays the same."},
   {L"mod_commands", L"commands", L"mods\\commands.txt", L"Command descriptions",
    L"43 command descriptions (Status menu, Abilities page) say what they really do. Text only, the game plays the same."},
+  {L"mod_portraits", 0, 0, L"HD portraits",
+   L"The characters' portraits in the menus, redrawn at 4 times the size. Pictures only, the game plays the same.", L"data/textures/portraits"},
 };
 enum { MOD_COUNT = sizeof mods / sizeof *mods };
 
@@ -64,9 +67,15 @@ static int play(HWND owner) {
   wchar_t volume[8];
   swprintf(volume, 8, L"%d", read_volume());
   SetEnvironmentVariableW(L"WII_RECOMP_VOLUME", volume);
-  wchar_t on[1024] = L"";
+  wchar_t on[1024] = L"", textures[1024] = L"";
+  if (read_text()) wcscat(textures, L"data/textures/text");
   for (int i = 0; i < MOD_COUNT; i++) {
     if (!read_yes(mods[i].key, L"yes")) continue;
+    if (mods[i].textures) {
+      if (*textures) wcscat(textures, L";");
+      wcscat(textures, mods[i].textures);
+      continue;
+    }
     if (*on) wcscat(on, L",");
     wcscat(on, mods[i].mod);
   }
@@ -79,7 +88,7 @@ static int play(HWND owner) {
   SetEnvironmentVariableW(L"WII_RECOMP_FILTER", filters[read_choice(L"filter", filters, 0)].value);
   SetEnvironmentVariableW(L"WII_RECOMP_SCALE", scales[read_choice(L"resolution", scales, 3)].value);
   SetEnvironmentVariableW(L"WII_RECOMP_FULLSCREEN", read_full() ? L"1" : 0);
-  SetEnvironmentVariableW(L"WII_RECOMP_TEXTURES", read_text() ? L"data/textures" : 0);
+  SetEnvironmentVariableW(L"WII_RECOMP_TEXTURES", *textures ? textures : 0);
   SECURITY_ATTRIBUTES inherit = {sizeof inherit, 0, TRUE};
   HANDLE log = CreateFileW(L"log.txt", GENERIC_WRITE, FILE_SHARE_READ, &inherit, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
   if (log == INVALID_HANDLE_VALUE) return fail(owner, L"Can't write in the game's folder. Move it somewhere else, such as Documents.");

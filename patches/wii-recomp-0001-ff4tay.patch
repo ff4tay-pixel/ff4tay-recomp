@@ -575,11 +575,12 @@ index 0000000..1bf652d
 +#endif
 diff --git a/recomp/runtime/textures.c b/recomp/runtime/textures.c
 new file mode 100644
-index 0000000..cf81a89
+index 0000000..59c82f0
 --- /dev/null
 +++ b/recomp/runtime/textures.c
-@@ -0,0 +1,128 @@
-+// Replacement textures: a folder of pictures, named by WII_RECOMP_TEXTURES, that are drawn in place of the game's own.
+@@ -0,0 +1,135 @@
++// Replacement textures: folders of pictures, named by WII_RECOMP_TEXTURES with a ; between them, that are drawn in place
++// of the game's own. If two have a picture for the same texture, the first folder's is used.
 +// Each is <width>x<height>_<format>_<hash>.tga, by the size, format and contents of the texture it replaces, and can
 +// be any size itself, as the game's coordinates are still taken by the original's. WII_RECOMP_TEXTURES_LOG=1 names
 +// every texture as it's first seen, and WII_RECOMP_TEXTURES_DUMP=<folder> writes each there, ready to be changed. Uncompressed TGA, 8, 24 or 32 bits: a gray one gives its value to the alpha too,
@@ -593,32 +594,38 @@ index 0000000..cf81a89
 +#include "textures.h"
 +
 +enum { HEADER = 18, MOST_REPLACED = 4096, MOST_SIDE = 8192, TGA_COLOR = 2, TGA_GRAY = 3, TOP_FIRST = 0x20 };
-+typedef struct { uint64_t hash; unsigned width, height, format; char file[64]; } Replacement;
++typedef struct { uint64_t hash; unsigned width, height, format; const char *folder; char file[64]; } Replacement;
 +static Replacement *list;
 +static int count = -1, logging;
-+static char folder[1024];
++static char folders[2048];
 +
-+static void read_folder(void) {
-+  count = 0;
-+  const char *name = getenv("WII_RECOMP_TEXTURES");
-+  logging = getenv("WII_RECOMP_TEXTURES_LOG") || getenv("WII_RECOMP_TEXTURES_DUMP");
-+  if (!name || !*name) return;
++static void read_folder(const char *name) {
++  int before = count;
 +  DIR *open = opendir(name);
 +  if (!open) { fprintf(stderr, "textures: can't open the folder %s\n", name); return; }
-+  snprintf(folder, sizeof folder, "%s", name);
-+  list = calloc(MOST_REPLACED, sizeof *list);
-+  for (struct dirent *entry; list && count < MOST_REPLACED && (entry = readdir(open));) {
++  for (struct dirent *entry; count < MOST_REPLACED && (entry = readdir(open));) {
 +    Replacement *r = &list[count];
 +    unsigned long long hash;
 +    int end = 0;
 +    if (sscanf(entry->d_name, "%ux%u_%u_%16llx.tga%n", &r->width, &r->height, &r->format, &hash, &end) != 4 || !end || entry->d_name[end]) continue;
 +    if (strlen(entry->d_name) >= sizeof r->file) continue;
 +    strcpy(r->file, entry->d_name);
++    r->folder = name;
 +    r->hash = hash;
 +    count++;
 +  }
 +  closedir(open);
-+  fprintf(stderr, "textures: %d replacements in %s\n", count, name);
++  fprintf(stderr, "textures: %d replacements in %s\n", count - before, name);
++}
++
++static void read_folders(void) {
++  const char *names = getenv("WII_RECOMP_TEXTURES");
++  count = 0;
++  logging = getenv("WII_RECOMP_TEXTURES_LOG") || getenv("WII_RECOMP_TEXTURES_DUMP");
++  if (!names || !*names || !(list = calloc(MOST_REPLACED, sizeof *list))) return;
++  if (strlen(names) >= sizeof folders) { fprintf(stderr, "textures: WII_RECOMP_TEXTURES is too long\n"); return; }
++  strcpy(folders, names);  // Kept, as each picture points to its folder's name.
++  for (char *name = strtok(folders, ";"); name; name = strtok(0, ";")) read_folder(name);
 +}
 +
 +static uint64_t hash_of(const uint8_t *bytes, size_t length) {
@@ -628,8 +635,8 @@ index 0000000..cf81a89
 +}
 +
 +// The picture with its smaller levels after it, each half the one before, so it stays clean when drawn small.
-+static uint8_t *load(const char *file, unsigned *width, unsigned *height, unsigned *levels) {
-+  char path[sizeof folder + sizeof list->file + 1];
++static uint8_t *load(const char *folder, const char *file, unsigned *width, unsigned *height, unsigned *levels) {
++  char path[sizeof folders + sizeof list->file + 1];
 +  snprintf(path, sizeof path, "%s/%s", folder, file);
 +  FILE *in = fopen(path, "rb");
 +  uint8_t head[HEADER];
@@ -693,7 +700,7 @@ index 0000000..cf81a89
 +}
 +
 +uint8_t *textures_replace(const uint8_t *rgba, unsigned format, unsigned *width, unsigned *height, unsigned *levels) {
-+  if (count < 0) read_folder();
++  if (count < 0) read_folders();
 +  if (!count && !logging) return 0;
 +  unsigned w = *width, h = *height;
 +  int wanted = logging;
@@ -703,7 +710,7 @@ index 0000000..cf81a89
 +  if (getenv("WII_RECOMP_TEXTURES_DUMP")) dump(rgba, format, w, h, hash);
 +  if (logging) fprintf(stderr, "texture: %ux%u_%u_%016llx\n", w, h, format, (unsigned long long)hash);
 +  for (int i = 0; i < count; i++) {
-+    if (list[i].hash == hash && list[i].width == w && list[i].height == h && list[i].format == format) return load(list[i].file, width, height, levels);
++    if (list[i].hash == hash && list[i].width == w && list[i].height == h && list[i].format == format) return load(list[i].folder, list[i].file, width, height, levels);
 +  }
 +  return 0;
 +}

@@ -15,6 +15,8 @@ GENERATED = os.path.join(ROOT, '..', 'recomp-tools', 'wii-recomp', 'recomp', 'bu
 HOOKS = {
     0x8007AE34: 'mods_bands_loaded',  # Loads the Band records: r3 = battle context, records at +0x2C0, count at +0x2BC.
     0x8007A920: 'mods_commands_loaded',  # Loads the command definitions: r3 = battle context, records at +0x2B8, count at +0x2B4.
+    # Plays the sounds the game has asked for, from its main loop: r3 = the sounds, with the effect asked for at +4.
+    0x80066980: 'mods_sounds_played',
 }
 PATCHES = {  # Function: the line as translated, the line wanted, what it needs declared (and more lines, in threes).
     0x80093088: ('cpu.r[5] = rd8((cpu.r[3] + 184));', 'cpu.r[5] = mods_spell_flags(rd8((cpu.r[3] + 184)), rd32(cpu.r[28] + 0x374));',

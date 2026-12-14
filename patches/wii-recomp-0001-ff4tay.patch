@@ -583,10 +583,10 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..e463a0d
+index 0000000..77226b9
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,226 @@
+@@ -0,0 +1,238 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -740,6 +740,18 @@ index 0000000..e463a0d
 +  return getenv("WII_RECOMP_MODS") && is_on("quicksave");
 +}
 +
++// The options over the game sound like its menus. The game asks for an effect by writing its number, and its main loop
++// plays it; this asks the same way, on the game's own thread, unless the game has just asked for one.
++enum { EFFECT_WANTED = 4, NO_EFFECT = 0xfffffffe };
++static atomic_int effect_wanted = -1;
++
++void mods_play(int effect) { atomic_store(&effect_wanted, effect); }
++
++void mods_sounds_played(uint32_t sounds) {
++  if (atomic_load_explicit(&effect_wanted, memory_order_relaxed) < 0 || rd32(sounds + EFFECT_WANTED) != NO_EFFECT) return;
++  wr32(sounds + EFFECT_WANTED, (uint32_t)atomic_exchange(&effect_wanted, -1));
++}
++
 +// The table 0x801B9B68 has how long a step takes: 50 walking (index 4) and 35 running (5). Walking gets 36 (8).
 +// Running gets 20, as the fastest in the table, 12, is too fast to steer. The table has no 20, but the game only uses the
 +// index to read a word from there on, and 182 words on there is a constant 20 in the game's data (0x801B9E40).
@@ -815,10 +827,10 @@ index 0000000..e463a0d
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..b92e133
+index 0000000..375ae4f
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,15 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -830,6 +842,8 @@ index 0000000..b92e133
 +uint32_t mods_map_bytes(uint32_t map, uint32_t bytes);  // The size of a map once changed, or 0 to leave it as it is.
 +void mods_map_change(uint32_t to, uint32_t map, uint32_t bytes);  // Writes it there.
 +uint32_t mods_quicksave_left(void);  // Whether the quicksave is still there after a game is loaded.
++void mods_play(int effect);  // One of the game's sound effects, at its next frame. From any thread.
++void mods_sounds_played(uint32_t sounds);  // After the game plays those it asked for.
 +uint32_t mods_step(uint32_t speed);  // How fast the player's character takes a step: an index of the game's table.
 +uint32_t mods_scan_boss(uint32_t boss);  // Whether Libra and Bestiary do, to hide its HP.
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
@@ -872,10 +886,10 @@ index 0000000..ac11b32
 +void window_pad_buttons(uint32_t held, int toggle);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..4957040
+index 0000000..1f8768c
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,443 @@
+@@ -0,0 +1,448 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and blue.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -895,6 +909,7 @@ index 0000000..4957040
 +enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, UNDER = 6, ROW = 14, PADDING = 8, GAP = 2, LINE = 11 };
 +enum { FILTER, SATURATION, RESOLUTION, VOLUME, FULL, MODS, RESTART, CLOSE, ROWS };
 +enum { PAGE_OPTIONS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE };
++enum { SOUND_MENU = 0, SOUND_REFUSED = 0x7d };  // The game's: the first as the hand moves, and to accept and go back.
 +enum { NO, YES, ANSWERS, ROWS_SEEN = 8, MOST_MODS = 64, MOD_NOTE_LINES = 3 };
 +enum { CELL = 24, CELLS = 21, SHEET = 512, LETTERS = 224, HAND = 36, STEP = 10, MOST_SATURATION = 200, MOST_VOLUME = 100 };
 +static const float TEXEL = 0.425f;  // One of the sheet's or the hand's, in the menus' pixels.
@@ -1012,12 +1027,14 @@ index 0000000..4957040
 +  pthread_mutex_lock(&lock);
 +  if (mod_count < 0) read_mods();
 +  if (!scale) scale = gx_scale_denominator == 1 && gx_scale_numerator <= SCALE_COUNT ? gx_scale_numerator : SCALE_COUNT;
++  mods_play(SOUND_MENU);
 +  shown = 1, page = PAGE_OPTIONS, row = first_row = 0, full = fullscreen, version++;
 +  pthread_mutex_unlock(&lock);
 +  input_block(1);
 +}
 +
 +static void close_screen(void) {
++  mods_play(SOUND_MENU);
 +  shown = 0, version++;
 +  input_block(0);
 +}
@@ -1090,7 +1107,9 @@ index 0000000..4957040
 +  pthread_mutex_lock(&lock);
 +  if (shown) {
 +    full = fullscreen;
-+    int rows = page_rows();
++    int rows = page_rows(), across = (button & (BUTTON_LEFT | BUTTON_RIGHT)) != 0;
++    if (page == PAGE_OPTIONS && row == MODS && (button & BUTTON_A) && !mod_count) mods_play(SOUND_REFUSED);
++    else if ((button & (BUTTON_A | BUTTON_B | BUTTON_UP | BUTTON_DOWN)) || (across && !asks() && (page == PAGE_MODS || row < MODS))) mods_play(SOUND_MENU);
 +    if (button & BUTTON_B) {
 +      if (page == PAGE_OPTIONS) close_screen();
 +      else go_to(PAGE_OPTIONS, row_of_page());

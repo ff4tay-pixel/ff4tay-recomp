@@ -1,0 +1,74 @@
+# Library functions identified by hand (code, strings, callers and size in other games). They win over library_names.txt
+# address name
+# KPAD
+80140AF0 KPADRead
+80140AFC KPADiRead
+80141404 KPADInit
+80141410 KPADInitEx
+80141860 KPADiConnectCallback
+80141A14 KPADDisableDPD
+80141A30 KPADEnableDPD
+80141A4C KPADiControlDpdCallback
+80141AE0 KPADiSamplingCallback
+# CNT
+8014380C contentInitHandleNAND
+80143930 contentInitHandleTitleNAND
+80143B60 contentConvertPathDVD
+80143E00 contentConvertErrorCode
+801437C4 CNTInit
+80143808 CNTShutdown
+801440CC CNTInitHandle
+801440D8 CNTReleaseHandle
+80144144 CNTOpen
+80144478 CNTRead
+80144590 CNTGetLength
+801445C4 CNTClose
+80144624 CNTOpenDir
+801446B8 CNTReadDir
+80144704 CNTCloseDir
+# DVD, ARC
+800C0800 DVDClose
+# DVDFastOpenDir: by what it does (called by CNTOpenDir with an entry number); its size matches no reference
+800C0954 DVDFastOpenDir
+800F9D3C ARCOpenDir
+800F9DB8 ARCReadDir
+800F9E70 ARCCloseDir
+# CX, ENC
+800FA274 CXGetUncompressedSize
+800FA2B4 CXUncompressLZ
+800FA3F4 CXUncompressHuffman
+800FA940 ENCConvertStringSjisToUnicode
+800FA948 ENCConvertStringUnicodeToSjis
+800FA950 ENCConvertStringJisToUnicode
+800FA95C ENCConvertStringUnicodeToJis
+800FC3E8 ENCConvertStringLatin1ToUnicode
+800FC3F8 ENCConvertStringUnicodeToLatin1
+# TPL
+80146858 TPLBind
+8014696C TPLGet
+8014698C TPLGetGXTexObjFromPalette
+80146A6C TPLGetGXTexObjFromPaletteCI
+# MTX
+800BFFA4 PSMTXIdentity
+800C039C C_MTXLookAt
+800C0564 C_MTXPerspective
+800C0650 C_MTXOrtho
+800C06E8 PSVECNormalize
+800C072C PSVECCrossProduct
+# GX, PAD
+8016AD1C GXDrawDone
+8016B534 GXSetCullMode
+800CE194 PADRead
+# OS, NAND
+800BA868 OSRestart
+800BC7F4 OSResumeThread
+800BD174 OSTicksToCalendarTime
+800BD59C OSSetResetCallback
+800BD688 OSSetPowerCallback
+800BFDBC OSLaunchManualViewer
+800F641C NANDCheck
+# C / C++ runtime
+800D5E90 __unexpected
+800DC3C8 rand
+800DF900 strtoul
+800DFC5C atoi

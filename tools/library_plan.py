@@ -17,10 +17,10 @@ RANGES = [
     (0x800D40D0, 'C / C++ runtime, math', 'recompile'), (0x800E64A4, 'EXI / SI', 'drop'), (0x800E9868, 'debugger (TRK)', 'drop'),
     (0x800EF3D0, 'MEM (heaps)', 'recompile'), (0x800F0B0C, 'FS / IPC', 'drop'), (0x800F3FCC, 'NAND (saves)', 'replace'),
     (0x800F6BF4, 'SC (console settings)', 'replace'), (0x800F8F70, 'ARC (U8 archives)', 'recompile'),
-    (0x800F98C4, 'decompression (probably CX)', 'recompile'), (0x800FA940, 'ENC (text encodings)', 'recompile'),
+    (0x800FA274, 'CX (decompression)', 'recompile'), (0x800FA940, 'ENC (text encodings)', 'recompile'),
     (0x800FE3F8, 'WPAD / WUD', 'replace'), (0x8010F7F8, 'Bluetooth / USB', 'drop'), (0x8013F274, 'KPAD (Wiimote)', 'replace'),
-    (0x801422A4, 'ES (titles)', 'replace'), (0x801437C4, 'CNT (contents)', 'replace'), (0x80145F54, 'unidentified', 'recompile'),
-    (0x80146848, 'TPL (textures)', 'recompile'), (0x80146BDC, 'HOME menu (HBM)', 'stub'), (0x801682FC, 'GX (graphics)', 'replace'),
+    (0x801422A4, 'ES (titles)', 'replace'), (0x801437C4, 'CNT (contents)', 'replace'), (0x80144734, 'NW4R UT (archive fonts)', 'recompile'),
+    (0x80146858, 'TPL (textures)', 'recompile'), (0x80146BDC, 'HOME menu (HBM)', 'stub'), (0x801682FC, 'GX (graphics)', 'replace'),
     (0x8016E900, 'network (NHTTP, NWC24, SO, SSL)', 'stub'), (0x8017A4DC, 'shop (ECDK)', 'stub'), (0x8019AF00, 'NCD (network)', 'stub'),
     (0x8019B684, 'NW4R SND / UT', 'recompile'), (0x801B90DC, None, None)]
 

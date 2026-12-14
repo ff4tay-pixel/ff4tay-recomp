@@ -1,4 +1,4 @@
-"""Apply config/WF4E/known_names.txt (game) and the solid names of library_names.txt (libraries) to symbols.txt, then audit the analysis against the DOL.
+"""Apply config/WF4E/known_names.txt (game), known_library_names.txt (libraries, by hand) and the solid names of library_names.txt to symbols.txt, then audit the analysis against the DOL.
 
 Usage:  python -I tools/apply_names.py          (run `dtk dol split` again afterwards)
 Only auto-generated names (fn_XXXXXXXX) are replaced. Every address must be the start of a function.
@@ -24,7 +24,8 @@ for n, line in enumerate(lines):
 
 errors = applied = 0
 used = {f[0] for f in funcs.values()}
-rows = [r.split() for r in open(os.path.join(CFG, 'known_names.txt'), encoding='utf-8') if r.strip() and r[0] != '#']
+rows = [r.split() for f in ('known_names.txt', 'known_library_names.txt')
+        for r in open(os.path.join(CFG, f), encoding='utf-8') if r.strip() and r[0] != '#']
 lib = os.path.join(CFG, 'library_names.txt')
 if os.path.exists(lib):
     taken = {int(a, 16) for a, _ in rows}

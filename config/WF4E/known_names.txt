@@ -111,3 +111,7 @@
 8009B7D8 Action_HitEffect
 8009CD64 Action_LibraWindow
 800988AC Action_Finish
+# Files and input
+80018B94 LoadDlcContent
+800191D4 LoadContentFile
+8001A470 ReadControllers

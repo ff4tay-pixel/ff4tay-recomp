@@ -16,22 +16,22 @@
 800B8CBC     1 replace   [OS] OSGetFontTexture
 800B8E0C     2 replace   [OS] OSGetFontWidth
 800BA74C     1 replace   [OS] OSShutdownSystem
-800BA868     1 replace   [OS] fn_800BA868
+800BA868     1 replace   [OS] OSRestart
 800BABC4     1 replace   [OS] OSReturnToMenu
 800BAC04     1 replace   [OS] fn_800BAC04
 800BBBF8     1 replace   [OS] OSIsThreadTerminated
 800BC184     1 replace   [OS] OSCreateThread
-800BC7F4     1 replace   [OS] fn_800BC7F4
+800BC7F4     1 replace   [OS] OSResumeThread
 800BCF28     1 replace   [OS] OSGetTime
 800BCF40     6 replace   [OS] OSGetTick
-800BD174     1 replace   [OS] fn_800BD174
-800BD59C     1 replace   [OS] fn_800BD59C
-800BD688     1 replace   [OS] fn_800BD688
-800BFDBC     1 replace   [OS] fn_800BFDBC
-800BFFA4     1 recompile [MTX (matrices)] fn_800BFFA4
-800C039C     1 recompile [MTX (matrices)] fn_800C039C
-800C0564     1 recompile [MTX (matrices)] fn_800C0564
-800C0650     3 recompile [MTX (matrices)] fn_800C0650
+800BD174     1 replace   [OS] OSTicksToCalendarTime
+800BD59C     1 replace   [OS] OSSetResetCallback
+800BD688     1 replace   [OS] OSSetPowerCallback
+800BFDBC     1 replace   [OS] OSLaunchManualViewer
+800BFFA4     1 recompile [MTX (matrices)] PSMTXIdentity
+800C039C     1 recompile [MTX (matrices)] C_MTXLookAt
+800C0564     1 recompile [MTX (matrices)] C_MTXPerspective
+800C0650     3 recompile [MTX (matrices)] C_MTXOrtho
 800C9974     1 replace   [VI (video)] VIInit
 800C9EBC     8 replace   [VI (video)] VIWaitForRetrace
 800CA43C     1 replace   [VI (video)] VIConfigure
@@ -42,7 +42,7 @@
 800CB1A0     5 replace   [VI (video)] VIGetTvFormat
 800CB200     2 replace   [VI (video)] VIGetScanMode
 800CE038     1 replace   [PAD (GC pad)] PADInit
-800CE194     1 replace   [PAD (GC pad)] fn_800CE194
+800CE194     1 replace   [PAD (GC pad)] PADRead
 800CEE10     5 replace   [AI / AX / DSP (audio)] AIRegisterDMACallback
 800CEF38     1 replace   [AI / AX / DSP (audio)] AIInit
 800CF388     1 replace   [AI / AX / DSP (audio)] AXInit
@@ -56,19 +56,19 @@
 800D4870     1 recompile [C / C++ runtime, math] __destroy_arr
 800D4910     4 recompile [C / C++ runtime, math] __cvt_fp2unsigned
 800D4EB0     4 recompile [C / C++ runtime, math] __shl2i
-800D5E90    11 recompile [C / C++ runtime, math] fn_800D5E90
+800D5E90    11 recompile [C / C++ runtime, math] __unexpected
 800D9AB0    11 recompile [C / C++ runtime, math] memmove
 800D9BD4    23 recompile [C / C++ runtime, math] memcmp
 800DC17C     1 recompile [C / C++ runtime, math] vsprintf
 800DC2F4   100 recompile [C / C++ runtime, math] sprintf
-800DC3C8     1 recompile [C / C++ runtime, math] fn_800DC3C8
+800DC3C8     1 recompile [C / C++ runtime, math] rand
 800DD968    59 recompile [C / C++ runtime, math] strcpy
 800DDA6C    48 recompile [C / C++ runtime, math] strcat
 800DDAE4    13 recompile [C / C++ runtime, math] strcmp
 800DDC00     4 recompile [C / C++ runtime, math] strncmp
 800DDC40    25 recompile [C / C++ runtime, math] strchr
-800DF900     2 recompile [C / C++ runtime, math] fn_800DF900
-800DFC5C     6 recompile [C / C++ runtime, math] fn_800DFC5C
+800DF900     2 recompile [C / C++ runtime, math] strtoul
+800DFC5C     6 recompile [C / C++ runtime, math] atoi
 800EFD74     2 recompile [MEM (heaps)] MEMCreateExpHeapEx
 800EFE54    45 recompile [MEM (heaps)] MEMAllocFromExpHeapEx
 800EFF04    67 recompile [MEM (heaps)] MEMFreeToExpHeap
@@ -86,7 +86,7 @@
 800F5B74     1 replace   [NAND (saves)] NANDGetCurrentDir
 800F5BF0    16 replace   [NAND (saves)] NANDGetHomeDir
 800F6064     1 replace   [NAND (saves)] NANDInitBanner
-800F641C     2 replace   [NAND (saves)] fn_800F641C
+800F641C     2 replace   [NAND (saves)] NANDCheck
 800F6BF4     1 replace   [SC (console settings)] SCInit
 800F6C94     1 replace   [SC (console settings)] SCCheckStatus
 800F8658     1 replace   [SC (console settings)] SCGetAspectRatio
@@ -94,43 +94,43 @@
 800F8780    13 replace   [SC (console settings)] SCGetLanguage
 800F8B6C     1 replace   [SC (console settings)] fn_800F8B6C
 800F8CE4     1 replace   [SC (console settings)] fn_800F8CE4
-800FA274     7 recompile [decompression (probably CX)] fn_800FA274
-800FA2B4     5 recompile [decompression (probably CX)] fn_800FA2B4
-800FA3F4     2 recompile [decompression (probably CX)] fn_800FA3F4
-800FA940     2 recompile [ENC (text encodings)] fn_800FA940
-800FA948    11 recompile [ENC (text encodings)] fn_800FA948
-800FA950     2 recompile [ENC (text encodings)] fn_800FA950
-800FA95C    32 recompile [ENC (text encodings)] fn_800FA95C
-800FC3E8     2 recompile [ENC (text encodings)] fn_800FC3E8
-800FC3F8    16 recompile [ENC (text encodings)] fn_800FC3F8
+800FA274     7 recompile [CX (decompression)] CXGetUncompressedSize
+800FA2B4     5 recompile [CX (decompression)] CXUncompressLZ
+800FA3F4     2 recompile [CX (decompression)] CXUncompressHuffman
+800FA940     2 recompile [ENC (text encodings)] ENCConvertStringSjisToUnicode
+800FA948    11 recompile [ENC (text encodings)] ENCConvertStringUnicodeToSjis
+800FA950     2 recompile [ENC (text encodings)] ENCConvertStringJisToUnicode
+800FA95C    32 recompile [ENC (text encodings)] ENCConvertStringUnicodeToJis
+800FC3E8     2 recompile [ENC (text encodings)] ENCConvertStringLatin1ToUnicode
+800FC3F8    16 recompile [ENC (text encodings)] ENCConvertStringUnicodeToLatin1
 800FE474     1 replace   [WPAD / WUD] WPADRegisterAllocator
 800FF774     1 replace   [WPAD / WUD] WPADProbe
-80140AF0     1 replace   [KPAD (Wiimote)] fn_80140AF0
-80141404     1 replace   [KPAD (Wiimote)] fn_80141404
-80141A14     2 replace   [KPAD (Wiimote)] fn_80141A14
-80141A30     1 replace   [KPAD (Wiimote)] fn_80141A30
-801437C4     1 replace   [CNT (contents)] fn_801437C4
-80143808     5 replace   [CNT (contents)] fn_80143808
-80143930     1 replace   [CNT (contents)] fn_80143930
-801440CC     1 replace   [CNT (contents)] fn_801440CC
-801440D8     1 replace   [CNT (contents)] fn_801440D8
-80144144     3 replace   [CNT (contents)] fn_80144144
-80144478     4 replace   [CNT (contents)] fn_80144478
-80144590     4 replace   [CNT (contents)] fn_80144590
-801445C4     8 replace   [CNT (contents)] fn_801445C4
-80144624     1 replace   [CNT (contents)] fn_80144624
-801446B8     1 replace   [CNT (contents)] fn_801446B8
-80144704     1 replace   [CNT (contents)] fn_80144704
-80145F54     1 recompile [unidentified] fn_80145F54
-80145F8C     1 recompile [unidentified] fn_80145F8C
-8014655C     1 recompile [unidentified] fn_8014655C
-80146660     2 recompile [unidentified] fn_80146660
-801467DC     1 recompile [unidentified] fn_801467DC
-80146848     1 recompile [TPL (textures)] fn_80146848
-80146858     6 recompile [TPL (textures)] fn_80146858
-8014696C     5 recompile [TPL (textures)] fn_8014696C
-8014698C     1 recompile [TPL (textures)] fn_8014698C
-80146A6C     1 recompile [TPL (textures)] fn_80146A6C
+80140AF0     1 replace   [KPAD (Wiimote)] KPADRead
+80141404     1 replace   [KPAD (Wiimote)] KPADInit
+80141A14     2 replace   [KPAD (Wiimote)] KPADDisableDPD
+80141A30     1 replace   [KPAD (Wiimote)] KPADEnableDPD
+801437C4     1 replace   [CNT (contents)] CNTInit
+80143808     5 replace   [CNT (contents)] CNTShutdown
+80143930     1 replace   [CNT (contents)] contentInitHandleTitleNAND
+801440CC     1 replace   [CNT (contents)] CNTInitHandle
+801440D8     1 replace   [CNT (contents)] CNTReleaseHandle
+80144144     3 replace   [CNT (contents)] CNTOpen
+80144478     4 replace   [CNT (contents)] CNTRead
+80144590     4 replace   [CNT (contents)] CNTGetLength
+801445C4     8 replace   [CNT (contents)] CNTClose
+80144624     1 replace   [CNT (contents)] CNTOpenDir
+801446B8     1 replace   [CNT (contents)] CNTReadDir
+80144704     1 replace   [CNT (contents)] CNTCloseDir
+80145F54     1 recompile [NW4R UT (archive fonts)] fn_80145F54
+80145F8C     1 recompile [NW4R UT (archive fonts)] fn_80145F8C
+8014655C     1 recompile [NW4R UT (archive fonts)] fn_8014655C
+80146660     2 recompile [NW4R UT (archive fonts)] fn_80146660
+801467DC     1 recompile [NW4R UT (archive fonts)] fn_801467DC
+80146848     1 recompile [NW4R UT (archive fonts)] fn_80146848
+80146858     6 recompile [TPL (textures)] TPLBind
+8014696C     5 recompile [TPL (textures)] TPLGet
+8014698C     1 recompile [TPL (textures)] TPLGetGXTexObjFromPalette
+80146A6C     1 recompile [TPL (textures)] TPLGetGXTexObjFromPaletteCI
 8014A4C0     1 stub      [HOME menu (HBM)] fn_8014A4C0
 8014A5E8     1 stub      [HOME menu (HBM)] fn_8014A5E8
 8014A658     1 stub      [HOME menu (HBM)] fn_8014A658
@@ -150,9 +150,9 @@
 8016A2F8    24 replace   [GX (graphics)] GXSetVtxAttrFmt
 8016A71C     4 replace   [GX (graphics)] GXInvalidateVtxCache
 8016A954    10 replace   [GX (graphics)] GXSetNumTexGens
-8016AD1C     8 replace   [GX (graphics)] fn_8016AD1C
+8016AD1C     8 replace   [GX (graphics)] GXDrawDone
 8016B344     9 replace   [GX (graphics)] GXBegin
-8016B534     1 replace   [GX (graphics)] fn_8016B534
+8016B534     1 replace   [GX (graphics)] GXSetCullMode
 8016B5BC     1 replace   [GX (graphics)] GXAdjustForOverscan
 8016B6F4     1 replace   [GX (graphics)] GXSetDispCopySrc
 8016B734     2 replace   [GX (graphics)] GXSetTexCopySrc

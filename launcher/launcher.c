@@ -29,7 +29,8 @@ static const Mod mods[] = {
    L"The 83 Band descriptions say what each character does: damage, elements, spells and chances. Text only, the game plays the same."},
   {L"mod_commands", L"commands", L"mods\\commands.txt", L"Command descriptions",
    L"43 command descriptions (Status menu, Abilities page) say what they really do. Text only, the game plays the same."},
-  {L"mod_title", 0, 0, L"HD title logo", L"The logo of the title screen with clean edges, at 4 times the size.", L"data/textures/title"},
+  {L"mod_piercing_sight", L"piercing_sight", 0, L"Piercing Sight works on bosses",
+   L"Both its Dispel and its elemental weakness can work on bosses, with the usual chances. The Dispel spell works on them too. Changes the game's balance."},
 };
 enum { MOD_COUNT = sizeof mods / sizeof *mods };
 

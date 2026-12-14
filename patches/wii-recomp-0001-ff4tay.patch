@@ -338,10 +338,10 @@ index 8c397e5..6e11ace 100644
    return c->red == GX_CHANNEL_RED && c->green == GX_CHANNEL_GREEN && c->blue == GX_CHANNEL_BLUE && c->alpha == GX_CHANNEL_ALPHA;
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..4a79d40
+index 0000000..1d60221
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,138 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -452,18 +452,47 @@ index 0000000..4a79d40
 +}
 +
 +void mods_bands_loaded(uint32_t context) { change_texts(&bands, context); }
-+void mods_commands_loaded(uint32_t context) { change_texts(&commands, context); }
++
++// Piercing Sight on bosses: Dispel, which it casts, gets the flag of the spells that affect them, and the elemental
++// weakness doesn't look at whether the target is one. The chances and the immunities to an element stay.
++enum { DISPEL = 12, AFFECTS_BOSSES = 0x80, PIERCING_SIGHT = 0x28 };
++
++static int sight_on(void) {
++  static int on = -1;
++  if (on < 0) on = getenv("WII_RECOMP_MODS") && is_on("piercing_sight");
++  return on;
++}
++
++uint32_t mods_spell_flags(uint32_t flags, uint32_t spell) { return spell == DISPEL && sight_on() ? flags | AFFECTS_BOSSES : flags; }
++uint32_t mods_sight_boss(uint32_t boss) { return sight_on() ? 0 : boss; }
++
++// Its description, if it says so, stops saying that bosses are left out.
++static void change_sight_text(uint32_t context) {
++  static const char out[] = " (not bosses)";
++  uint32_t records = rd32(context + commands.records), text = records + PIERCING_SIGHT * commands.record_bytes + commands.text;
++  char now[TEXT_BYTES + 1] = "";
++  if (!sight_on() || !records || rd32(context + commands.count) <= PIERCING_SIGHT) return;
++  for (uint32_t n = 0; n < TEXT_BYTES; n++) now[n] = (char)rd8(text + n);
++  char *at = strstr(now, out);
++  if (!at) return;
++  memmove(at, at + sizeof out - 1, strlen(at + sizeof out - 1) + 1);
++  for (uint32_t n = 0; n < TEXT_BYTES; n++) wr8(text + n, n < strlen(now) ? (uint8_t)now[n] : 0);
++}
++
++void mods_commands_loaded(uint32_t context) { change_texts(&commands, context); change_sight_text(context); }
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..50cfa8b
+index 0000000..0896765
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,5 @@
+@@ -0,0 +1,7 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
 +void mods_bands_loaded(uint32_t context);  // After the game fills its Band records.
 +void mods_commands_loaded(uint32_t context);  // After it fills its command definitions.
++uint32_t mods_spell_flags(uint32_t flags, uint32_t spell);  // The flags of a spell cast on a boss (record+0xB8).
++uint32_t mods_sight_boss(uint32_t boss);  // Whether Piercing Sight sees a target as a boss.
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
 new file mode 100644
 index 0000000..2c7fadf

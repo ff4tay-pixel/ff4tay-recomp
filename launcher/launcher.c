@@ -31,6 +31,10 @@ static const Mod mods[] = {
    L"43 command descriptions (Status menu, Abilities page) say what they really do. Text only, the game plays the same."},
   {L"mod_piercing_sight", L"piercing_sight", 0, L"Piercing Sight works on bosses",
    L"Both its Dispel and its elemental weakness can work on bosses, with the usual chances. The Dispel spell works on them too. Changes the game's balance."},
+  {L"mod_analyze", L"analyze", 0, L"Analyze works on bosses",
+   L"Analyze, Libra and Bestiary show the HP and the weaknesses of bosses, instead of question marks. Changes the game's balance."},
+  {L"mod_quicksave", L"quicksave", 0, L"Permanent Quicksave",
+   L"The quicksave doesn't disappear after loading a game: it stays until you make another one."},
 };
 enum { MOD_COUNT = sizeof mods / sizeof *mods };
 

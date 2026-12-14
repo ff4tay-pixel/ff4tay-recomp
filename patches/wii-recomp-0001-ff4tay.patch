@@ -338,10 +338,10 @@ index 8c397e5..6e11ace 100644
    return c->red == GX_CHANNEL_RED && c->green == GX_CHANNEL_GREEN && c->blue == GX_CHANNEL_BLUE && c->alpha == GX_CHANNEL_ALPHA;
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..1d60221
+index 0000000..46adcce
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,157 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -453,39 +453,58 @@ index 0000000..1d60221
 +
 +void mods_bands_loaded(uint32_t context) { change_texts(&bands, context); }
 +
-+// Piercing Sight on bosses: Dispel, which it casts, gets the flag of the spells that affect them, and the elemental
-+// weakness doesn't look at whether the target is one. The chances and the immunities to an element stay.
-+enum { DISPEL = 12, AFFECTS_BOSSES = 0x80, PIERCING_SIGHT = 0x28 };
++// What some commands don't do to bosses. Piercing Sight: Dispel, which it casts, gets the flag of the spells that affect
++// them, and the elemental weakness doesn't look at whether the target is one. Analyze: the same for Libra, which it
++// casts, and the window of Libra and Bestiary doesn't hide their HP. The chances and the immunities to an element stay.
++enum { DISPEL = 12, LIBRA = 13, AFFECTS_BOSSES = 0x80 };
++typedef struct {
++  const char *mod;  // Its name in WII_RECOMP_MODS_ON.
++  uint32_t spell, command;
++  const char *before, *after;  // In the command's description, if it's there.
++  int on;  // 0 until it's looked up, then 1 or -1.
++} OnBosses;
++static OnBosses sight = {"piercing_sight", DISPEL, 0x28, " (not bosses)", "", 0};
++static OnBosses analyze = {"analyze", LIBRA, 0x15, "Bosses only show ?\?\?\?/?\?\?\?.", "Works on bosses too.", 0};
 +
-+static int sight_on(void) {
++static int works(OnBosses *change) {
++  if (!change->on) change->on = getenv("WII_RECOMP_MODS") && is_on(change->mod) ? 1 : -1;
++  return change->on > 0;
++}
++
++uint32_t mods_spell_flags(uint32_t flags, uint32_t spell) {
++  return (spell == sight.spell && works(&sight)) || (spell == analyze.spell && works(&analyze)) ? flags | AFFECTS_BOSSES : flags;
++}
++uint32_t mods_sight_boss(uint32_t boss) { return works(&sight) ? 0 : boss; }
++uint32_t mods_scan_boss(uint32_t boss) { return works(&analyze) ? 0 : boss; }
++
++// The game has one quicksave, and forgets it once a game is loaded: byte 0xBA of system.bin, set by the quicksave.
++uint32_t mods_quicksave_left(void) {
 +  static int on = -1;
-+  if (on < 0) on = getenv("WII_RECOMP_MODS") && is_on("piercing_sight");
-+  return on;
++  if (on < 0) on = getenv("WII_RECOMP_MODS") && is_on("quicksave");
++  return (uint32_t)on;
 +}
 +
-+uint32_t mods_spell_flags(uint32_t flags, uint32_t spell) { return spell == DISPEL && sight_on() ? flags | AFFECTS_BOSSES : flags; }
-+uint32_t mods_sight_boss(uint32_t boss) { return sight_on() ? 0 : boss; }
-+
-+// Its description, if it says so, stops saying that bosses are left out.
-+static void change_sight_text(uint32_t context) {
-+  static const char out[] = " (not bosses)";
-+  uint32_t records = rd32(context + commands.records), text = records + PIERCING_SIGHT * commands.record_bytes + commands.text;
-+  char now[TEXT_BYTES + 1] = "";
-+  if (!sight_on() || !records || rd32(context + commands.count) <= PIERCING_SIGHT) return;
++static void change_boss_text(OnBosses *change, uint32_t context) {
++  uint32_t records = rd32(context + commands.records), text = records + change->command * commands.record_bytes + commands.text;
++  char now[TEXT_BYTES + 1] = "", new[2 * TEXT_BYTES] = "";
++  if (!works(change) || !records || rd32(context + commands.count) <= change->command) return;
 +  for (uint32_t n = 0; n < TEXT_BYTES; n++) now[n] = (char)rd8(text + n);
-+  char *at = strstr(now, out);
++  char *at = strstr(now, change->before);
 +  if (!at) return;
-+  memmove(at, at + sizeof out - 1, strlen(at + sizeof out - 1) + 1);
-+  for (uint32_t n = 0; n < TEXT_BYTES; n++) wr8(text + n, n < strlen(now) ? (uint8_t)now[n] : 0);
++  snprintf(new, sizeof new, "%.*s%s%s", (int)(at - now), now, change->after, at + strlen(change->before));
++  for (uint32_t n = 0; n < TEXT_BYTES; n++) wr8(text + n, n < TEXT_BYTES - 1 ? (uint8_t)new[n] : 0);
 +}
 +
-+void mods_commands_loaded(uint32_t context) { change_texts(&commands, context); change_sight_text(context); }
++void mods_commands_loaded(uint32_t context) {
++  change_texts(&commands, context);
++  change_boss_text(&sight, context), change_boss_text(&analyze, context);
++}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..0896765
+index 0000000..ff3caf4
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,7 @@
+@@ -0,0 +1,9 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -493,6 +512,8 @@ index 0000000..0896765
 +void mods_commands_loaded(uint32_t context);  // After it fills its command definitions.
 +uint32_t mods_spell_flags(uint32_t flags, uint32_t spell);  // The flags of a spell cast on a boss (record+0xB8).
 +uint32_t mods_sight_boss(uint32_t boss);  // Whether Piercing Sight sees a target as a boss.
++uint32_t mods_quicksave_left(void);  // Whether the quicksave is still there after a game is loaded.
++uint32_t mods_scan_boss(uint32_t boss);  // Whether Libra and Bestiary do, to hide its HP.
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
 new file mode 100644
 index 0000000..2c7fadf

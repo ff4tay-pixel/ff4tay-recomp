@@ -1,7 +1,7 @@
 """Build the standalone folder: the launcher, the native game, its libraries, its data and the saves.
 
 Usage:  python -I tools/package.py [target folder]     (default ../FF4-The-After-Years)
-Can be run again to update the program: saves, controllers.ini, graficos.ini, mods and data/nand that are already there are kept.
+Can be run again to update the program: saves, controllers.ini, settings.ini, mods and data/nand that are already there are kept.
 The result holds the game: it is for personal use, do not share it.
 """
 import os
@@ -34,6 +34,33 @@ def keep(source, *parts):
         shutil.copy2(source, target)
 
 
+def from_spanish():
+    """Folders made before the launcher was in English: carry the settings over and rename the edited files."""
+    old = os.path.join(out, 'graficos.ini')
+    if os.path.exists(old) and not os.path.exists(os.path.join(out, 'settings.ini')):
+        keys = {'resolucion': 'resolution', 'filtro': 'filter', 'pantalla_completa': 'fullscreen', 'texto_hd': 'hd_text', 'volumen': 'volume',
+                'mod_bandas': 'mod_bands', 'mod_comandos': 'mod_commands'}
+        words = {'si': 'yes', 'nitido': 'sharp', 'suavizado': 'smooth', 'tele': 'scanlines'}
+        mine = {}
+        for line in open(old, encoding='utf-8', errors='replace'):
+            key, equals, value = (x.strip() for x in line.partition('='))
+            if equals and key in keys:
+                mine[keys[key]] = words.get(value, value)
+        lines = open(os.path.join(ROOT, 'settings.ini'), encoding='utf-8').read().split('\n')
+        lines = ['%s = %s' % (l.split(' =')[0], mine.get(l.split(' =')[0], l.split('= ')[1])) if ' = ' in l and l[0] != ';' else l for l in lines]
+        with open(os.path.join(out, 'settings.ini'), 'w', encoding='utf-8', newline='\r\n') as f:
+            f.write('\n'.join(lines))
+        os.remove(old)
+        print('settings carried over:', mine)
+    for before, after in (('bandas.txt', 'bands.txt'), ('comandos.txt', 'commands.txt')):
+        if os.path.exists(os.path.join(out, 'mods', before)) and not os.path.exists(os.path.join(out, 'mods', after)):
+            os.rename(os.path.join(out, 'mods', before), os.path.join(out, 'mods', after))
+    if os.path.exists(os.path.join(out, 'LEEME.txt')):
+        os.remove(os.path.join(out, 'LEEME.txt'))
+
+
+os.makedirs(out, exist_ok=True)
+from_spanish()
 binary = folder('bin')
 for path in [os.path.join(BUILD, n) for n in ('wii-recomp.exe', 'title.dll')] + [os.path.join(CLANG, n) for n in DLLS]:
     shutil.copy2(path, binary)
@@ -51,27 +78,27 @@ keep(os.path.join(TOOL, 'wii', 'nand'), 'data', 'nand')
 shutil.copytree(os.path.join(ROOT, 'textures'), os.path.join(out, 'data', 'textures'), dirs_exist_ok=True)
 keep(os.path.join(BUILD, 'saves'), 'saves')
 keep(os.path.join(ROOT, 'controllers.ini'), 'controllers.ini')
-keep(os.path.join(ROOT, 'graficos.ini'), 'graficos.ini')
+keep(os.path.join(ROOT, 'settings.ini'), 'settings.ini')
 for name in os.listdir(os.path.join(ROOT, 'mods')):
     folder('mods')
     keep(os.path.join(ROOT, 'mods', name), 'mods', name)
 licenses = folder('licenses')
 shutil.copy2(os.path.join(TOOL, 'LICENSE'), os.path.join(licenses, 'wii-recomp-GPLv3.txt'))
 shutil.copy2(os.path.join(TOOL, 'CREDITS.md'), os.path.join(licenses, 'wii-recomp-credits.md'))
-with open(os.path.join(out, 'LEEME.txt'), 'w', encoding='utf-8-sig', newline='\r\n') as f:
-    f.write('''Final Fantasy IV: The After Years - version nativa para PC (uso personal)
+with open(os.path.join(out, 'README.txt'), 'w', encoding='utf-8-sig', newline='\r\n') as f:
+    f.write('''Final Fantasy IV: The After Years - native PC version (personal use)
 
-Para jugar: doble clic en "FF4 The After Years.exe", elige las opciones y pulsa Jugar.
-Un acceso directo con --jugar detras del nombre entra directamente al juego.
-Durante el juego, F1 abre las opciones.
+To play: double click "FF4 The After Years.exe", choose the options and press Play.
+A shortcut with --play after the name goes straight to the game.
+While playing, F1 opens the options.
 
-Teclas: flechas = moverse, Intro = A, Retroceso = B, 1 = X, 2 = Y, X = L, C = R, Z = ZL, V = ZR,
-        "=" = +, "-" = -, H = HOME, F11 = pantalla completa. Se cambian en controllers.ini.
-Las opciones se guardan en graficos.ini.
-Partidas: carpeta "saves". Haz copia de ella de vez en cuando.
-Si algo falla: mira log.txt.
+Keys: arrows = move, Enter = A, Backspace = B, 1 = X, 2 = Y, X = L, C = R, Z = ZL, V = ZR,
+      "=" = +, "-" = -, H = HOME, F11 = full screen. Change them in controllers.ini.
+The options are kept in settings.ini.
+Saves: the "saves" folder. Copy it somewhere safe from time to time.
+If something fails: look at log.txt.
 
-La carpeta se puede mover entera. Contiene el juego: no la compartas.
+The folder can be moved as a whole. It holds the game: don't share it.
 ''')
 size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(out) for f in fs)
 print('%s: %.0f MB' % (out, size / 1e6))

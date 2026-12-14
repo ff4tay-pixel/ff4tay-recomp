@@ -1,6 +1,6 @@
 // The launcher: a window with the graphics options and a button to play. It starts bin\wii-recomp.exe from its own
 // folder with no console window, keeps its messages in log.txt, and shows an error if it fails. The options are kept in
-// graficos.ini, which the game's own menu (F1) also writes. One copy at a time, as two would write the same saves.
+// settings.ini, which the game's own menu (F1) also writes. One copy at a time, as two would write the same saves.
 #include <windows.h>
 #include <commctrl.h>
 #include <shellapi.h>
@@ -10,24 +10,24 @@
 static const wchar_t NAME[] = L"Final Fantasy IV: The After Years";
 enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, NOTE, SAVES, KEYS, TEXT, VOLUME, PERCENT, MODS, MODS_STATE, MOD_LIST, MOD_NOTE, MOD_EDIT };
 
-// What is kept in graficos.ini, what the game is told, and what the window shows.
+// What is kept in settings.ini, what the game is told, and what the window shows.
 typedef struct { const wchar_t *word, *value, *label, *note; } Choice;
 static const Choice filters[] = {
-  {L"nitido", L"sharp", L"Píxeles nítidos", L"Definidos, fieles al original."},
-  {L"suavizado", L"smooth", L"Suavizado", L"Contornos redibujados, sin escalones."},
-  {L"tele", L"lines", L"Líneas de tele", L"Como en un televisor antiguo."},
-  {L"original", L"original", L"Original", L"Tal como lo amplía la Wii."}};
+  {L"sharp", L"sharp", L"Sharp pixels", L"Crisp, square pixels."},
+  {L"smooth", L"smooth", L"Smooth", L"Redrawn outlines, no jagged edges."},
+  {L"scanlines", L"lines", L"Scanlines", L"Like an old TV."},
+  {L"original", L"original", L"Original", L"Enlarged the way the Wii does it."}};
 static const Choice scales[] = {
   {L"1", L"1", L"1x  (640 × 456, Wii)", 0}, {L"2", L"2", L"2x  (1280 × 912)", 0},
   {L"3", L"3", L"3x  (1920 × 1368)", 0}, {L"4", L"4", L"4x  (2560 × 1824)", 0}};
 
-// The mods. A new one is a line here: its key in graficos.ini, its name in WII_RECOMP_MODS_ON, and the file it's edited in.
+// The mods. A new one is a line here: its key in settings.ini, its name in WII_RECOMP_MODS_ON, and the file it's edited in.
 typedef struct { const wchar_t *key, *mod, *file, *label, *note; } Mod;
 static const Mod mods[] = {
-  {L"mod_bandas", L"bandas", L"mods\\bandas.txt", L"Bands explicadas",
-   L"Las 83 descripciones de las Bands dicen qu\u00e9 hace cada personaje: da\u00f1o, elemento, hechizos y probabilidades. No cambia el juego."},
-  {L"mod_comandos", L"comandos", L"mods\\comandos.txt", L"Comandos explicados",
-   L"Las descripciones de 43 comandos (men\u00fa Status, p\u00e1gina Abilities) dicen lo que hacen de verdad. No cambia el juego."},
+  {L"mod_bands", L"bands", L"mods\\bands.txt", L"Band descriptions",
+   L"The 83 Band descriptions say what each character does: damage, elements, spells and chances. Text only, the game plays the same."},
+  {L"mod_commands", L"commands", L"mods\\commands.txt", L"Command descriptions",
+   L"43 command descriptions (Status menu, Abilities page) say what they really do. Text only, the game plays the same."},
 };
 enum { MOD_COUNT = sizeof mods / sizeof *mods };
 
@@ -42,21 +42,21 @@ static int fail(HWND owner, const wchar_t *text) {
 
 static int read_choice(const wchar_t *key, const Choice *list, int fallback) {
   wchar_t value[64];
-  GetPrivateProfileStringW(L"graficos", key, L"", value, 64, options_file);
+  GetPrivateProfileStringW(L"settings", key, L"", value, 64, options_file);
   for (int i = 0; i < 4; i++) if (!_wcsicmp(value, list[i].word)) return i;
   return fallback;
 }
 
 static int read_yes(const wchar_t *key, const wchar_t *fallback) {
   wchar_t value[64];
-  GetPrivateProfileStringW(L"graficos", key, fallback, value, 64, options_file);
-  return !_wcsicmp(value, L"si");
+  GetPrivateProfileStringW(L"settings", key, fallback, value, 64, options_file);
+  return !_wcsicmp(value, L"yes");
 }
-static int read_full(void) { return read_yes(L"pantalla_completa", L"no"); }
-static int read_text(void) { return read_yes(L"texto_hd", L"si"); }
+static int read_full(void) { return read_yes(L"fullscreen", L"no"); }
+static int read_text(void) { return read_yes(L"hd_text", L"yes"); }
 
 static int read_volume(void) {
-  int volume = (int)GetPrivateProfileIntW(L"graficos", L"volumen", 50, options_file);
+  int volume = (int)GetPrivateProfileIntW(L"settings", L"volume", 50, options_file);
   return volume < 0 ? 0 : volume > 100 ? 100 : volume;
 }
 
@@ -66,7 +66,7 @@ static int play(HWND owner) {
   SetEnvironmentVariableW(L"WII_RECOMP_VOLUME", volume);
   wchar_t on[1024] = L"";
   for (int i = 0; i < MOD_COUNT; i++) {
-    if (!read_yes(mods[i].key, L"si")) continue;
+    if (!read_yes(mods[i].key, L"yes")) continue;
     if (*on) wcscat(on, L",");
     wcscat(on, mods[i].mod);
   }
@@ -74,21 +74,21 @@ static int play(HWND owner) {
   SetEnvironmentVariableW(L"WII_RECOMP_MODS_ON", *on ? on : 0);
   SetEnvironmentVariableW(L"WII_RECOMP_SAVES", L"saves");
   SetEnvironmentVariableW(L"WII_RECOMP_CONTROLLERS", L"controllers.ini");
-  SetEnvironmentVariableW(L"WII_RECOMP_OPTIONS", L"graficos.ini");
-  SetEnvironmentVariableW(L"WII_RECOMP_TITLE_NAME", L"Final Fantasy IV: The After Years   (F1: opciones)");
-  SetEnvironmentVariableW(L"WII_RECOMP_FILTER", filters[read_choice(L"filtro", filters, 0)].value);
-  SetEnvironmentVariableW(L"WII_RECOMP_SCALE", scales[read_choice(L"resolucion", scales, 3)].value);
+  SetEnvironmentVariableW(L"WII_RECOMP_OPTIONS", L"settings.ini");
+  SetEnvironmentVariableW(L"WII_RECOMP_TITLE_NAME", L"Final Fantasy IV: The After Years   (F1: options)");
+  SetEnvironmentVariableW(L"WII_RECOMP_FILTER", filters[read_choice(L"filter", filters, 0)].value);
+  SetEnvironmentVariableW(L"WII_RECOMP_SCALE", scales[read_choice(L"resolution", scales, 3)].value);
   SetEnvironmentVariableW(L"WII_RECOMP_FULLSCREEN", read_full() ? L"1" : 0);
   SetEnvironmentVariableW(L"WII_RECOMP_TEXTURES", read_text() ? L"data/textures" : 0);
   SECURITY_ATTRIBUTES inherit = {sizeof inherit, 0, TRUE};
   HANDLE log = CreateFileW(L"log.txt", GENERIC_WRITE, FILE_SHARE_READ, &inherit, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
-  if (log == INVALID_HANDLE_VALUE) return fail(owner, L"No se puede escribir en la carpeta del juego. Muévela a otra, como Documentos.");
+  if (log == INVALID_HANDLE_VALUE) return fail(owner, L"Can't write in the game's folder. Move it somewhere else, such as Documents.");
   STARTUPINFOW start = {.cb = sizeof start, .dwFlags = STARTF_USESTDHANDLES, .hStdOutput = log, .hStdError = log};
   PROCESS_INFORMATION game;
   wchar_t command[] = L"bin/wii-recomp.exe data/disc/sys data/nand";
   if (!CreateProcessW(L"bin\\wii-recomp.exe", command, 0, 0, TRUE, CREATE_NO_WINDOW, 0, 0, &start, &game)) {
     CloseHandle(log);
-    return fail(owner, L"No se puede iniciar bin\\wii-recomp.exe. ¿Está completa la carpeta?");
+    return fail(owner, L"Can't start bin\\wii-recomp.exe. Is the folder complete?");
   }
   if (owner) ShowWindow(owner, SW_HIDE);
   WaitForSingleObject(game.hProcess, INFINITE);
@@ -97,7 +97,7 @@ static int play(HWND owner) {
   CloseHandle(game.hThread), CloseHandle(game.hProcess), CloseHandle(log);
   if (!code) return 0;
   wchar_t text[256];
-  swprintf(text, 256, L"El juego se cerró con el error 0x%08lX.\nLos detalles están en log.txt, en la carpeta del juego.", code);
+  swprintf(text, 256, L"The game stopped with error 0x%08lX.\nThe details are in log.txt, in the game's folder.", code);
   if (owner) ShowWindow(owner, SW_SHOW);
   return fail(owner, text);
 }
@@ -119,23 +119,23 @@ static void add_list(HWND window, int id, const Choice *list, int chosen, int y)
 static void show_mod_count(HWND window) {
   wchar_t text[32];
   int on = 0;
-  for (int i = 0; i < MOD_COUNT; i++) on += read_yes(mods[i].key, L"si");
-  swprintf(text, 32, L"%d de %d activos", on, MOD_COUNT);
+  for (int i = 0; i < MOD_COUNT; i++) on += read_yes(mods[i].key, L"yes");
+  swprintf(text, 32, L"%d of %d active", on, MOD_COUNT);
   SetDlgItemTextW(window, MODS_STATE, text);
 }
 
 static void fill(HWND window) {
-  int filter = read_choice(L"filtro", filters, 0);
-  add(window, L"STATIC", L"&Filtro:", 0, 24, 27, 100, 22, -1);
+  int filter = read_choice(L"filter", filters, 0);
+  add(window, L"STATIC", L"&Filter:", 0, 24, 27, 100, 22, -1);
   add_list(window, FILTER, filters, filter, 24);
   add(window, L"STATIC", filters[filter].note, SS_NOPREFIX, 132, 54, 280, 20, NOTE);
-  add(window, L"STATIC", L"&Resolución:", 0, 24, 89, 100, 22, -1);
-  add_list(window, SCALE, scales, read_choice(L"resolucion", scales, 3), 86);
-  HWND full = add(window, L"BUTTON", L"&Pantalla completa", BS_AUTOCHECKBOX | WS_TABSTOP, 130, 124, 270, 24, FULL);
+  add(window, L"STATIC", L"&Resolution:", 0, 24, 89, 100, 22, -1);
+  add_list(window, SCALE, scales, read_choice(L"resolution", scales, 3), 86);
+  HWND full = add(window, L"BUTTON", L"F&ull screen", BS_AUTOCHECKBOX | WS_TABSTOP, 130, 124, 270, 24, FULL);
   SendMessageW(full, BM_SETCHECK, read_full() ? BST_CHECKED : BST_UNCHECKED, 0);
-  HWND text = add(window, L"BUTTON", L"&Texto en alta resoluci\u00f3n", BS_AUTOCHECKBOX | WS_TABSTOP, 130, 150, 270, 24, TEXT);
+  HWND text = add(window, L"BUTTON", L"&High resolution text", BS_AUTOCHECKBOX | WS_TABSTOP, 130, 150, 270, 24, TEXT);
   SendMessageW(text, BM_SETCHECK, read_text() ? BST_CHECKED : BST_UNCHECKED, 0);
-  add(window, L"STATIC", L"&Volumen:", 0, 24, 187, 100, 22, -1);
+  add(window, L"STATIC", L"&Volume:", 0, 24, 187, 100, 22, -1);
   HWND volume = add(window, TRACKBAR_CLASSW, 0, TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, 122, 182, 230, 32, VOLUME);
   SendMessageW(volume, TBM_SETRANGE, FALSE, MAKELPARAM(0, 100));
   SendMessageW(volume, TBM_SETTICFREQ, 10, 0);
@@ -148,14 +148,14 @@ static void fill(HWND window) {
   add(window, L"STATIC", 0, 0, 132, 227, 160, 22, MODS_STATE);
   show_mod_count(window);
   add(window, L"BUTTON", L"&Mods...", BS_PUSHBUTTON | WS_TABSTOP, 300, 222, 100, 28, MODS);
-  add(window, L"BUTTON", L"&Jugar", BS_DEFPUSHBUTTON | WS_TABSTOP, 24, 266, 376, 44, PLAY);
-  add(window, L"BUTTON", L"P&artidas", BS_PUSHBUTTON | WS_TABSTOP, 24, 320, 183, 28, SAVES);
-  add(window, L"BUTTON", L"&Controles", BS_PUSHBUTTON | WS_TABSTOP, 217, 320, 183, 28, KEYS);
+  add(window, L"BUTTON", L"&Play", BS_DEFPUSHBUTTON | WS_TABSTOP, 24, 266, 376, 44, PLAY);
+  add(window, L"BUTTON", L"&Saves", BS_PUSHBUTTON | WS_TABSTOP, 24, 320, 183, 28, SAVES);
+  add(window, L"BUTTON", L"&Controls", BS_PUSHBUTTON | WS_TABSTOP, 217, 320, 183, 28, KEYS);
   SetFocus(GetDlgItem(window, PLAY));
 }
 
 static void keep(HWND window, const wchar_t *key, const wchar_t *word) {
-  if (!WritePrivateProfileStringW(L"graficos", key, word, options_file)) fail(window, L"No se pudo guardar graficos.ini.");
+  if (!WritePrivateProfileStringW(L"settings", key, word, options_file)) fail(window, L"Can't save settings.ini.");
 }
 
 // The mods' own window: a list with a box for each, and below it what the chosen one does.
@@ -172,11 +172,11 @@ static LRESULT CALLBACK on_mods_message(HWND window, UINT message, WPARAM first,
     for (int i = 0; i < MOD_COUNT; i++) {
       LVITEMW item = {.mask = LVIF_TEXT, .iItem = i, .pszText = (wchar_t *)mods[i].label};
       SendMessageW(list, LVM_INSERTITEMW, 0, (LPARAM)&item);
-      ListView_SetCheckState(list, i, read_yes(mods[i].key, L"si"));
+      ListView_SetCheckState(list, i, read_yes(mods[i].key, L"yes"));
     }
     add(window, L"STATIC", 0, SS_NOPREFIX, 18, 246, 446, 66, MOD_NOTE);
-    add(window, L"BUTTON", L"&Editar textos...", BS_PUSHBUTTON | WS_TABSTOP, 16, 318, 150, 30, MOD_EDIT);
-    add(window, L"BUTTON", L"Cerrar", BS_DEFPUSHBUTTON | WS_TABSTOP, 364, 318, 100, 30, IDCANCEL);
+    add(window, L"BUTTON", L"&Edit texts...", BS_PUSHBUTTON | WS_TABSTOP, 16, 318, 150, 30, MOD_EDIT);
+    add(window, L"BUTTON", L"Close", BS_DEFPUSHBUTTON | WS_TABSTOP, 364, 318, 100, 30, IDCANCEL);
     filling = 0;
     ListView_SetItemState(list, 0, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
     SetFocus(list);
@@ -187,7 +187,7 @@ static LRESULT CALLBACK on_mods_message(HWND window, UINT message, WPARAM first,
     if (filling || change->hdr.idFrom != MOD_LIST || change->hdr.code != LVN_ITEMCHANGED || change->iItem < 0 || change->iItem >= MOD_COUNT) return 0;
     const Mod *mod = &mods[change->iItem];
     if (change->uNewState & LVIS_SELECTED) SetDlgItemTextW(window, MOD_NOTE, mod->note), EnableWindow(GetDlgItem(window, MOD_EDIT), mod->file != 0);
-    if ((change->uNewState ^ change->uOldState) & LVIS_STATEIMAGEMASK) keep(window, mod->key, ListView_GetCheckState(list, change->iItem) ? L"si" : L"no");
+    if ((change->uNewState ^ change->uOldState) & LVIS_STATEIMAGEMASK) keep(window, mod->key, ListView_GetCheckState(list, change->iItem) ? L"yes" : L"no");
     return 0;
   }
   case WM_CTLCOLORSTATIC: SetBkMode((HDC)first, TRANSPARENT); return (LRESULT)GetSysColorBrush(COLOR_BTNFACE);
@@ -237,19 +237,19 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM first, LPAR
     int volume = (int)SendDlgItemMessageW(window, VOLUME, TBM_GETPOS, 0, 0);
     swprintf(text, 8, L"%d", volume);
     SetDlgItemTextW(window, PERCENT, text);
-    if (id != TB_THUMBTRACK) keep(window, L"volumen", text);
+    if (id != TB_THUMBTRACK) keep(window, L"volume", text);
     return 0;
   }
   case WM_DESTROY: PostQuitMessage(0); return 0;
   case WM_COMMAND: {
     int chosen = id == FILTER || id == SCALE ? (int)SendDlgItemMessageW(window, id, CB_GETCURSEL, 0, 0) : 0;
     if (id == FILTER && event == CBN_SELCHANGE && chosen >= 0) {
-      keep(window, L"filtro", filters[chosen].word);
+      keep(window, L"filter", filters[chosen].word);
       SetDlgItemTextW(window, NOTE, filters[chosen].note);
       InvalidateRect(window, 0, TRUE);
-    } else if (id == SCALE && event == CBN_SELCHANGE && chosen >= 0) keep(window, L"resolucion", scales[chosen].word);
-    else if (id == FULL) keep(window, L"pantalla_completa", IsDlgButtonChecked(window, FULL) ? L"si" : L"no");
-    else if (id == TEXT) keep(window, L"texto_hd", IsDlgButtonChecked(window, TEXT) ? L"si" : L"no");
+    } else if (id == SCALE && event == CBN_SELCHANGE && chosen >= 0) keep(window, L"resolution", scales[chosen].word);
+    else if (id == FULL) keep(window, L"fullscreen", IsDlgButtonChecked(window, FULL) ? L"yes" : L"no");
+    else if (id == TEXT) keep(window, L"hd_text", IsDlgButtonChecked(window, TEXT) ? L"yes" : L"no");
     else if (id == MODS) open_mods(window);
     else if (id == SAVES) ShellExecuteW(window, L"open", L"saves", 0, 0, SW_SHOWNORMAL);
     else if (id == KEYS) ShellExecuteW(window, L"open", L"notepad.exe", L"controllers.ini", 0, SW_SHOWNORMAL);
@@ -267,11 +267,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
   DWORD length = GetModuleFileNameW(0, folder, 32768);
   while (length && folder[length - 1] != L'\\') length--;
   folder[length] = 0;
-  if (!SetCurrentDirectoryW(folder)) return fail(0, L"No se puede abrir la carpeta del juego.");
-  if (!GetFullPathNameW(L"graficos.ini", 32768, options_file, 0)) return fail(0, L"No se puede abrir la carpeta del juego.");
+  if (!SetCurrentDirectoryW(folder)) return fail(0, L"Can't open the game's folder.");
+  if (!GetFullPathNameW(L"settings.ini", 32768, options_file, 0)) return fail(0, L"Can't open the game's folder.");
   CreateMutexW(0, FALSE, L"Local\\ff4tay-recomp");
-  if (GetLastError() == ERROR_ALREADY_EXISTS) return fail(0, L"El juego ya está abierto.");
-  if (wcsstr(arguments, L"--jugar")) return play(0);  // For a shortcut that skips the window.
+  if (GetLastError() == ERROR_ALREADY_EXISTS) return fail(0, L"The game is already running.");
+  if (wcsstr(arguments, L"--play") || wcsstr(arguments, L"--jugar")) return play(0);  // For a shortcut that skips the window.
 
   INITCOMMONCONTROLSEX controls = {sizeof controls, ICC_STANDARD_CLASSES | ICC_BAR_CLASSES | ICC_LISTVIEW_CLASSES};
   InitCommonControlsEx(&controls);
@@ -288,7 +288,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
   int width = size.right - size.left, height = size.bottom - size.top;
   HWND window = CreateWindowExW(0, kind.lpszClassName, NAME, style, (GetSystemMetrics(SM_CXSCREEN) - width) / 2,
                                 (GetSystemMetrics(SM_CYSCREEN) - height) / 2, width, height, 0, 0, instance, 0);
-  if (!window) return fail(0, L"No se pudo crear la ventana.");
+  if (!window) return fail(0, L"Can't create the window.");
   ShowWindow(window, show);
   MSG message;
   while (GetMessageW(&message, 0, 0, 0) > 0) {

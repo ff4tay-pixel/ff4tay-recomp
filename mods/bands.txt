@@ -1,20 +1,20 @@
-# Descripciones de las Bands en inglés, tal como salen en el juego.
+# Band descriptions, as the game shows them in the Bands menu.
 #
-# Cómo se usa: entre corchetes, el nombre exacto de la Band; debajo, su nueva descripción.
-#   - Dos líneas como máximo y 127 caracteres en total. Se admiten acentos.
-#   - Si dos Bands se llaman igual, añade # y su número: [Twincast #61].
-#   - No uses ; (el juego lo convierte en un salto de línea; aquí se cambia por una coma) ni _ ni ~ (los borra).
-#   - Las líneas que empiezan por # no cuentan. La original está anotada encima de cada una.
-# Guarda el archivo y vuelve a abrir el juego. Si algo no cabe, lo dice log.txt.
+# How to use it: the exact name of the Band in brackets and, below it, its new description.
+#   - Two lines and 127 characters at most. Accents are fine.
+#   - Don't use ; (the game turns it into a line break, so it's changed to a comma here), or _ or ~ (it deletes them).
+#   - If two Bands have the same name, add # and the number: [Twincast #61].
+#   - Lines that start with # don't count. The original is noted above each one.
+# Save the file and start the game again. If something doesn't fit, log.txt says so.
 #
-# Vocabulario:
-#   150% attack     daño x1.5 de un ataque normal de ese personaje
-#   75% magic       daño x0.75 de un ataque mágico directo, con Intellect o con Spirit
-#   any row         no se reduce por estar en la fila trasera (atacante o enemigo)
-#   never misses    todos los golpes aciertan (sure hit)
-#   ignores DEF     no resta la defensa del enemigo
-#   cap 99,999      el límite de daño por golpe sube de 9999 a 99999
-# Los datos salen de los guiones del juego (ff4tay-disassembly, docs/band_abilities.md).
+# Words used:
+#   150% attack     1.5 times the damage of that character's normal attack
+#   75% magic       0.75 times the damage of a direct magic attack, with Intellect or Spirit
+#   any row         no damage lost for the back row (attacker's or enemy's)
+#   never misses    every hit connects (sure hit)
+#   ignores DEF     the enemy's defense isn't subtracted
+#   cap 99,999      the damage limit per hit goes from 9999 to 99999
+# The data comes from the game's scripts (ff4tay-disassembly, docs/band_abilities.md).
 
 # 0. Original: Slice a single enemy with a sword wreathed in holy power
 [Holy Blade]

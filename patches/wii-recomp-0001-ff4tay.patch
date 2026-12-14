@@ -338,12 +338,12 @@ index 8c397e5..6e11ace 100644
    return c->red == GX_CHANNEL_RED && c->green == GX_CHANNEL_GREEN && c->blue == GX_CHANNEL_BLUE && c->alpha == GX_CHANNEL_ALPHA;
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..79b955d
+index 0000000..4a79d40
 --- /dev/null
 +++ b/recomp/runtime/mods.c
 @@ -0,0 +1,111 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
-+// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bandas,comandos); without it, all of them.
++// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
 +#include <stdio.h>
 +#include <stdlib.h>
@@ -362,8 +362,8 @@ index 0000000..79b955d
 +  Text *texts;
 +  int read, text_count;
 +} Table;
-+static Table bands = {"bandas", 0x2bc, 0x2c0, 0x274, 0xf4, 0x40, 0x134, 0, 0, 0};
-+static Table commands = {"comandos", 0x2b4, 0x2b8, 0x224, 0xc2, 0x30, 0xf2, 0, 0, 0};
++static Table bands = {"bands", 0x2bc, 0x2c0, 0x274, 0xf4, 0x40, 0x134, 0, 0, 0};
++static Table commands = {"commands", 0x2b4, 0x2b8, 0x224, 0xc2, 0x30, 0xf2, 0, 0, 0};
 +
 +// The file is UTF-8 and the game's letters are Windows-1252. The two agree on everything up to U+00FF that has a letter.
 +static void to_game_letters(char *line) {
@@ -478,12 +478,12 @@ index 0000000..2c7fadf
 +void options_keep_fullscreen(int on);
 diff --git a/recomp/runtime/options_win.c b/recomp/runtime/options_win.c
 new file mode 100644
-index 0000000..3517f6d
+index 0000000..1bf652d
 --- /dev/null
 +++ b/recomp/runtime/options_win.c
 @@ -0,0 +1,91 @@
 +// The options menu on Windows: F1 opens it over the game, which carries on behind it.
-+// WII_RECOMP_OPTIONS names the .ini file the choices are kept in (section [graficos]),
++// WII_RECOMP_OPTIONS names the .ini file the choices are kept in (section [settings]),
 +// the one the launcher reads. Without it there's no menu.
 +#ifdef _WIN32
 +#include <windows.h>
@@ -502,8 +502,8 @@ index 0000000..3517f6d
 +static const int volumes[] = {100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 0};
 +enum { VOLUME_STEPS = sizeof volumes / sizeof *volumes };
 +typedef struct { const wchar_t *word, *label; int value; } Choice;
-+static const Choice filters[] = {{L"nitido", L"Píxeles &nítidos", 1}, {L"suavizado", L"&Suavizado", 2},
-+                                 {L"tele", L"Líneas de &tele", 3}, {L"original", L"&Original", 0}};
++static const Choice filters[] = {{L"sharp", L"&Sharp pixels", 1}, {L"smooth", L"S&mooth", 2},
++                                 {L"scanlines", L"S&canlines", 3}, {L"original", L"&Original", 0}};
 +static const Choice scales[] = {{L"1", L"&1x  (640 × 456, Wii)", 1}, {L"2", L"&2x  (1280 × 912)", 2},
 +                                {L"3", L"&3x  (1920 × 1368)", 3}, {L"4", L"&4x  (2560 × 1824)", 4}};
 +
@@ -520,7 +520,7 @@ index 0000000..3517f6d
 +}
 +
 +static void keep(const wchar_t *key, const wchar_t *word) {
-+  if (!WritePrivateProfileStringW(L"graficos", key, word, file)) fprintf(stderr, "options: can't write the options file (error %lu)\n", GetLastError());
++  if (!WritePrivateProfileStringW(L"settings", key, word, file)) fprintf(stderr, "options: can't write the options file (error %lu)\n", GetLastError());
 +}
 +
 +static HMENU choices(const Choice *list, int count, int first, int now) {
@@ -529,23 +529,23 @@ index 0000000..3517f6d
 +  return menu;
 +}
 +
-+void options_keep_fullscreen(int on) { if (*file) keep(L"pantalla_completa", on ? L"si" : L"no"); }
++void options_keep_fullscreen(int on) { if (*file) keep(L"fullscreen", on ? L"yes" : L"no"); }
 +
 +int options_menu(GLFWwindow *window, int fullscreen) {
 +  if (!*file) return fullscreen;
 +  HWND owner = glfwGetWin32Window(window);
 +  HMENU menu = CreatePopupMenu();
-+  AppendMenuW(menu, MF_POPUP, (UINT_PTR)choices(filters, 4, FILTERS, gx_pixel_filter()), L"&Filtro");
-+  AppendMenuW(menu, MF_POPUP, (UINT_PTR)choices(scales, 4, SCALES, next_scale), L"&Resolución (al volver a abrir el juego)");
++  AppendMenuW(menu, MF_POPUP, (UINT_PTR)choices(filters, 4, FILTERS, gx_pixel_filter()), L"&Filter");
++  AppendMenuW(menu, MF_POPUP, (UINT_PTR)choices(scales, 4, SCALES, next_scale), L"&Resolution (next time you start the game)");
 +  HMENU loud = CreatePopupMenu();
 +  for (int i = 0; i < VOLUME_STEPS; i++) {
 +    wchar_t label[16];
-+    swprintf(label, 16, volumes[i] ? L"%d %%" : L"Sin sonido", volumes[i]);
++    swprintf(label, 16, volumes[i] ? L"%d %%" : L"Mute", volumes[i]);
 +    int apart = audio_volume() - volumes[i];
 +    AppendMenuW(loud, MF_STRING | (apart > -5 && apart <= 5 ? MF_CHECKED : 0), (UINT_PTR)(VOLUMES + i), label);
 +  }
-+  AppendMenuW(menu, MF_POPUP, (UINT_PTR)loud, L"&Volumen");
-+  AppendMenuW(menu, MF_STRING | (fullscreen ? MF_CHECKED : 0), FULLSCREEN, L"&Pantalla completa\tF11");
++  AppendMenuW(menu, MF_POPUP, (UINT_PTR)loud, L"&Volume");
++  AppendMenuW(menu, MF_STRING | (fullscreen ? MF_CHECKED : 0), FULLSCREEN, L"F&ull screen\tF11");
 +  int cursor = glfwGetInputMode(window, GLFW_CURSOR);
 +  glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
 +  POINT at = {24, 24};
@@ -555,15 +555,15 @@ index 0000000..3517f6d
 +  glfwSetInputMode(window, GLFW_CURSOR, cursor);
 +  if (chosen >= FILTERS && chosen < FILTERS + 4) {
 +    gx_choose_pixel_filter(filters[chosen - FILTERS].value);
-+    keep(L"filtro", filters[chosen - FILTERS].word);
++    keep(L"filter", filters[chosen - FILTERS].word);
 +  } else if (chosen >= SCALES && chosen < SCALES + 4) {
 +    next_scale = scales[chosen - SCALES].value;
-+    keep(L"resolucion", scales[chosen - SCALES].word);
++    keep(L"resolution", scales[chosen - SCALES].word);
 +  } else if (chosen >= VOLUMES && chosen < VOLUMES + VOLUME_STEPS) {
 +    wchar_t word[8];
 +    audio_set_volume(volumes[chosen - VOLUMES]);
 +    swprintf(word, 8, L"%d", volumes[chosen - VOLUMES]);
-+    keep(L"volumen", word);
++    keep(L"volume", word);
 +  } else if (chosen == FULLSCREEN) return !fullscreen;
 +  return fullscreen;
 +}

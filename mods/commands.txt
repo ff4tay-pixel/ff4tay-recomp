@@ -1,11 +1,11 @@
-# Descripciones de los comandos en inglés, tal como salen en el menú Status, página Abilities.
+# Command descriptions, as the game shows them in the Status menu, page Abilities.
 #
-# Se edita igual que bandas.txt, pero aquí la ventana es más estrecha:
-#   - Dos líneas como máximo, de unos 44 caracteres cada una.
-#   - No uses ; ni _ ni ~.
-#   - Si dos comandos se llaman igual (Jump, Focus...), el número dice cuál: [Jump #6].
-#   - "any row" = no pierde daño por la fila trasera. Las fases de la luna suben o bajan el daño o la curación.
-# Los datos salen del código del juego (ff4tay-disassembly, docs/commands.md).
+# Edited like bands.txt, but the window is narrower here:
+#   - Two lines at most, of about 44 characters each.
+#   - Don't use ; or _ or ~.
+#   - If two commands have the same name (Jump, Focus...), the number says which: [Jump #6].
+#   - "any row" = no damage lost for the back row. The moon phases raise or lower the damage or the healing.
+# The data comes from the game's code (ff4tay-disassembly, docs/commands.md).
 
 # 2. Original: Cast white magic
 [White Magic]
@@ -22,7 +22,7 @@ Black magic. Power depends on Intellect.
 Eidolon attacks. Power depends on Intellect.
 The moon has no effect.
 
-# 5. Original: (rota: sale como $B!](B)
+# 5. Original: (broken: shows as $B!](B)
 [Darkness]
 Hits all enemies, never misses, ignores
 defense. Costs 1/8 of your max HP.
@@ -77,7 +77,7 @@ Your Intellect goes up (+6 at most).
 Two casters: Fireburst, Comet
 or Twin Meteor. (Unused)
 
-# 20. Original: (rota: sale como $B!](B)
+# 20. Original: (broken: shows as $B!](B)
 [Cry]
 Does nothing by itself, but your next
 command is used twice.
@@ -172,7 +172,7 @@ per enemy. With less gil, less damage.
 Casts Dispel, then 30% chance to add
 a random elemental weakness (not bosses).
 
-# 41. Original: (rota: sale como $B!](B)
+# 41. Original: (broken: shows as $B!](B)
 [Knowledge]
 Uses an item with double the effect.
 
@@ -205,15 +205,15 @@ Casts two magic spells in one turn.
 Random white magic: 40% Cure. Also Heal, Cura,
 Curaga, Curaja, Esuna, Raise, Haste, Blink...
 
-# 49. Original: (rota: sale como $B!](B)
+# 49. Original: (broken: shows as $B!](B)
 [Omni]
 Attacks all enemies.
 +25% new moon, -25% waning moon.
 
-# 50. Original: (rota: sale como $B!](B) -- texto deducido del nombre, sin comprobar
+# 50. Original: (broken: shows as $B!](B) -- guessed from the name, not verified
 [Double Item]
 Uses two items in one turn.
 
-# 51. Original: (rota: sale como $B!](B) -- texto deducido del nombre, sin comprobar
+# 51. Original: (broken: shows as $B!](B) -- guessed from the name, not verified
 [Double Throw]
 Throws two weapons in one turn.

@@ -1163,10 +1163,10 @@ index 0000000..65d9767
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..6fdf8a6
+index 0000000..dc1df02
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,522 @@
+@@ -0,0 +1,534 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and blue.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -1185,7 +1185,7 @@ index 0000000..6fdf8a6
 +
 +// Measured in the pixels the game's menus are made of: 400 by 228 to the screen.
 +enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, UNDER = 6, ROW = 14, PADDING = 8, GAP = 2, LINE = 11 };
-+enum { FILTER, SATURATION, RESOLUTION, VOLUME, FULL, CONTROLS, MODS, RESTART, CLOSE, ROWS };
++enum { FILTER, SATURATION, RESOLUTION, TEXT, VOLUME, FULL, CONTROLS, MODS, RESTART, CLOSE, ROWS };
 +enum { PAGE_OPTIONS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS };
 +enum { SOUND_MENU = 0, SOUND_REFUSED = 0x7d };  // The game's: the first as the hand moves, and to accept and go back.
 +enum { NO, YES, ANSWERS, ROWS_SEEN = 8, MOST_MODS = 64, MOD_NOTE_LINES = 3 };
@@ -1202,6 +1202,7 @@ index 0000000..6fdf8a6
 +
 +static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 +static int shown, page, row, first_row, full, scale, restart_wanted, close_wanted;
++static int hd_text = -1, started_hd_text;  // The larger letters, one of the folders of WII_RECOMP_TEXTURES.
 +static int on_pad, waiting_for;  // In the controls: the column, and whether the chosen one waits for its new key or button.
 +static double waiting_until;
 +
@@ -1284,7 +1285,7 @@ index 0000000..6fdf8a6
 +static int waits(const Mod *mod) { return !mod->live && mod->on != mod->started_on; }
 +static int scale_waits(void) { return scale * gx_scale_denominator != gx_scale_numerator; }
 +static int restart_needed(void) {
-+  int needed = scale_waits();
++  int needed = scale_waits() || hd_text != started_hd_text;
 +  for (int i = 0; i < mod_count; i++) needed |= waits(&mods[i]);
 +  return needed;
 +}
@@ -1306,6 +1307,10 @@ index 0000000..6fdf8a6
 +void options_screen_open(int fullscreen) {
 +  pthread_mutex_lock(&lock);
 +  if (mod_count < 0) read_mods();
++  if (hd_text < 0) {
++    const char *folders = getenv("WII_RECOMP_TEXTURES");
++    hd_text = started_hd_text = folders && strstr(folders, "textures/text");
++  }
 +  if (!scale) scale = gx_scale_denominator == 1 && gx_scale_numerator <= SCALE_COUNT ? gx_scale_numerator : SCALE_COUNT;
 +  mods_play(SOUND_MENU);
 +  shown = 1, page = PAGE_OPTIONS, row = first_row = 0, full = fullscreen, version++;
@@ -1358,6 +1363,9 @@ index 0000000..6fdf8a6
 +    scale = (scale - 1 + way + SCALE_COUNT) % SCALE_COUNT + 1;
 +    snprintf(word, sizeof word, "%d", scale);
 +    options_keep("resolution", word);
++  } else if (row == TEXT) {
++    hd_text = !hd_text;
++    options_keep("hd_text", hd_text ? "yes" : "no");
 +  } else if (row == VOLUME) {
 +    audio_set_volume(stepped(audio_volume(), way, MOST_VOLUME));
 +    snprintf(word, sizeof word, "%d", audio_volume());
@@ -1576,7 +1584,7 @@ index 0000000..6fdf8a6
 +}
 +
 +static const char *draw_options(Canvas *c) {
-+  static const char *const names[ROWS] = {"Filter", "Saturation", "Resolution", "Volume", "Full Screen", "Controls", "Mods", "Restart Game", "Close Game"};
++  static const char *const names[ROWS] = {"Filter", "Saturation", "Resolution", "High-Res Text", "Volume", "Full Screen", "Controls", "Mods", "Restart Game", "Close Game"};
 +  char text[64];
 +  for (int i = 0; i < ROWS; i++) {
 +    float y = (float)(PADDING + i * ROW) + 2;
@@ -1588,6 +1596,9 @@ index 0000000..6fdf8a6
 +    else if (i == RESOLUTION) {
 +      value = scales[scale - 1];
 +      if (scale_waits()) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
++    } else if (i == TEXT) {
++      value = hd_text ? "On" : "Off";
++      if (hd_text != started_hd_text) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
 +    } else if (i == VOLUME) snprintf(text, sizeof text, "%d %%", audio_volume()), bar_at(c, BAR_X, y + 3, (float)audio_volume() / MOST_VOLUME);
 +    else if (i == FULL) value = full ? "On" : "Off";
 +    else if (i == MODS) {
@@ -1602,6 +1613,7 @@ index 0000000..6fdf8a6
 +  case FILTER: return filters[filter_index()].note;
 +  case SATURATION: return "Strength of the colors. 100 % is the original.";
 +  case RESOLUTION: return scale_waits() ? "Changes when you restart the game." : "Size of the picture.";
++  case TEXT: return hd_text != started_hd_text ? "Changes when you restart the game." : "Redrawn, sharper letters.";
 +  case VOLUME: return "Music and sound effects.";
 +  case FULL: return "F11 also changes it.";
 +  case CONTROLS: return "Change the keys and the controller's buttons.";

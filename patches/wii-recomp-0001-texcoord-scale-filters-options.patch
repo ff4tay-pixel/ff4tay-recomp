@@ -20,6 +20,77 @@ index ce6e63d..78222d0 100644
  #define EFB_SCALE gx_scale_numerator / gx_scale_denominator
  void gx_choose_scale(void);  // Once the title is loaded, before anything is drawn.
  #define MAX_VERTICES 65536
+diff --git a/recomp/runtime/gx_draw.c b/recomp/runtime/gx_draw.c
+index b7ca3a2..7c6a585 100644
+--- a/recomp/runtime/gx_draw.c
++++ b/recomp/runtime/gx_draw.c
+@@ -10,6 +10,7 @@
+ #include "debug.h"
+ #include "debug.h"
+ #include "gx_backend.h"
++#include "textures.h"
+ #include "gx_inspect.h"
+ #include "memory_watch.h"
+ #include "title.h"
+@@ -64,6 +65,7 @@ typedef struct {
+   TextureMemo memo;
+   unsigned checked_frame;
+   GxTexture *texture;
++  uint8_t replaced;  // The levels of the picture drawn in its place, or 0: see textures.c.
+ } CacheEntry;
+ 
+ static CacheEntry cache[CACHE_SLOTS];
+@@ -114,7 +116,7 @@ static void report_unsupported_sampling(int map, uint32_t mode) {
+ 
+ // A wrap mode of 3 clamps, as Dolphin's tests found. With no mip filter only the full
+ // image is read, and when the largest level is below the smallest, the largest wins.
+-static void use_texture(int map, GxTexture *texture, int has_levels) {
++static void use_texture(int map, GxTexture *texture, int has_levels, unsigned replaced) {
+   static const uint8_t wraps[4] = {GX_WRAP_CLAMP, GX_WRAP_REPEAT, GX_WRAP_MIRROR, GX_WRAP_CLAMP};
+   uint32_t mode = gx.bp[map < 4 ? BP_TEXTURE_MODE_LOW + map : BP_TEXTURE_MODE_HIGH + map - 4];
+   uint32_t limits = gx.bp[map < 4 ? BP_TEXTURE_LIMITS_LOW + map : BP_TEXTURE_LIMITS_HIGH + map - 4];
+@@ -135,6 +137,13 @@ static void use_texture(int map, GxTexture *texture, int has_levels) {
+     sampling.min_level = smallest < largest ? smallest : largest;
+     sampling.max_level = largest;
+   }
++  // A larger picture than the game's needs smoothing as it shrinks, whatever the game asked of its own.
++  if (replaced) {
++    sampling.magnify_linear = sampling.minify_linear = 1;
++    sampling.mip_mode = GX_MIP_NEAREST;
++    sampling.min_level = 0;
++    sampling.max_level = (uint8_t)((replaced - 1) * 16);  // In sixteenths.
++  }
+   gx_backend->texture_bind(map, texture, &sampling);
+ }
+ 
+@@ -144,17 +153,24 @@ static void bind_texture(int map) {
+   uint32_t palette = gx.bp[map < 4 ? BP_TEXTURE_PALETTE + map : BP_TEXTURE_PALETTE_HIGH + map - 4];
+   GxTexture *copied = gx_copy_find(map);
+   if (copied) {
+-    use_texture(map, copied, 0);
++    use_texture(map, copied, 0, 0);
+     return;
+   }
+   CacheEntry *entry = &cache[cache_slot(address, image, palette, gx_palette_identity(image, palette))];
+   if (!entry->texture) entry->texture = gx_backend->texture_create();
+-  use_texture(map, entry->texture, 1);
++  use_texture(map, entry->texture, 1, entry->replaced);
+   // Checking for changed pictures once a frame is plenty.
+   if (entry->checked_frame != frames + 1) {
+     entry->checked_frame = frames + 1;
+     DecodedTexture texture = gx_decode_texture(map, &entry->memo);
+-    if (texture.rgba) gx_backend->texture_upload(entry->texture, texture.width, texture.height, texture.levels, texture.rgba);
++    if (texture.rgba) {
++      unsigned width = texture.width, height = texture.height, levels = 0;
++      uint8_t *other = textures_replace(texture.rgba, (image >> 20) & 15, &width, &height, &levels);
++      entry->replaced = other ? (uint8_t)levels : 0;
++      if (other) gx_backend->texture_upload(entry->texture, width, height, levels, other);
++      else gx_backend->texture_upload(entry->texture, texture.width, texture.height, texture.levels, texture.rgba);
++      free(other);
++    }
+   }
+ }
+ 
 diff --git a/recomp/runtime/gx_tev.c b/recomp/runtime/gx_tev.c
 index e6cdd1b..8009cf1 100644
 --- a/recomp/runtime/gx_tev.c
@@ -301,6 +372,133 @@ index 0000000..97cf664
 +void options_keep_fullscreen(int on) { (void)on; }
 +int options_menu(struct GLFWwindow *window, int fullscreen) { (void)window; return fullscreen; }
 +#endif
+diff --git a/recomp/runtime/textures.c b/recomp/runtime/textures.c
+new file mode 100644
+index 0000000..c70a18e
+--- /dev/null
++++ b/recomp/runtime/textures.c
+@@ -0,0 +1,110 @@
++// Replacement textures: a folder of pictures, named by WII_RECOMP_TEXTURES, that are drawn in place of the game's own.
++// Each is <width>x<height>_<format>_<hash>.tga, by the size, format and contents of the texture it replaces, and can
++// be any size itself, as the game's coordinates are still taken by the original's. WII_RECOMP_TEXTURES_LOG=1 names
++// every texture as it's first seen. Uncompressed TGA, 8, 24 or 32 bits: a gray one gives its value to the alpha too,
++// as the chip's I4 and I8 do.
++#include <dirent.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "textures.h"
++
++enum { HEADER = 18, MOST_REPLACED = 4096, MOST_SIDE = 8192, TGA_COLOR = 2, TGA_GRAY = 3, TOP_FIRST = 0x20 };
++typedef struct { uint64_t hash; unsigned width, height, format; char file[64]; } Replacement;
++static Replacement *list;
++static int count = -1, logging;
++static char folder[1024];
++
++static void read_folder(void) {
++  count = 0;
++  const char *name = getenv("WII_RECOMP_TEXTURES");
++  logging = getenv("WII_RECOMP_TEXTURES_LOG") != 0;
++  if (!name || !*name) return;
++  DIR *open = opendir(name);
++  if (!open) { fprintf(stderr, "textures: can't open the folder %s\n", name); return; }
++  snprintf(folder, sizeof folder, "%s", name);
++  list = calloc(MOST_REPLACED, sizeof *list);
++  for (struct dirent *entry; list && count < MOST_REPLACED && (entry = readdir(open));) {
++    Replacement *r = &list[count];
++    unsigned long long hash;
++    int end = 0;
++    if (sscanf(entry->d_name, "%ux%u_%u_%16llx.tga%n", &r->width, &r->height, &r->format, &hash, &end) != 4 || !end || entry->d_name[end]) continue;
++    if (strlen(entry->d_name) >= sizeof r->file) continue;
++    strcpy(r->file, entry->d_name);
++    r->hash = hash;
++    count++;
++  }
++  closedir(open);
++  fprintf(stderr, "textures: %d replacements in %s\n", count, name);
++}
++
++static uint64_t hash_of(const uint8_t *bytes, size_t length) {
++  uint64_t hash = 14695981039346656037ull;
++  for (size_t i = 0; i < length; i++) hash = (hash ^ bytes[i]) * 1099511628211ull;
++  return hash;
++}
++
++// The picture with its smaller levels after it, each half the one before, so it stays clean when drawn small.
++static uint8_t *load(const char *file, unsigned *width, unsigned *height, unsigned *levels) {
++  char path[sizeof folder + sizeof list->file + 1];
++  snprintf(path, sizeof path, "%s/%s", folder, file);
++  FILE *in = fopen(path, "rb");
++  uint8_t head[HEADER];
++  uint8_t *pixels = 0, *row = 0;
++  if (!in) return 0;
++  if (fread(head, 1, HEADER, in) != HEADER) goto done;
++  unsigned w = head[12] | head[13] << 8, h = head[14] | head[15] << 8, bytes = head[16] / 8;
++  int gray = head[2] == TGA_GRAY && bytes == 1, color = head[2] == TGA_COLOR && (bytes == 3 || bytes == 4);
++  if (head[1] || (!gray && !color) || !w || !h || w > MOST_SIDE || h > MOST_SIDE || fseek(in, head[0], SEEK_CUR)) goto done;
++  size_t total = 0;
++  unsigned made = 0;
++  for (unsigned x = w, y = h;; x = x > 1 ? x / 2 : 1, y = y > 1 ? y / 2 : 1) {
++    total += (size_t)x * y * 4, made++;
++    if (x == 1 && y == 1) break;
++  }
++  pixels = malloc(total), row = malloc((size_t)w * bytes);
++  if (!pixels || !row) { free(pixels); pixels = 0; goto done; }
++  for (unsigned y = 0; y < h; y++) {
++    if (fread(row, bytes, w, in) != w) { free(pixels); pixels = 0; goto done; }
++    uint8_t *to = pixels + (size_t)(head[17] & TOP_FIRST ? y : h - 1 - y) * w * 4;
++    for (unsigned x = 0; x < w; x++, to += 4) {
++      const uint8_t *from = row + x * bytes;
++      if (gray) memset(to, from[0], 4);
++      else to[0] = from[2], to[1] = from[1], to[2] = from[0], to[3] = bytes == 4 ? from[3] : 255;
++    }
++  }
++  const uint8_t *above = pixels;
++  for (unsigned x = w, y = h, level = 1; level < made; level++) {
++    unsigned nx = x > 1 ? x / 2 : 1, ny = y > 1 ? y / 2 : 1;
++    uint8_t *next = (uint8_t *)above + (size_t)x * y * 4;
++    for (unsigned j = 0; j < ny; j++) for (unsigned i = 0; i < nx; i++) for (unsigned c = 0; c < 4; c++) {
++      unsigned i2 = i * 2 + 1 < x ? i * 2 + 1 : x - 1, j2 = j * 2 + 1 < y ? j * 2 + 1 : y - 1, i1 = x > 1 ? i * 2 : 0, j1 = y > 1 ? j * 2 : 0;
++      next[((size_t)j * nx + i) * 4 + c] = (uint8_t)((above[((size_t)j1 * x + i1) * 4 + c] + above[((size_t)j1 * x + i2) * 4 + c]
++                                                      + above[((size_t)j2 * x + i1) * 4 + c] + above[((size_t)j2 * x + i2) * 4 + c] + 2) / 4);
++    }
++    above = next, x = nx, y = ny;
++  }
++  *width = w, *height = h, *levels = made;
++done:
++  if (!pixels) fprintf(stderr, "textures: %s isn't an uncompressed TGA of 8, 24 or 32 bits that can be read\n", file);
++  free(row);
++  fclose(in);
++  return pixels;
++}
++
++uint8_t *textures_replace(const uint8_t *rgba, unsigned format, unsigned *width, unsigned *height, unsigned *levels) {
++  if (count < 0) read_folder();
++  if (!count && !logging) return 0;
++  unsigned w = *width, h = *height;
++  int wanted = logging;
++  for (int i = 0; i < count && !wanted; i++) wanted = list[i].width == w && list[i].height == h && list[i].format == format;
++  if (!wanted) return 0;
++  uint64_t hash = hash_of(rgba, (size_t)w * h * 4);
++  if (logging) fprintf(stderr, "texture: %ux%u_%u_%016llx\n", w, h, format, (unsigned long long)hash);
++  for (int i = 0; i < count; i++) {
++    if (list[i].hash == hash && list[i].width == w && list[i].height == h && list[i].format == format) return load(list[i].file, width, height, levels);
++  }
++  return 0;
++}
+diff --git a/recomp/runtime/textures.h b/recomp/runtime/textures.h
+new file mode 100644
+index 0000000..14b86dd
+--- /dev/null
++++ b/recomp/runtime/textures.h
+@@ -0,0 +1,5 @@
++// Pictures drawn in place of the game's own textures. See textures.c.
++#pragma once
++#include <stdint.h>
++// The replacement for a texture, with its size and levels, or 0 for none. The caller frees it.
++uint8_t *textures_replace(const uint8_t *rgba, unsigned format, unsigned *width, unsigned *height, unsigned *levels);
 diff --git a/recomp/runtime/window.c b/recomp/runtime/window.c
 index 0785f13..145d444 100644
 --- a/recomp/runtime/window.c

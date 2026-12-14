@@ -8,7 +8,7 @@
 #include <wchar.h>
 
 static const wchar_t NAME[] = L"Final Fantasy IV: The After Years";
-enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, NOTE, SAVES, KEYS };
+enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, NOTE, SAVES, KEYS, TEXT };
 
 // What is kept in graficos.ini, what the game is told, and what the window shows.
 typedef struct { const wchar_t *word, *value, *label, *note; } Choice;
@@ -37,11 +37,13 @@ static int read_choice(const wchar_t *key, const Choice *list, int fallback) {
   return fallback;
 }
 
-static int read_full(void) {
+static int read_yes(const wchar_t *key, const wchar_t *fallback) {
   wchar_t value[64];
-  GetPrivateProfileStringW(L"graficos", L"pantalla_completa", L"no", value, 64, options_file);
+  GetPrivateProfileStringW(L"graficos", key, fallback, value, 64, options_file);
   return !_wcsicmp(value, L"si");
 }
+static int read_full(void) { return read_yes(L"pantalla_completa", L"no"); }
+static int read_text(void) { return read_yes(L"texto_hd", L"si"); }
 
 static int play(HWND owner) {
   SetEnvironmentVariableW(L"WII_RECOMP_SAVES", L"saves");
@@ -51,6 +53,7 @@ static int play(HWND owner) {
   SetEnvironmentVariableW(L"WII_RECOMP_FILTER", filters[read_choice(L"filtro", filters, 0)].value);
   SetEnvironmentVariableW(L"WII_RECOMP_SCALE", scales[read_choice(L"resolucion", scales, 3)].value);
   SetEnvironmentVariableW(L"WII_RECOMP_FULLSCREEN", read_full() ? L"1" : 0);
+  SetEnvironmentVariableW(L"WII_RECOMP_TEXTURES", read_text() ? L"data/textures" : 0);
   SECURITY_ATTRIBUTES inherit = {sizeof inherit, 0, TRUE};
   HANDLE log = CreateFileW(L"log.txt", GENERIC_WRITE, FILE_SHARE_READ, &inherit, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
   if (log == INVALID_HANDLE_VALUE) return fail(owner, L"No se puede escribir en la carpeta del juego. Muévela a otra, como Documentos.");
@@ -96,9 +99,11 @@ static void fill(HWND window) {
   add_list(window, SCALE, scales, read_choice(L"resolucion", scales, 3), 86);
   HWND full = add(window, L"BUTTON", L"&Pantalla completa", BS_AUTOCHECKBOX | WS_TABSTOP, 130, 124, 270, 24, FULL);
   SendMessageW(full, BM_SETCHECK, read_full() ? BST_CHECKED : BST_UNCHECKED, 0);
-  add(window, L"BUTTON", L"&Jugar", BS_DEFPUSHBUTTON | WS_TABSTOP, 24, 166, 376, 44, PLAY);
-  add(window, L"BUTTON", L"P&artidas", BS_PUSHBUTTON | WS_TABSTOP, 24, 220, 183, 28, SAVES);
-  add(window, L"BUTTON", L"&Controles", BS_PUSHBUTTON | WS_TABSTOP, 217, 220, 183, 28, KEYS);
+  HWND text = add(window, L"BUTTON", L"&Texto en alta resoluci\u00f3n", BS_AUTOCHECKBOX | WS_TABSTOP, 130, 150, 270, 24, TEXT);
+  SendMessageW(text, BM_SETCHECK, read_text() ? BST_CHECKED : BST_UNCHECKED, 0);
+  add(window, L"BUTTON", L"&Jugar", BS_DEFPUSHBUTTON | WS_TABSTOP, 24, 192, 376, 44, PLAY);
+  add(window, L"BUTTON", L"P&artidas", BS_PUSHBUTTON | WS_TABSTOP, 24, 246, 183, 28, SAVES);
+  add(window, L"BUTTON", L"&Controles", BS_PUSHBUTTON | WS_TABSTOP, 217, 246, 183, 28, KEYS);
   SetFocus(GetDlgItem(window, PLAY));
 }
 
@@ -120,6 +125,7 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM first, LPAR
       InvalidateRect(window, 0, TRUE);
     } else if (id == SCALE && event == CBN_SELCHANGE && chosen >= 0) keep(window, L"resolucion", scales[chosen].word);
     else if (id == FULL) keep(window, L"pantalla_completa", IsDlgButtonChecked(window, FULL) ? L"si" : L"no");
+    else if (id == TEXT) keep(window, L"texto_hd", IsDlgButtonChecked(window, TEXT) ? L"si" : L"no");
     else if (id == SAVES) ShellExecuteW(window, L"open", L"saves", 0, 0, SW_SHOWNORMAL);
     else if (id == KEYS) ShellExecuteW(window, L"open", L"notepad.exe", L"controllers.ini", 0, SW_SHOWNORMAL);
     else if (id == PLAY) { if (!play(window)) DestroyWindow(window); }
@@ -152,7 +158,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
                     .hbrBackground = GetSysColorBrush(COLOR_BTNFACE), .lpszClassName = L"ff4tay-launcher", .hIcon = LoadIconW(0, (LPCWSTR)IDI_APPLICATION)};
   RegisterClassW(&kind);
   DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-  RECT size = {0, 0, at(424), at(266)};
+  RECT size = {0, 0, at(424), at(292)};
   AdjustWindowRect(&size, style, FALSE);
   int width = size.right - size.left, height = size.bottom - size.top;
   HWND window = CreateWindowExW(0, kind.lpszClassName, NAME, style, (GetSystemMetrics(SM_CXSCREEN) - width) / 2,

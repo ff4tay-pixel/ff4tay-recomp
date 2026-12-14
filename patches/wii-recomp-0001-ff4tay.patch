@@ -89,8 +89,200 @@ index bec2770..28d53be 100644
  void console_power_off(const char *how) __attribute__((noreturn));
  
  // A hot reset, which starts the whole Wii again: the Wii Menu on a console, or the same
+diff --git a/recomp/runtime/controllers.c b/recomp/runtime/controllers.c
+index 02e4434..b64f8da 100644
+--- a/recomp/runtime/controllers.c
++++ b/recomp/runtime/controllers.c
+@@ -7,6 +7,8 @@
+ #include <string.h>
+ 
+ #include "controllers.h"
++#include "options.h"
++#include "pad_map.h"
+ #include "settings_file.h"
+ 
+ enum { KEYS_PER_CONTROL = 4, LIST_MOST = 8 };
+@@ -43,6 +45,15 @@ static const char *default_keys[KEY_CONTROLS] = {
+   "q", "f2", "f3", "space", "a", "d", "w", "s",
+ };
+ 
++// What each of the game's buttons is on a host controller, and in input.h.
++static const uint32_t default_pad[REMAPPED_CONTROLS] = {
++  PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_A, PAD_B, PAD_X, PAD_Y, PAD_PLUS, PAD_MINUS, PAD_HOME, PAD_L, PAD_R, PAD_ZL, PAD_ZR,
++};
++static const uint32_t wii_buttons[REMAPPED_CONTROLS] = {
++  BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT, BUTTON_A, BUTTON_B, BUTTON_ONE, BUTTON_TWO, BUTTON_PLUS, BUTTON_MINUS, BUTTON_HOME,
++  BUTTON_CLASSIC_L, BUTTON_CLASSIC_R, BUTTON_CLASSIC_ZL, BUTTON_CLASSIC_ZR,
++};
++
+ static struct {
+   int ready;  // Defaults set, at least.
+   PlayerSettings players[PLAYERS];
+@@ -50,6 +61,7 @@ static struct {
+   char remote_mode[16];
+   int keys[KEY_CONTROLS][KEYS_PER_CONTROL];
+   int key_counts[KEY_CONTROLS];
++  uint32_t pad[REMAPPED_CONTROLS];
+ } settings;
+ 
+ const char *controllers_control_name(KeyControl control) { return control >= 0 && control < KEY_CONTROLS ? control_names[control] : "?"; }
+@@ -107,6 +119,7 @@ static void set_defaults(void) {
+     char why[128];
+     bind_keys((KeyControl)c, default_keys[c], why, sizeof why);
+   }
++  memcpy(settings.pad, default_pad, sizeof settings.pad);
+ }
+ 
+ static int one_of(const char *value, const char *const *names, size_t count) {
+@@ -221,7 +234,16 @@ static int on_key(void *context, const char *section, const char *key, const cha
+     }
+     return bind_keys((KeyControl)control, value, why, why_bytes);
+   }
+-  snprintf(why, why_bytes, "the sections are [remotes], [player1] to [player%d], [board] and [keys]", PLAYERS);
++  if (!strcmp(section, "pad")) {
++    int control = one_of(key, control_names, REMAPPED_CONTROLS), button = one_of(value, pad_buttons, sizeof pad_buttons / sizeof *pad_buttons);
++    if (control < 0 || (button < 0 && strcmp(value, "none"))) {
++      snprintf(why, why_bytes, "[pad] has up, down, left, right, a, b, one, two, plus, minus, home, l, r, zl and zr, each with one of the buttons recenter can have, or none");
++      return 0;
++    }
++    settings.pad[control] = button < 0 ? 0 : 1u << button;  // The names are in the order of their bits.
++    return 1;
++  }
++  snprintf(why, why_bytes, "the sections are [remotes], [player1] to [player%d], [board], [keys] and [pad]", PLAYERS);
+   return 0;
+ }
+ 
+@@ -245,6 +267,11 @@ int controllers_load_text(const char *text, char *error, size_t error_bytes) {
+   return line;
+ }
+ 
++static const char *pad_name(uint32_t button) {
++  for (size_t i = 0; i < sizeof pad_buttons / sizeof *pad_buttons; i++) if (button == 1u << i) return pad_buttons[i];
++  return "none";
++}
++
+ const char *controllers_default_text(void) {
+   static char text[8192];
+   size_t at = 0;
+@@ -282,6 +309,10 @@ const char *controllers_default_text(void) {
+       "# f1 to f12, up, down, left, right, enter, backspace, space, tab, escape, minus, equal,\n"
+       "# left_shift and so on, or none. Up to %d keys each, with commas.\n", KEYS_PER_CONTROL);
+   for (int c = 0; c < KEY_CONTROLS; c++) PUT("# %s = %s\n", control_names[c], default_keys[c]);
++  PUT("\n[pad]\n"
++      "# The same for a controller that stands in for a Classic Controller, whose x and y are one\n"
++      "# and two here. Its buttons are named as recenter's, by where they sit on a Nintendo controller.\n");
++  for (int c = 0; c < REMAPPED_CONTROLS; c++) PUT("# %s = %s\n", control_names[c], pad_name(default_pad[c]));
+ #undef PUT
+   return text;
+ }
+@@ -325,6 +356,78 @@ int controllers_controls_for(int key, KeyControl controls[], int most) {
+   return count;
+ }
+ 
++uint32_t controllers_pad_buttons(uint32_t pad) {
++  ready();
++  uint32_t buttons = 0;
++  for (int c = 0; c < REMAPPED_CONTROLS; c++) if (pad & settings.pad[c]) buttons |= wii_buttons[c];
++  return buttons;
++}
++
++// A key as [keys] names it, or 0 if it has no name there.
++static const char *key_name(int key, char name[8]) {
++  if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z) { snprintf(name, 8, "%c", 'a' + key - GLFW_KEY_A); return name; }
++  if (key >= GLFW_KEY_0 && key <= GLFW_KEY_9) { snprintf(name, 8, "%c", '0' + key - GLFW_KEY_0); return name; }
++  if (key >= GLFW_KEY_F1 && key <= GLFW_KEY_F12) { snprintf(name, 8, "f%d", 1 + key - GLFW_KEY_F1); return name; }
++  for (size_t i = 0; i < sizeof key_names / sizeof *key_names; i++) if (key_names[i].key == key) return key_names[i].name;
++  return 0;
++}
++
++static void set_key(int control, int key) {
++  char name[8];
++  const char *word = key_name(key, name);
++  settings.keys[control][0] = key;
++  settings.key_counts[control] = 1;
++  options_keep_control("keys", control_names[control], word ? word : "none");
++  // The directions' keys tilt the left stick too, as they do by default.
++  if (control <= KEY_RIGHT) set_key(KEY_STICK_UP + control, key);
++}
++
++int controllers_change_key(KeyControl control, int key) {
++  char name[8];
++  ready();
++  if (control < 0 || control >= REMAPPED_CONTROLS || !key_name(key, name)) return 0;
++  // The window's own: the options, what's plugged in, full screen, and the way out of the options.
++  if (key == GLFW_KEY_F1 || key == GLFW_KEY_F2 || key == GLFW_KEY_F3 || key == GLFW_KEY_F11 || key == GLFW_KEY_ESCAPE) return 0;
++  int old = settings.key_counts[control] ? settings.keys[control][0] : -1;
++  for (int c = 0; c < REMAPPED_CONTROLS; c++) {
++    if (c == (int)control) continue;
++    for (int i = 0; i < settings.key_counts[c]; i++) if (settings.keys[c][i] == key) { set_key(c, old); break; }
++  }
++  set_key(control, key);
++  return 1;
++}
++
++static void set_pad(int control, uint32_t button) {
++  settings.pad[control] = button;
++  options_keep_control("pad", control_names[control], pad_name(button));
++}
++
++int controllers_change_pad(KeyControl control, uint32_t button) {
++  ready();
++  if (control < 0 || control >= REMAPPED_CONTROLS || !button || button == PAD_LEFT_STICK || !strcmp(pad_name(button), "none")) return 0;
++  uint32_t old = settings.pad[control];
++  for (int c = 0; c < REMAPPED_CONTROLS; c++) if (c != (int)control && settings.pad[c] == button) set_pad(c, old);
++  set_pad(control, button);
++  return 1;
++}
++
++void controllers_change_back(void) {
++  ready();
++  for (int c = 0; c < REMAPPED_CONTROLS; c++) set_key(c, key_named(default_keys[c])), set_pad(c, default_pad[c]);
++}
++
++void controllers_key_label(KeyControl control, char *label, size_t bytes) {
++  char name[8];
++  const char *word = settings.key_counts[control] ? key_name(settings.keys[control][0], name) : 0;
++  snprintf(label, bytes, "%s", word ? word : "-");
++  for (char *at = label; *at; at++) {
++    if (*at == '_') *at = ' ';
++    else if (*at >= 'a' && *at <= 'z' && (at == label || at[-1] == ' ')) *at = (char)(*at - 'a' + 'A');
++  }
++}
++
++uint32_t controllers_pad_button(KeyControl control) { return settings.pad[control]; }
++
+ static void stop(const char *path, int line, const char *why) {
+   if (line > 0) fprintf(stderr, "stop: %s line %d: %s\n", path, line, why);
+   else fprintf(stderr, "stop: %s: %s\n", path, why);
+diff --git a/recomp/runtime/controllers.h b/recomp/runtime/controllers.h
+index f7c12da..a22c8a1 100644
+--- a/recomp/runtime/controllers.h
++++ b/recomp/runtime/controllers.h
+@@ -29,6 +29,8 @@ typedef enum {
+   KEY_CONTROLS,
+ } KeyControl;
+ 
++enum { REMAPPED_CONTROLS = KEY_ZR + 1 };  // Those before it are the game's buttons, which the options can change.
++
+ // Reads the file, writing it first if it isn't there, and sets the players up. Stops the
+ // console on a mistake.
+ void controllers_start(void);
+@@ -44,3 +46,13 @@ int controllers_board(void);  // Whether the simulated board is there, in games
+ // The controls a key works (GLFW key codes), into `controls`; returns how many.
+ int controllers_controls_for(int key, KeyControl controls[], int most);
+ const char *controllers_control_name(KeyControl control);
++// The same for a host controller's buttons (pad_map.h), as one that stands in for a Classic Controller: [pad].
++uint32_t controllers_pad_buttons(uint32_t pad);
++// Changes one of the first REMAPPED_CONTROLS, and the file. What had the key or the button before gets the old one, so
++// nothing is left without. Returns 0 for a key or a button that can't be used.
++int controllers_change_key(KeyControl control, int key);
++int controllers_change_pad(KeyControl control, uint32_t button);
++void controllers_change_back(void);  // All of them to their defaults.
++// The first key of a control as people write it, and the controller's button.
++void controllers_key_label(KeyControl control, char *label, size_t bytes);
++uint32_t controllers_pad_button(KeyControl control);
 diff --git a/recomp/runtime/gx.h b/recomp/runtime/gx.h
-index ce6e63d..4299415 100644
+index ce6e63d..892d9f0 100644
 --- a/recomp/runtime/gx.h
 +++ b/recomp/runtime/gx.h
 @@ -153,6 +153,9 @@ typedef struct {
@@ -103,12 +295,16 @@ index ce6e63d..4299415 100644
  } TevStage;
  
  // One of the four textures indirect stages read their offsets from.
-@@ -253,6 +256,10 @@ void gx_constants_send(int binding, const void *data, size_t bytes);
+@@ -253,6 +256,14 @@ void gx_constants_send(int binding, const void *data, size_t bytes);
  // as 5/2 or 3/2, read as the program starts (gx_draw.c). It can be a fraction, so always
  // multiply by it, as in width * EFB_SCALE, which leaves the division for last.
  extern int gx_scale_numerator, gx_scale_denominator;
 +int gx_pixel_filter(void);  // How small pictures are enlarged, as its place in PIXEL_FILTERS in gx_tev.c.
 +void gx_choose_pixel_filter(int filter);  // From any thread. Draws made from then on use it.
++// What the next picture shown is: a new one, a new one to keep a copy of, or the one kept. A register the chip doesn't
++// have says it, so it comes in its place among the commands (mods.c).
++enum { BP_PICTURE = 0x6f, GX_PICTURE_NEW = 0, GX_PICTURE_KEPT, GX_PICTURE_STILL };
++extern int gx_picture;  // For the thread that draws.
 +int gx_saturation(void);  // How strong the colors of those pictures are: 0 (gray) to 200, with 100 for the game's own.
 +void gx_choose_saturation(int percent);  // From any thread, as above.
  #define EFB_SCALE gx_scale_numerator / gx_scale_denominator
@@ -187,6 +383,25 @@ index b7ca3a2..e9f50b9 100644
    }
  }
  
+diff --git a/recomp/runtime/gx_fifo.c b/recomp/runtime/gx_fifo.c
+index bee31cc..9ef3c22 100644
+--- a/recomp/runtime/gx_fifo.c
++++ b/recomp/runtime/gx_fifo.c
+@@ -230,8 +230,14 @@ static void hold_for_field(uint32_t address) {
+   last_address = address;
+ }
+ 
++int gx_picture;
++
+ static void write_bp(uint32_t value) {
+   uint32_t reg = value >> 24, data = value & 0xffffff;
++  if (reg == BP_PICTURE) {
++    gx_picture = (int)data;
++    return;
++  }
+   gx_settings_written++;
+   if (reg == BP_MASK) {
+     gx.bp[BP_MASK] = data;
 diff --git a/recomp/runtime/gx_tev.c b/recomp/runtime/gx_tev.c
 index e6cdd1b..d16724b 100644
 --- a/recomp/runtime/gx_tev.c
@@ -426,7 +641,7 @@ index e6cdd1b..d16724b 100644
    if (key->bump_alpha) gx_text_add(text, "  int bump_alpha = 0;\n");
    if (key->no_coordinates) gx_text_add(text, "  vec2 uv0 = vec2(0.0);\n");
 diff --git a/recomp/runtime/gx_vulkan.c b/recomp/runtime/gx_vulkan.c
-index 8c397e5..a1610e0 100644
+index 8c397e5..5a9d323 100644
 --- a/recomp/runtime/gx_vulkan.c
 +++ b/recomp/runtime/gx_vulkan.c
 @@ -11,6 +11,7 @@
@@ -446,10 +661,27 @@ index 8c397e5..a1610e0 100644
    // The raster must be the vertex color itself, unlit, for the white check to mean white.
    if (!s->reads_raster || s->raster != 0 || s->raster_swap != SWAP_IDENTITY || !gx_light_plain(0)) return 0;
    return c->red == GX_CHANNEL_RED && c->green == GX_CHANNEL_GREEN && c->blue == GX_CHANNEL_BLUE && c->alpha == GX_CHANNEL_ALPHA;
-@@ -1629,6 +1630,44 @@ static void copy_depth_requested(GxTexture *to, const GxRectangle *from, int wid
+@@ -1629,6 +1630,61 @@ static void copy_depth_requested(GxTexture *to, const GxRectangle *from, int wid
    }
  }
  
++// The last picture before the options stopped the game, shown again while they are open.
++static struct { VkImage image; VkDeviceMemory memory; int made; } still;
++
++static void keep_picture(VkCommandBuffer commands) {
++  if (!still.image) vk_create_image(COLOR_FORMAT, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, (uint32_t)(EFB_PIXEL_WIDTH), (uint32_t)(EFB_PIXEL_HEIGHT), 1, &still.image, &still.memory);
++  efb_color_to_source(commands);
++  barrier(commands, still.image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++          VK_PIPELINE_STAGE_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
++  VkImageCopy whole = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
++                       .extent = {(uint32_t)(EFB_PIXEL_WIDTH), (uint32_t)(EFB_PIXEL_HEIGHT), 1}};
++  vkCmdCopyImage(commands, vk.efb_color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, still.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &whole);
++  barrier(commands, still.image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
++          VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
++  efb_color_to_target(commands);
++  still.made = 1;
++}
++
 +// The options, laid over the finished picture in the window's own pixels. Each frame has its
 +// own copy in memory the card reads, written again only when the options change.
 +static void options_to_window(VkCommandBuffer commands, VkImage image) {
@@ -491,14 +723,26 @@ index 8c397e5..a1610e0 100644
  static void blit_to_window(VkCommandBuffer commands, uint32_t image_index, const GxRectangle *from) {
    VkImage image = vk.swap_images[image_index];
    barrier(commands, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-@@ -1638,6 +1677,7 @@ static void blit_to_window(VkCommandBuffer commands, uint32_t image_index, const
+@@ -1636,8 +1692,10 @@ static void blit_to_window(VkCommandBuffer commands, uint32_t image_index, const
+   efb_color_to_source(commands);
+   VkImageBlit blit = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}};
    blit_areas(from, (int)vk.swap_extent.width, (int)vk.swap_extent.height, blit.srcOffsets, blit.dstOffsets);
-   vkCmdBlitImage(commands, vk.efb_color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+-  vkCmdBlitImage(commands, vk.efb_color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
++  vkCmdBlitImage(commands, gx_picture == GX_PICTURE_STILL && still.made ? still.image : vk.efb_color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
++                 image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
    efb_color_to_target(commands);
 +  options_to_window(commands, image);
    barrier(commands, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0);
  }
+@@ -1727,6 +1785,7 @@ static void present(const GxRectangle *from) {
+   leave_strip();
+   Frame *frame = vk.frame;
+   end_pass();
++  if (gx_picture == GX_PICTURE_KEPT) keep_picture(frame->draw);
+   if (vk_picture_sink) read_picture_back(frame->draw, from);
+   uint32_t image_index = 0;
+   int outdated = 0;
 diff --git a/recomp/runtime/gx_vulkan.h b/recomp/runtime/gx_vulkan.h
 index 3e1df79..5e5516f 100644
 --- a/recomp/runtime/gx_vulkan.h
@@ -583,10 +827,10 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..77226b9
+index 0000000..d40bd33
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,238 @@
+@@ -0,0 +1,261 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -596,7 +840,9 @@ index 0000000..77226b9
 +#include <string.h>
 +
 +#include "cpu.h"
++#include "gx.h"
 +#include "mods.h"
++#include "options.h"
 +
 +enum { NAME_BYTES = 0x40, TEXT_BYTES = 0x80, MOST_TEXTS = 1024, MOST_LINES = 2, MOST_RECORDS = 1024 };
 +typedef struct { char name[NAME_BYTES], text[TEXT_BYTES]; int number, lines, too_long, used; } Text;  // Number: which of those called the same, or -1.
@@ -740,6 +986,27 @@ index 0000000..77226b9
 +  return getenv("WII_RECOMP_MODS") && is_on("quicksave");
 +}
 +
++// With the options open the game waits. It draws nothing then, so the picture from before stays on the screen: the frame
++// says so in the stream of graphics commands itself, as those are drawn later and by another thread. The first frames
++// after the options open, or after a change that shows in the picture, still go on, and the last of them is kept.
++uint32_t mods_frame_moves(void) {
++  enum { PIPE = 0xcc008000, LOAD_BP = 0x61, LIVE_FRAMES = 2 };
++  static int live, before, filter, saturation;
++  int open = options_screen_shown(), still = GX_PICTURE_NEW;
++  if (open) {
++    if (!before || filter != gx_pixel_filter() || saturation != gx_saturation()) live = LIVE_FRAMES;
++    filter = gx_pixel_filter(), saturation = gx_saturation();
++    still = live > 0 ? GX_PICTURE_KEPT : GX_PICTURE_STILL;
++    if (live > 0) live--;
++  }
++  if (open || before) {
++    wr8(PIPE, LOAD_BP);
++    wr32(PIPE, (uint32_t)BP_PICTURE << 24 | (uint32_t)still);
++  }
++  before = open;
++  return still != GX_PICTURE_STILL;
++}
++
 +// The options over the game sound like its menus. The game asks for an effect by writing its number, and its main loop
 +// plays it; this asks the same way, on the game's own thread, unless the game has just asked for one.
 +enum { EFFECT_WANTED = 4, NO_EFFECT = 0xfffffffe };
@@ -827,10 +1094,10 @@ index 0000000..77226b9
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..375ae4f
+index 0000000..2dfe724
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,16 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -842,16 +1109,17 @@ index 0000000..375ae4f
 +uint32_t mods_map_bytes(uint32_t map, uint32_t bytes);  // The size of a map once changed, or 0 to leave it as it is.
 +void mods_map_change(uint32_t to, uint32_t map, uint32_t bytes);  // Writes it there.
 +uint32_t mods_quicksave_left(void);  // Whether the quicksave is still there after a game is loaded.
++uint32_t mods_frame_moves(void);  // Whether the game goes on this frame, or waits for the options to be closed.
 +void mods_play(int effect);  // One of the game's sound effects, at its next frame. From any thread.
 +void mods_sounds_played(uint32_t sounds);  // After the game plays those it asked for.
 +uint32_t mods_step(uint32_t speed);  // How fast the player's character takes a step: an index of the game's table.
 +uint32_t mods_scan_boss(uint32_t boss);  // Whether Libra and Bestiary do, to hide its HP.
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
 new file mode 100644
-index 0000000..ac11b32
+index 0000000..65d9767
 --- /dev/null
 +++ b/recomp/runtime/options.h
-@@ -0,0 +1,32 @@
+@@ -0,0 +1,41 @@
 +// The options over the game. options_screen.c draws them as one of the game's own menus;
 +// options_win.c keeps them in the .ini file, and has a plain menu for before the game has
 +// drawn any letters.
@@ -862,6 +1130,7 @@ index 0000000..ac11b32
 +int options_available(void);
 +int options_menu(struct GLFWwindow *window, int fullscreen);  // The plain menu. Returns whether full screen is wanted.
 +void options_keep(const char *key, const char *word);
++void options_keep_control(const char *section, const char *key, const char *word);  // In the controllers' file.
 +void options_keep_fullscreen(int on);
 +void options_restarting(void);
 +enum { OPTIONS_RESTART_CODE = 77 };  // What the game ends with to be started again. The launcher knows it too.
@@ -871,6 +1140,12 @@ index 0000000..ac11b32
 +int options_screen_shown(void);
 +void options_screen_open(int fullscreen);  // The game gets no buttons until it's closed.
 +void options_screen_close(void);
++// While the screen waits for a control's new key or button, the next one pressed goes to it: GLFW's key, or pad_map.h's button.
++enum { OPTIONS_WAIT_NOTHING, OPTIONS_WAIT_KEY, OPTIONS_WAIT_PAD };
++int options_screen_waits_for(void);
++void options_screen_key(int key);
++void options_screen_pad(uint32_t button);
++void options_screen_time(double seconds);  // Now and then: it doesn't wait forever.
 +int options_screen_restart_wanted(void);
 +int options_screen_exit_wanted(void);  // To start again or to close: the game is to be turned off.
 +int options_screen_press(uint32_t button, int fullscreen);  // One of input.h's. Returns whether full screen is wanted.
@@ -882,14 +1157,16 @@ index 0000000..ac11b32
 +typedef struct { const uint32_t *pixels; unsigned version; int x, y, width, height, rows[2][2]; } OptionsPicture;
 +int options_screen_picture(int width, int height, OptionsPicture *out);
 +
-+// window.c: a controller's buttons, as the Wii's, at each poll; and the press that opens or closes the options.
-+void window_pad_buttons(uint32_t held, int toggle);
++// window.c: player 1's controller at each poll, by pad_map.h's buttons, with the left stick as directions too. Pressed: since the last.
++void window_pad_buttons(uint32_t held, uint32_t pressed);
++// pads.c: what's written on a button of the controller in use.
++const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..1f8768c
+index 0000000..6fdf8a6
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,448 @@
+@@ -0,0 +1,522 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and blue.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -901,14 +1178,15 @@ index 0000000..1f8768c
 +
 +#include "audio.h"
 +#include "gx.h"
++#include "controllers.h"
 +#include "input.h"
 +#include "mods.h"
 +#include "options.h"
 +
 +// Measured in the pixels the game's menus are made of: 400 by 228 to the screen.
 +enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, UNDER = 6, ROW = 14, PADDING = 8, GAP = 2, LINE = 11 };
-+enum { FILTER, SATURATION, RESOLUTION, VOLUME, FULL, MODS, RESTART, CLOSE, ROWS };
-+enum { PAGE_OPTIONS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE };
++enum { FILTER, SATURATION, RESOLUTION, VOLUME, FULL, CONTROLS, MODS, RESTART, CLOSE, ROWS };
++enum { PAGE_OPTIONS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS };
 +enum { SOUND_MENU = 0, SOUND_REFUSED = 0x7d };  // The game's: the first as the hand moves, and to accept and go back.
 +enum { NO, YES, ANSWERS, ROWS_SEEN = 8, MOST_MODS = 64, MOD_NOTE_LINES = 3 };
 +enum { CELL = 24, CELLS = 21, SHEET = 512, LETTERS = 224, HAND = 36, STEP = 10, MOST_SATURATION = 200, MOST_VOLUME = 100 };
@@ -924,6 +1202,8 @@ index 0000000..1f8768c
 +
 +static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 +static int shown, page, row, first_row, full, scale, restart_wanted, close_wanted;
++static int on_pad, waiting_for;  // In the controls: the column, and whether the chosen one waits for its new key or button.
++static double waiting_until;
 +
 +// The mods, as the launcher lists them in WII_RECOMP_MODS_LIST: a line each, with | between
 +// its key in the .ini file, its name in mods.c, whether it's on, whether it can change while
@@ -1034,6 +1314,7 @@ index 0000000..1f8768c
 +}
 +
 +static void close_screen(void) {
++  waiting_for = OPTIONS_WAIT_NOTHING;
 +  mods_play(SOUND_MENU);
 +  shown = 0, version++;
 +  input_block(0);
@@ -1084,15 +1365,20 @@ index 0000000..1f8768c
 +  } else if (row == FULL) full = !full;
 +}
 +
-+static int page_rows(void) { return page == PAGE_OPTIONS ? ROWS : page == PAGE_MODS ? mod_count : ANSWERS; }
++enum { CONTROLS_BACK = REMAPPED_CONTROLS, CONTROL_ROWS };
++static int page_rows(void) { return page == PAGE_OPTIONS ? ROWS : page == PAGE_MODS ? mod_count : page == PAGE_CONTROLS ? CONTROL_ROWS : ANSWERS; }
++static int most_seen(void) { return page == PAGE_OPTIONS ? ROWS : ROWS_SEEN; }
 +
 +static void go_to(int new_page, int new_row) { page = new_page, row = new_row, first_row = 0; }
 +
 +static int asks(void) { return page == PAGE_RESTART || page == PAGE_CLOSE; }
-+static int row_of_page(void) { return page == PAGE_MODS ? MODS : page == PAGE_RESTART ? RESTART : CLOSE; }
++static int row_of_page(void) { return page == PAGE_MODS ? MODS : page == PAGE_CONTROLS ? CONTROLS : page == PAGE_RESTART ? RESTART : CLOSE; }
 +
 +static void accept(void) {
 +  if (page == PAGE_OPTIONS && row == MODS) { if (mod_count) go_to(PAGE_MODS, 0); }
++  else if (page == PAGE_OPTIONS && row == CONTROLS) go_to(PAGE_CONTROLS, 0), on_pad = 0;
++  else if (page == PAGE_CONTROLS && row == CONTROLS_BACK) controllers_change_back();
++  else if (page == PAGE_CONTROLS) waiting_for = on_pad ? OPTIONS_WAIT_PAD : OPTIONS_WAIT_KEY, waiting_until = 0;
 +  else if (page == PAGE_OPTIONS && row == RESTART) go_to(PAGE_RESTART, NO);
 +  else if (page == PAGE_OPTIONS && row == CLOSE) go_to(PAGE_CLOSE, NO);
 +  else if (asks() && row == YES) {
@@ -1109,21 +1395,58 @@ index 0000000..1f8768c
 +    full = fullscreen;
 +    int rows = page_rows(), across = (button & (BUTTON_LEFT | BUTTON_RIGHT)) != 0;
 +    if (page == PAGE_OPTIONS && row == MODS && (button & BUTTON_A) && !mod_count) mods_play(SOUND_REFUSED);
-+    else if ((button & (BUTTON_A | BUTTON_B | BUTTON_UP | BUTTON_DOWN)) || (across && !asks() && (page == PAGE_MODS || row < MODS))) mods_play(SOUND_MENU);
++    else if ((button & (BUTTON_A | BUTTON_B | BUTTON_UP | BUTTON_DOWN)) || (across && !asks() && (page != PAGE_OPTIONS || row < CONTROLS))) mods_play(SOUND_MENU);
 +    if (button & BUTTON_B) {
 +      if (page == PAGE_OPTIONS) close_screen();
 +      else go_to(PAGE_OPTIONS, row_of_page());
 +    } else if (button & BUTTON_UP) row = (row + rows - 1) % rows;
 +    else if (button & BUTTON_DOWN) row = (row + 1) % rows;
 +    else if (button & BUTTON_A) accept();
-+    else if ((button & (BUTTON_LEFT | BUTTON_RIGHT)) && !asks()) change(button & BUTTON_LEFT ? -1 : 1);
++    else if ((button & (BUTTON_LEFT | BUTTON_RIGHT)) && page == PAGE_CONTROLS) on_pad = !on_pad;
++    else if (across && !asks()) change(button & BUTTON_LEFT ? -1 : 1);
 +    if (row < first_row) first_row = row;
-+    if (row >= first_row + ROWS_SEEN) first_row = row - ROWS_SEEN + 1;
++    if (row >= first_row + most_seen()) first_row = row - most_seen() + 1;
 +    fullscreen = full;
 +    version++;
 +  }
 +  pthread_mutex_unlock(&lock);
 +  return fullscreen;
++}
++
++int options_screen_waits_for(void) {
++  pthread_mutex_lock(&lock);
++  int waits_for = waiting_for;
++  pthread_mutex_unlock(&lock);
++  return waits_for;
++}
++
++// Called with the lock held.
++static void given(int taken) {
++  mods_play(taken ? SOUND_MENU : SOUND_REFUSED);
++  if (taken) waiting_for = OPTIONS_WAIT_NOTHING;
++  version++;
++}
++
++void options_screen_key(int key) {
++  enum { ESCAPE = 256 };  // GLFW's.
++  pthread_mutex_lock(&lock);
++  if (waiting_for && key == ESCAPE) given(1);
++  else if (waiting_for == OPTIONS_WAIT_KEY) given(controllers_change_key((KeyControl)row, key));
++  pthread_mutex_unlock(&lock);
++}
++
++void options_screen_pad(uint32_t button) {
++  pthread_mutex_lock(&lock);
++  if (waiting_for == OPTIONS_WAIT_PAD) given(controllers_change_pad((KeyControl)row, button));
++  pthread_mutex_unlock(&lock);
++}
++
++void options_screen_time(double seconds) {
++  static const double WAIT = 8;
++  pthread_mutex_lock(&lock);
++  if (waiting_for && waiting_until == 0) waiting_until = seconds + WAIT;
++  else if (waiting_for && seconds > waiting_until) given(1);
++  pthread_mutex_unlock(&lock);
 +}
 +
 +// --- The picture ---
@@ -1226,8 +1549,9 @@ index 0000000..1f8768c
 +#define YELLOW 0xff00ffffu
 +enum { NAME_X = 28, VALUE_X = 120, BAR_X = 160, MOD_VALUE_X = 205, MOD_WAITS_X = 235, NOTE_X = 10 };
 +
-+static int rows_seen(void) { return asks() ? ANSWERS + 1 : page_rows() < ROWS_SEEN ? page_rows() : ROWS_SEEN; }  // With the question over the answers.
-+static int rows_height(void) { return rows_seen() * ROW + 2 * PADDING; }
++static int heads(void) { return asks() || page == PAGE_CONTROLS; }  // A line over the rows: the question, or the columns' names.
++static int rows_seen(void) { return page_rows() < most_seen() ? page_rows() : most_seen(); }
++static int rows_height(void) { return (rows_seen() + heads()) * ROW + 2 * PADDING; }
 +static int note_height(void) { return (page == PAGE_MODS ? MOD_NOTE_LINES : 1) * LINE + 13; }
 +
 +// Breaks the text at its spaces to fit the width, in at most this many lines.
@@ -1252,7 +1576,7 @@ index 0000000..1f8768c
 +}
 +
 +static const char *draw_options(Canvas *c) {
-+  static const char *const names[ROWS] = {"Filter", "Saturation", "Resolution", "Volume", "Full Screen", "Mods", "Restart Game", "Close Game"};
++  static const char *const names[ROWS] = {"Filter", "Saturation", "Resolution", "Volume", "Full Screen", "Controls", "Mods", "Restart Game", "Close Game"};
 +  char text[64];
 +  for (int i = 0; i < ROWS; i++) {
 +    float y = (float)(PADDING + i * ROW) + 2;
@@ -1270,7 +1594,7 @@ index 0000000..1f8768c
 +      int on = 0;
 +      for (int m = 0; m < mod_count; m++) on += mods[m].on;
 +      snprintf(text, sizeof text, "%d of %d on", on, mod_count);
-+    } else if (i == CLOSE) value = "";
++    } else if (i == CLOSE || i == CONTROLS) value = "";
 +    else value = restart_needed() ? "To apply the changes" : "", color = YELLOW;
 +    text_at(c, VALUE_X, y, value, color);
 +  }
@@ -1280,6 +1604,7 @@ index 0000000..1f8768c
 +  case RESOLUTION: return scale_waits() ? "Changes when you restart the game." : "Size of the picture.";
 +  case VOLUME: return "Music and sound effects.";
 +  case FULL: return "F11 also changes it.";
++  case CONTROLS: return "Change the keys and the controller's buttons.";
 +  case MODS: return "Choose the changes to the game.";
 +  case CLOSE: return "Turns the game off.";
 +  default: return "Starts the game again, with the changes applied.";
@@ -1299,6 +1624,31 @@ index 0000000..1f8768c
 +  return note;
 +}
 +
++enum { CONTROL_X = 14, KEY_X = 110, PAD_X = 215 };
++
++static const char *draw_controls(Canvas *c) {
++  static const char *const names[CONTROL_ROWS] = {"Up", "Down", "Left", "Right", "A (accept)", "B (back)", "X (menu)", "Y", "+", "-", "Home", "L", "R", "ZL", "ZR",
++                                                  "Restore defaults"};
++  text_at(c, CONTROL_X, PADDING + 2, "In the game", YELLOW);
++  text_at(c, KEY_X, PADDING + 2, "Keyboard", YELLOW);
++  text_at(c, PAD_X, PADDING + 2, "Controller", YELLOW);
++  for (int i = 0; i < rows_seen(); i++) {
++    int control = first_row + i, waits_here = waiting_for && control == row;
++    float y = (float)(PADDING + (i + 1) * ROW) + 2;
++    char key[32];
++    text_at(c, control == CONTROLS_BACK ? KEY_X : CONTROL_X, y, names[control], WHITE);
++    if (control == CONTROLS_BACK) continue;
++    controllers_key_label((KeyControl)control, key, sizeof key);
++    if (waits_here && !on_pad) text_at(c, KEY_X, y, "Press a key...", YELLOW);
++    else text_at(c, KEY_X, y, key, WHITE);
++    if (waits_here && on_pad) text_at(c, PAD_X, y, "Press a button...", YELLOW);
++    else text_at(c, PAD_X, y, pads_button_label(controllers_pad_button((KeyControl)control)), WHITE);
++  }
++  if (waiting_for) return "Esc leaves it as it was.";
++  if (row == CONTROLS_BACK) return "The keys and buttons of the beginning.";
++  return "A: Change it. If it was in use, the two are swapped.";
++}
++
 +static const char *draw_question(Canvas *c) {
 +  static const char *const answers[ANSWERS] = {"No", "Yes"};
 +  text_at(c, NAME_X, PADDING + 2, page == PAGE_RESTART ? "Restart the game?" : "Close the game?", WHITE);
@@ -1311,10 +1661,11 @@ index 0000000..1f8768c
 +  float under = (float)(rows_height() + GAP);
 +  window_at(c, 0, (float)rows_height());
 +  window_at(c, under, (float)note_height());
-+  const char *note = page == PAGE_OPTIONS ? draw_options(c) : page == PAGE_MODS ? draw_mods(c) : draw_question(c);
++  const char *note = page == PAGE_OPTIONS ? draw_options(c) : page == PAGE_MODS ? draw_mods(c) : page == PAGE_CONTROLS ? draw_controls(c) : draw_question(c);
 +  note_at(c, NOTE_X, under + 7, WIDTH - 2 * NOTE_X - 45, page == PAGE_MODS ? MOD_NOTE_LINES : 1, note);
 +  text_at(c, WIDTH - NOTE_X - text_width(back), under + (float)note_height() - 17, back, YELLOW);
-+  hand_at(c, 10, (float)(PADDING + (row - first_row + asks()) * ROW) - 1);
++  float hand_x = page != PAGE_CONTROLS ? 10 : on_pad && row != CONTROLS_BACK ? PAD_X - 18 : KEY_X - 18;
++  hand_at(c, hand_x, (float)(PADDING + (row - first_row + heads()) * ROW) - 1);
 +}
 +
 +int options_screen_picture(int width, int height, OptionsPicture *out) {
@@ -1340,10 +1691,10 @@ index 0000000..1f8768c
 +}
 diff --git a/recomp/runtime/options_win.c b/recomp/runtime/options_win.c
 new file mode 100644
-index 0000000..f4ae60b
+index 0000000..c392138
 --- /dev/null
 +++ b/recomp/runtime/options_win.c
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,133 @@
 +// The options on Windows: where they are kept, and the plain menu F1 opens until the game has
 +// drawn the letters its own-looking one needs (options_screen.c).
 +// WII_RECOMP_OPTIONS names the .ini file the choices are kept in (section [settings]),
@@ -1394,6 +1745,14 @@ index 0000000..f4ae60b
 +  swprintf(wide_key, 32, L"%hs", key);
 +  swprintf(wide_word, 32, L"%hs", word);
 +  keep(wide_key, wide_word);
++}
++
++void options_keep_control(const char *section, const char *key, const char *word) {
++  const char *name = getenv("WII_RECOMP_CONTROLLERS");
++  char path[MAX_PATH * 4];
++  if (!GetFullPathNameA(name ? name : "controllers.ini", sizeof path, path, 0) || !WritePrivateProfileStringA(section, key, word, path)) {
++    fprintf(stderr, "options: can't write the controllers file (error %lu)\n", GetLastError());
++  }
 +}
 +
 +int options_available(void) { return *file != 0; }
@@ -1465,11 +1824,12 @@ index 0000000..f4ae60b
 +int options_available(void) { return 0; }
 +void options_restarting(void) {}
 +void options_keep(const char *key, const char *word) { (void)key; (void)word; }
++void options_keep_control(const char *section, const char *key, const char *word) { (void)section; (void)key; (void)word; }
 +void options_keep_fullscreen(int on) { (void)on; }
 +int options_menu(struct GLFWwindow *window, int fullscreen) { (void)window; return fullscreen; }
 +#endif
 diff --git a/recomp/runtime/pads.c b/recomp/runtime/pads.c
-index ed3e855..e638406 100644
+index ed3e855..d519930 100644
 --- a/recomp/runtime/pads.c
 +++ b/recomp/runtime/pads.c
 @@ -12,12 +12,14 @@
@@ -1487,10 +1847,33 @@ index ed3e855..e638406 100644
  static const float TRIGGER_PRESSED = 0.5f, TURN_SPEED = 120;  // Degrees a second, for a virtual controller's turn.
  static const Uint64 PRESS_NS = 100000000;  // How long pad press holds a button, as the pipe's press does.
  
-@@ -258,6 +260,15 @@ static void pass_to_player(Pad *pad, float seconds, uint64_t now_ms) {
+@@ -243,6 +245,20 @@ static void show_outputs(Pad *pad, uint64_t now_ms) {
+   }
+ }
+ 
++static SDL_GamepadType label_type;  // Player 1's controller's.
++
++const char *pads_button_label(uint32_t button) {
++  static const char *const xbox[] = {"B", "A", "Y", "X", "LB", "RB", "LT", "RT", "Menu", "View", "Guide", "Share", "Left stick", "Right stick"};
++  static const char *const playstation[] = {"Circle", "Cross", "Triangle", "Square", "L1", "R1", "L2", "R2", "Options", "Create", "PS", "Mute", "L3", "R3"};
++  static const char *const nintendo[] = {"A", "B", "X", "Y", "L", "R", "ZL", "ZR", "+", "-", "Home", "Capture", "Left stick", "Right stick"};
++  static const char *const directions[] = {"D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right"};
++  const char *const *names = xbox;
++  if (label_type == SDL_GAMEPAD_TYPE_PS3 || label_type == SDL_GAMEPAD_TYPE_PS4 || label_type == SDL_GAMEPAD_TYPE_PS5) names = playstation;
++  else if (label_type >= SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO && label_type <= SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR) names = nintendo;
++  for (int i = 0; i < 18; i++) if (button == 1u << i) return i < 14 ? names[i] : directions[i - 14];
++  return "-";
++}
++
+ static void pass_to_player(Pad *pad, float seconds, uint64_t now_ms) {
+   int player = pad->player;
+   const PlayerSettings *settings = controllers_player(player);
+@@ -257,7 +273,17 @@ static void pass_to_player(Pad *pad, float seconds, uint64_t now_ms) {
+   state.right[1] = axis(pad->gamepad, SDL_GAMEPAD_AXIS_RIGHTY, 1);
    uint32_t pressed = state.buttons & ~pad->last_buttons;
    pad->last_buttons = state.buttons;
-   input_pad_buttons(player, pad_wii_buttons(&state, layout));
+-  input_pad_buttons(player, pad_wii_buttons(&state, layout));
++  input_pad_buttons(player, layout == PAD_AS_CLASSIC ? controllers_pad_buttons(state.buttons) : pad_wii_buttons(&state, layout));
 +  if (player == 0) {
 +    // Pressing the left stick in opens the options. There the stick moves the hand too.
 +    PadInput menu = state;
@@ -1498,7 +1881,8 @@ index ed3e855..e638406 100644
 +    if (state.left[0] > MENU_STICK) menu.buttons |= PAD_RIGHT;
 +    if (state.left[1] < -MENU_STICK) menu.buttons |= PAD_DOWN;
 +    if (state.left[1] > MENU_STICK) menu.buttons |= PAD_UP;
-+    window_pad_buttons(pad_wii_buttons(&menu, PAD_AS_CLASSIC), (pressed & PAD_LEFT_STICK) != 0);
++    label_type = SDL_GetGamepadType(pad->gamepad);
++    window_pad_buttons(menu.buttons, pressed);
 +  }
    if (layout == PAD_AS_CLASSIC) input_classic_sticks(player, state.left, state.right);
    else if (layout == PAD_AS_REMOTE) input_nunchuk_stick(player, state.left[0], state.left[1]);
@@ -1656,18 +2040,19 @@ index 0000000..14b86dd
 +// The replacement for a texture, with its size and levels, or 0 for none. The caller frees it.
 +uint8_t *textures_replace(const uint8_t *rgba, unsigned format, unsigned *width, unsigned *height, unsigned *levels);
 diff --git a/recomp/runtime/window.c b/recomp/runtime/window.c
-index 0785f13..bcfcf0f 100644
+index 0785f13..83c3be4 100644
 --- a/recomp/runtime/window.c
 +++ b/recomp/runtime/window.c
-@@ -22,6 +22,7 @@
+@@ -22,6 +22,8 @@
  #include "pads.h"
  #include "input.h"
  #include "ios.h"
 +#include "options.h"
++#include "pad_map.h"
  
  enum { WINDOW_HEIGHT = 720, POWER_OFF_SECONDS = 5 };
  
-@@ -76,11 +77,60 @@ static void set_fullscreen(int on) {
+@@ -76,11 +78,79 @@ static void set_fullscreen(int on) {
    fullscreen = on;
  }
  
@@ -1684,13 +2069,22 @@ index 0785f13..bcfcf0f 100644
 +}
 +
 +// A controller's buttons in the options: each press once, and a held direction again and again.
-+void window_pad_buttons(uint32_t held, int toggle) {
++void window_pad_buttons(uint32_t pad, uint32_t pad_pressed) {
 +  enum { DIRECTIONS = BUTTON_UP | BUTTON_DOWN | BUTTON_LEFT | BUTTON_RIGHT };
 +  static const double FIRST = 0.4, NEXT = 0.12;  // Seconds.
 +  static uint32_t before;
 +  static double again;
++  static int let_go;  // After a button is given away, until none is held, or it would count as its new self.
 +  double now = glfwGetTime();
-+  uint32_t pressed = held & ~before;
++  if (options_screen_waits_for() == OPTIONS_WAIT_PAD) {
++    if (pad_pressed) options_screen_pad(pad_pressed & (~pad_pressed + 1)), let_go = 1;  // One, if two came at once.
++    before = ~0u;
++    return;
++  }
++  if (let_go && pad) return;
++  let_go = 0;
++  uint32_t held = controllers_pad_buttons(pad), pressed = held & ~before;
++  int toggle = (pad_pressed & PAD_LEFT_STICK) != 0;
 +  if (pressed & DIRECTIONS) again = now + FIRST;
 +  else if ((held & DIRECTIONS) && now >= again) pressed |= held & DIRECTIONS, again = now + NEXT;
 +  before = held;
@@ -1705,12 +2099,22 @@ index 0785f13..bcfcf0f 100644
 +  int count = controllers_controls_for(key, controls, KEY_CONTROLS);
 +  uint32_t button = key == GLFW_KEY_ESCAPE ? BUTTON_B : 0;
 +  for (int i = 0; i < count; i++) button |= control_buttons[controls[i]];
++  if (!button) {  // Keys that the game doesn't use any more still work here.
++    button = key == GLFW_KEY_UP ? BUTTON_UP : key == GLFW_KEY_DOWN ? BUTTON_DOWN : key == GLFW_KEY_LEFT ? BUTTON_LEFT
++           : key == GLFW_KEY_RIGHT ? BUTTON_RIGHT : key == GLFW_KEY_ENTER ? BUTTON_A : key == GLFW_KEY_BACKSPACE ? BUTTON_B : 0;
++  }
 +  if (button) want_fullscreen(options_screen_press(button, fullscreen));
 +}
 +
  static void on_key(GLFWwindow *from, int key, int scancode, int action, int mods) {
    (void)from; (void)scancode;
 -  if (action == GLFW_REPEAT) return;
++  if (action == GLFW_PRESS && options_screen_waits_for() != OPTIONS_WAIT_NOTHING) {
++    options_screen_key(key);
++    int holder = controllers_keyboard_player();
++    if (holder >= 0) input_hold(holder, ~0u, 0), input_stick(holder, 0, 0);  // A key held since before may be another's now.
++    return;
++  }
 +  if (action == GLFW_REPEAT) {
 +    if (options_screen_shown() && (key == GLFW_KEY_UP || key == GLFW_KEY_DOWN || key == GLFW_KEY_LEFT || key == GLFW_KEY_RIGHT)) options_key(key);
 +    return;
@@ -1730,7 +2134,7 @@ index 0785f13..bcfcf0f 100644
      return;
    }
    int down = action == GLFW_PRESS, player = controllers_keyboard_player();
-@@ -130,7 +180,7 @@ static void on_mouse_move(GLFWwindow *from, double x, double y) {
+@@ -130,7 +200,7 @@ static void on_mouse_move(GLFWwindow *from, double x, double y) {
  
  static void on_mouse_button(GLFWwindow *from, int button, int action, int mods) {
    (void)from; (void)mods;
@@ -1739,7 +2143,7 @@ index 0785f13..bcfcf0f 100644
    int player = controllers_mouse_player();
    if (player >= 0 && button == GLFW_MOUSE_BUTTON_LEFT) input_hold(player, BUTTON_A, action == GLFW_PRESS);
    if (player >= 0 && button == GLFW_MOUSE_BUTTON_RIGHT) input_hold(player, BUTTON_B, action == GLFW_PRESS);
-@@ -178,6 +228,9 @@ void window_create(void) {
+@@ -178,6 +248,9 @@ void window_create(void) {
    window = glfwCreateWindow(WINDOW_HEIGHT * aspect_width / aspect_height, WINDOW_HEIGHT, "Wii Recomp", 0, 0);
    if (!window) { fprintf(stderr, "stop: no window\n"); exit(10); }
    glfwSetWindowAspectRatio(window, aspect_width, aspect_height);
@@ -1749,7 +2153,7 @@ index 0785f13..bcfcf0f 100644
    glfwSetKeyCallback(window, on_key);
    glfwSetCursorPosCallback(window, on_mouse_move);
    glfwSetMouseButtonCallback(window, on_mouse_button);
-@@ -218,11 +271,16 @@ static void on_stop_signal(int number) {
+@@ -218,11 +291,17 @@ static void on_stop_signal(int number) {
  void window_run(void) {
    signal(SIGTERM, on_stop_signal);
    signal(SIGINT, on_stop_signal);
@@ -1757,6 +2161,7 @@ index 0785f13..bcfcf0f 100644
 +  while (!glfwWindowShouldClose(window) && !stop_signal && !options_screen_exit_wanted()) {
      glfwWaitEventsTimeout(pads_wait_seconds());
      pads_poll();
++    options_screen_time(glfwGetTime());
    }
 -  if (stop_signal) fprintf(stderr, "console: asked to stop (signal %d)\n", (int)stop_signal);
 +  if (options_screen_restart_wanted()) {

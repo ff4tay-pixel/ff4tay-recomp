@@ -28,6 +28,9 @@ PATCHES = {  # Function: the line as translated, the line wanted, what it needs 
     0x8009CD64: ('cpu.r[0] = rd32((cpu.r[6] + 76));', 'cpu.r[0] = mods_scan_boss(rd32((cpu.r[6] + 76)));',
                  'uint32_t mods_scan_boss(uint32_t);'),  # 0x8009CE70: Libra and Bestiary, show ????/???? instead of the HP?
 }
+# 0x80031674: each frame of the main loop (0x80031658) moves the mode the game is in (map, battle, menus) and draws it.
+# Not while the options are open; the sounds and the rest of the frame go on.
+PATCHES[0x80031658] = ('cpu.lr = 0x80031678u; f_80031944();', 'cpu.lr = 0x80031678u; if (mods_frame_moves()) f_80031944();', 'uint32_t mods_frame_moves(void);')
 # 0x80026E30: a map comes out of its file, in memory of its own (the pair at r1+0x50: where, bytes). If the mods change it,
 # the game gives memory for the new one, with its own functions, and takes back the old.
 CALL = 'cpu.lr = 0x80026e34u; f_80044368();'

@@ -1,0 +1,45 @@
+"""Draw the F1 options without starting the game, after pressing some buttons.
+
+Usage:  python -I tools/options_preview/preview.py ddddda options.png
+Buttons: u d l r = directions, a = accept, b = back, W = the key W, 1 = F1, S = the controller's R (those three only
+count while a control waits for its new key or button). It prints what would be saved, the sounds and the state.
+Needs clang (MSYS2) and the letters and the hand dumped in build/textures_dump (WII_RECOMP_TEXTURES_DUMP).
+"""
+import os
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+import zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+RUNTIME = os.path.join(os.path.dirname(ROOT), 'recomp-tools', 'wii-recomp', 'recomp', 'runtime')
+CLANG = r'C:\msys64\clang64\bin'
+LETTERS, HAND = '512x512_0_442e79d413871d65.tga', '36x36_9_fd027a8cc61e0d77.tga'
+keys, out = sys.argv[1], os.path.abspath(sys.argv[2])
+env = dict(os.environ, PATH=CLANG + os.pathsep + os.environ['PATH'])
+text = open(os.path.join(ROOT, 'launcher', 'launcher.c'), encoding='utf-8').read()
+text = text[text.index('static const Mod mods[]'):text.index('enum { MOD_COUNT')]
+env['WII_RECOMP_MODS_LIST'] = '\n'.join('|'.join((m[1], m[2], '1', '1' if m[5] else '0', m[3], m[4])) for m in re.finditer(
+    r'\{L"(\w+)", L"(\w+)", (?:0|L"[^"]*"), L"([^"]*)",\s*L"([^"]*)"(, .live = 1)?\}', text))
+work = tempfile.mkdtemp()
+program, picture = os.path.join(work, 'preview.exe'), os.path.join(work, 'menu.ppm')
+subprocess.run([os.path.join(CLANG, 'clang.exe'), '-O2', '-Dsetenv(a,b,c)=((void)0)', '-I' + RUNTIME, os.path.join(HERE, 'preview.c')]
+               + [os.path.join(RUNTIME, n) for n in ('options_screen.c', 'controllers.c', 'settings_file.c')] + ['-o', program, '-lpthread'], check=True, env=env)
+dump = os.path.join(ROOT, 'build', 'textures_dump')
+subprocess.run([program, os.path.join(dump, LETTERS), os.path.join(ROOT, 'textures', 'text', LETTERS), os.path.join(dump, HAND), keys, picture], check=True, env=env)
+data = open(picture, 'rb').read()
+w, h = (int(x) for x in data.split(None, 4)[1:3])
+pixels = data[-w * h * 3:]
+
+
+def chunk(kind, body):
+    return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
+
+
+with open(out, 'wb') as f:
+    f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>2I5B', w, h, 8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(b''.join(b'\0' + pixels[y * w * 3:(y + 1) * w * 3] for y in range(h)))) + chunk(b'IEND', b''))
+print(out)

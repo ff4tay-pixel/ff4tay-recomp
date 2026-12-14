@@ -1,0 +1,33 @@
+// Draws the F1 options (options_screen.c) without the game: stand-ins for the rest of the engine. Used by preview.py.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "options.h"
+#include "input.h"
+#include "controllers.h"
+#include "pad_map.h"
+static char ini[9000];
+void options_keep_control(const char*a,const char*b,const char*c){char l[99];snprintf(l,99,"[%s]\n%s=%s\n",a,b,c);strcat(ini,l);printf("%s.%s=%s ",a,b,c);}
+const char *pads_button_label(uint32_t b){static const char*n[]={"B","A","Y","X","LB","RB","LT","RT","Menu","View","Guide","Share","LS","RS","D-Pad Up","D-Pad Down","D-Pad Left","D-Pad Right"};for(int i=0;i<18;i++)if(b==1u<<i)return n[i];return "-";}
+const char*input_attachment_name(Attachment a){(void)a;return "";} int input_attachment_named(const char*n,Attachment*o){(void)n;*o=ATTACHMENT_CLASSIC;return 1;}
+void input_board_enable(int e){(void)e;} void input_connect(int p,int c){(void)p;(void)c;} void input_attach(int p,Attachment a){(void)p;(void)a;} void input_attach_motionplus(int p,int a){(void)p;(void)a;}
+void mods_play(int e){printf("sound %d\n",e);}
+void mods_set(const char*m,int o){printf("live %s %d\n",m,o);}
+int gx_scale_numerator=3, gx_scale_denominator=1; static int f=5,s=120,v=50;
+int gx_pixel_filter(void){return f;} void gx_choose_pixel_filter(int x){f=x;} int gx_saturation(void){return s;} void gx_choose_saturation(int x){s=x;}
+int audio_volume(void){return v;} void audio_set_volume(int x){v=x;} void input_block(int o){(void)o;} void options_keep(const char*a,const char*b){printf("%s=%s\n",a,b);}
+static uint8_t*tga(const char*n,int w,int b){FILE*i=fopen(n,"rb");uint8_t*r=malloc(w*w*4),*q=malloc(w*w*b);fseek(i,18,0);fread(q,b,w*w,i);fclose(i);
+ for(int k=0;k<w*w;k++){if(b==1)memset(r+k*4,q[k],4);else r[k*4]=q[k*4+2],r[k*4+1]=q[k*4+1],r[k*4+2]=q[k*4],r[k*4+3]=q[k*4+3];}return r;}
+int main(int c,char**a){(void)c;uint8_t*o=tga(a[1],512,4),*h=tga(a[2],2048,1),*m=tga(a[3],36,4);
+ options_screen_see(o,0,512,512,h,2048,2048);options_screen_see(m,9,36,36,0,0,0);
+ OptionsPicture p;int W=1440,H=1080;options_screen_picture(W,H,&p);printf("ready %d\n",options_screen_ready());
+ options_screen_open(0);
+ for(const char*k=a[4];*k;k++)if(*k=='W')options_screen_key('W');else if(*k=='1')options_screen_key(290);else if(*k=='S')options_screen_pad(PAD_R);else options_screen_press(*k=='u'?BUTTON_UP:*k=='d'?BUTTON_DOWN:*k=='l'?BUTTON_LEFT:*k=='r'?BUTTON_RIGHT:*k=='a'?BUTTON_A:BUTTON_B,0);
+ printf("shown %d restart %d\n",options_screen_shown(),options_screen_restart_wanted()*10+options_screen_exit_wanted());
+ printf("waits %d\n",options_screen_waits_for());
+ if(*ini){char e[200];int l=controllers_load_text(ini,e,200);printf("reload %d %s  W->",l,l?e:"ok");KeyControl q[8];int n=controllers_controls_for('W',q,8);for(int i=0;i<n;i++)printf("%s ",controllers_control_name(q[i]));printf(" R->%x A->%x\n",controllers_pad_buttons(PAD_R),controllers_pad_buttons(PAD_A));}
+ {char e[200];printf("default %d\n",*ini?0:controllers_load_text(controllers_default_text(),e,200));}
+ if(!options_screen_picture(W,H,&p))return 1;
+ uint32_t*s=calloc(W*H,4);for(int i=0;i<W*H;i++)s[i]=0xff304030;
+ for(int r=0;r<2;r++)for(int y=p.rows[r][0];y<p.rows[r][1];y++)memcpy(s+(p.y+y)*W+p.x,p.pixels+y*p.width,p.width*4);
+ FILE*f=fopen(a[5],"wb");fprintf(f,"P6\n%d %d\n255\n",W,H);for(int i=0;i<W*H;i++)fwrite(s+i,1,3,f);fclose(f);return 0;}

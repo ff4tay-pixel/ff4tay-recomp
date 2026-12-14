@@ -8,4 +8,5 @@ bin/
 refs/
 # Made from the game's own pictures (tools/portraits.py)
 textures/portraits/
+textures/title/
 __pycache__/

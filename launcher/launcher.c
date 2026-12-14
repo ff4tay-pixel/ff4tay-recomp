@@ -29,8 +29,7 @@ static const Mod mods[] = {
    L"The 83 Band descriptions say what each character does: damage, elements, spells and chances. Text only, the game plays the same."},
   {L"mod_commands", L"commands", L"mods\\commands.txt", L"Command descriptions",
    L"43 command descriptions (Status menu, Abilities page) say what they really do. Text only, the game plays the same."},
-  {L"mod_portraits", 0, 0, L"HD portraits",
-   L"The characters' portraits in the menus, redrawn at 4 times the size. Pictures only, the game plays the same.", L"data/textures/portraits"},
+  {L"mod_title", 0, 0, L"HD title logo", L"The logo of the title screen with clean edges, at 4 times the size.", L"data/textures/title"},
 };
 enum { MOD_COUNT = sizeof mods / sizeof *mods };
 

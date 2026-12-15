@@ -1517,10 +1517,10 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..51319bc
+index 0000000..c5bd161
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,705 @@
+@@ -0,0 +1,718 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -1722,6 +1722,19 @@ index 0000000..51319bc
 +  read_catalog();
 +  change_texts(&bands, context);
 +}
++
++// The title menu has a shop for the other tales, which needs the Wii's connection, closed for good. In its place it opens the
++// bestiary and the list of Bands. The name is written over the game's, which is longer in every language.
++enum { SHOP_REFUSED = 0x7d };  // The game's sound.
++uint32_t mods_shop_label(uint32_t text) {
++  static const char name[] = "Bestiary & Bands", spanish[] = "Bestiario y Combos";
++  const char *from = mods_in_spanish() ? spanish : name;
++  uint32_t room = 0, length = (uint32_t)strlen(from);
++  while (text && room < length && rd8(text + room)) room++;
++  for (uint32_t i = 0; room == length && i <= length; i++) wr8(text + i, (uint8_t)from[i]);  // Not if there's another text there, shorter.
++  return text;
++}
++void mods_shop(void) { if (!options_screen_open_catalogs()) mods_play(SHOP_REFUSED); }
 +
 +// Two Bands are only to be learned in the story (flag 1), and no event teaches them. Without the flag, the party learns them
 +// as any other, by putting them together in battle.
@@ -2228,10 +2241,10 @@ index 0000000..51319bc
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..f0c905b
+index 0000000..b68c369
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,53 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -2260,6 +2273,8 @@ index 0000000..f0c905b
 +int mods_encounters(void);  // How often battles come up, chosen in the options.
 +void mods_choose_encounters(int how);
 +uint32_t mods_encounter_rate(uint32_t rate);  // The chance of one at each step, of 255, given the map's.
++uint32_t mods_shop_label(uint32_t text);  // What the title menu calls its shop, given the game's text.
++void mods_shop(void);  // It's chosen.
 +int mods_hidden_bands(void);  // Whether Blizzara Storm and Flame Zapper can be learned.
 +uint32_t mods_band_flags(uint32_t flags, uint32_t band);  // Those of a Band, as the game looks for the one the party has put together.
 +void mods_monster_beaten(uint32_t monster);  // As its experience is added.
@@ -2285,10 +2300,10 @@ index 0000000..f0c905b
 +uint32_t mods_scan_boss(uint32_t boss);  // Whether Libra and Bestiary do, to hide its HP.
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
 new file mode 100644
-index 0000000..65d9767
+index 0000000..1c5d8c1
 --- /dev/null
 +++ b/recomp/runtime/options.h
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,42 @@
 +// The options over the game. options_screen.c draws them as one of the game's own menus;
 +// options_win.c keeps them in the .ini file, and has a plain menu for before the game has
 +// drawn any letters.
@@ -2308,6 +2323,7 @@ index 0000000..65d9767
 +int options_screen_ready(void);  // The game has drawn its letters, and the backend can show the screen.
 +int options_screen_shown(void);
 +void options_screen_open(int fullscreen);  // The game gets no buttons until it's closed.
++int options_screen_open_catalogs(void);  // Only the bestiary and the Bands, from the title menu: the game's thread. Returns whether it could.
 +void options_screen_close(void);
 +// While the screen waits for a control's new key or button, the next one pressed goes to it: GLFW's key, or pad_map.h's button.
 +enum { OPTIONS_WAIT_NOTHING, OPTIONS_WAIT_KEY, OPTIONS_WAIT_PAD };
@@ -2332,10 +2348,10 @@ index 0000000..65d9767
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..9da653d
+index 0000000..3580b3e
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,824 @@
+@@ -0,0 +1,859 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and blue.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -2357,7 +2373,7 @@ index 0000000..9da653d
 +// Measured in the pixels the game's menus are made of: 400 by 228 to the screen.
 +enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, UNDER = 6, ROW = 14, CLOSER_ROW = 12, PADDING = 8, GAP = 2, LINE = 11 };
 +enum { LANGUAGE, FILTER, SATURATION, RESOLUTION, TEXT, VOLUME, FULL, ENCOUNTERS, CONTROLS, BESTIARY, BANDS, MODS, RESTART, CLOSE, ROWS };
-+enum { PAGE_OPTIONS, PAGE_GROUPS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS, PAGE_TALES, PAGE_BESTIARY, PAGE_ENEMY, PAGE_BANDS, PAGE_BAND };  // Groups: the kinds of mods.
++enum { PAGE_OPTIONS, PAGE_GROUPS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS, PAGE_TALES, PAGE_BESTIARY, PAGE_ENEMY, PAGE_BANDS, PAGE_BAND, PAGE_CATALOGS };  // Groups: the kinds of mods.
 +enum { SOUND_MENU = 0, SOUND_REFUSED = 0x7d };  // The game's: the first as the hand moves, and to accept and go back.
 +enum { NO, YES, ANSWERS, ROWS_SEEN = 8, MOST_MODS = 64, MOD_NOTE_LINES = 3 };
 +enum { CELL = 24, CELLS = 21, SHEET = 512, LETTERS = 224, HAND = 36, STEP = 10, MOST_SATURATION = 200, MOST_VOLUME = 100 };
@@ -2380,6 +2396,7 @@ index 0000000..9da653d
 +static int hd_text = -1, started_hd_text;  // The larger letters, one of the folders of WII_RECOMP_TEXTURES.
 +static int language = -1, started_language;
 +static int tale, enemy, band;  // The ones shown. The enemy, of those beaten; the Band, its row.
++static int from_title;  // Opened by the game's title menu, so there are only the catalogs.
 +static int on_pad, waiting_for;  // In the controls: the column, and whether the chosen one waits for its new key or button.
 +static double waiting_until;
 +
@@ -2511,9 +2528,19 @@ index 0000000..9da653d
 +  }
 +  if (!scale) scale = gx_scale_denominator == 1 && gx_scale_numerator <= SCALE_COUNT ? gx_scale_numerator : SCALE_COUNT;
 +  mods_play(SOUND_MENU);
-+  shown = 1, page = PAGE_OPTIONS, row = first_row = 0, full = fullscreen, version++;
++  shown = 1, from_title = 0, page = PAGE_OPTIONS, row = first_row = 0, full = fullscreen, version++;
 +  pthread_mutex_unlock(&lock);
 +  input_block(1);
++}
++
++enum { CATALOG_BESTIARY, CATALOG_BANDS, CATALOGS };
++int options_screen_open_catalogs(void) {
++  pthread_mutex_lock(&lock);
++  int can = sheet && drawable && !shown;
++  if (can) shown = from_title = 1, page = PAGE_CATALOGS, row = first_row = 0, version++;
++  pthread_mutex_unlock(&lock);
++  if (can) input_block(1);
++  return can;
 +}
 +
 +static void close_screen(void) {
@@ -2543,7 +2570,7 @@ index 0000000..9da653d
 +static int page_rows(void);
 +static void change(int way) {
 +  char word[16];
-+  if (page == PAGE_TALES) return;
++  if (page == PAGE_TALES || page == PAGE_CATALOGS) return;
 +  if (page == PAGE_BESTIARY || page == PAGE_BANDS) {  // A whole page of names.
 +    int last = page_rows() - 1;
 +    row = row + way * ROWS_SEEN < 0 ? 0 : row + way * ROWS_SEEN > last ? last : row + way * ROWS_SEEN;
@@ -2601,6 +2628,7 @@ index 0000000..9da653d
 +  case PAGE_TALES: return bestiary_tales();
 +  case PAGE_BESTIARY: return bestiary_rows();
 +  case PAGE_BANDS: return band_list_rows();
++  case PAGE_CATALOGS: return CATALOGS;
 +  case PAGE_ENEMY: case PAGE_BAND: return 1;
 +  default: return ANSWERS;
 +  }
@@ -2617,6 +2645,7 @@ index 0000000..9da653d
 +  BestiaryEnemy unused;
 +  Band unused_band;
 +  if (page == PAGE_OPTIONS) return (row == MODS && !mod_count) || (row == BESTIARY && !bestiary_tales()) || (row == BANDS && !band_list_rows());
++  if (page == PAGE_CATALOGS) return row == CATALOG_BESTIARY ? !bestiary_tales() : !band_list_rows();
 +  if (page == PAGE_BANDS) return !band_list_row(row, &unused_band);
 +  return page == PAGE_BESTIARY && !bestiary_row(row, &unused);
 +}
@@ -2625,6 +2654,8 @@ index 0000000..9da653d
 +  if (refused() || page == PAGE_ENEMY || page == PAGE_BAND) return;
 +  if (page == PAGE_OPTIONS && row == MODS) go_to(PAGE_GROUPS, 0);
 +  else if (page == PAGE_OPTIONS && row == BESTIARY) go_to(PAGE_TALES, bestiary_playing());
++  else if (page == PAGE_CATALOGS && row == CATALOG_BESTIARY) go_to(PAGE_TALES, bestiary_playing());
++  else if (page == PAGE_CATALOGS) go_to(PAGE_BANDS, 0);
 +  else if (page == PAGE_OPTIONS && row == BANDS) go_to(PAGE_BANDS, 0);
 +  else if (page == PAGE_BANDS) band = row, go_to(PAGE_BAND, 0);
 +  else if (page == PAGE_TALES) tale = row, bestiary_show(tale), go_to(PAGE_BESTIARY, 0);
@@ -2647,11 +2678,12 @@ index 0000000..9da653d
 +  pthread_mutex_lock(&lock);
 +  if (shown) {
 +    full = fullscreen;
-+    int rows = page_rows(), across = (button & (BUTTON_LEFT | BUTTON_RIGHT)) && page != PAGE_GROUPS && page != PAGE_TALES;
++    int rows = page_rows(), across = (button & (BUTTON_LEFT | BUTTON_RIGHT)) && page != PAGE_GROUPS && page != PAGE_TALES && page != PAGE_CATALOGS;
 +    if ((button & BUTTON_A) && refused()) mods_play(SOUND_REFUSED);
 +    else if ((button & (BUTTON_A | BUTTON_B | BUTTON_UP | BUTTON_DOWN)) || (across && !asks() && (page != PAGE_OPTIONS || row < CONTROLS))) mods_play(SOUND_MENU);
 +    if (button & BUTTON_B) {
-+      if (page == PAGE_OPTIONS) close_screen();
++      if (page == PAGE_OPTIONS || page == PAGE_CATALOGS) close_screen();
++      else if (from_title && (page == PAGE_TALES || page == PAGE_BANDS)) go_to(PAGE_CATALOGS, page == PAGE_BANDS ? CATALOG_BANDS : CATALOG_BESTIARY);
 +      else if (page == PAGE_MODS) go_to(PAGE_GROUPS, group);
 +      else if (page == PAGE_BESTIARY) go_to(PAGE_TALES, tale);
 +      else if (page == PAGE_BAND) go_to(PAGE_BANDS, band);
@@ -2811,7 +2843,7 @@ index 0000000..9da653d
 +#define YELLOW 0xff00ffffu
 +enum { NAME_X = 28, VALUE_X = 120, BAR_X = 160, MOD_VALUE_X = 205, GROUP_VALUE_X = 160, MOD_WAITS_X = 235, NOTE_X = 10 };
 +
-+static int heads(void) { return asks() || page == PAGE_CONTROLS || page == PAGE_MODS || page == PAGE_TALES || page == PAGE_BESTIARY || page == PAGE_ENEMY || page == PAGE_BANDS || page == PAGE_BAND; }  // A line over the rows: the question, or names.
++static int heads(void) { return asks() || page == PAGE_CONTROLS || page == PAGE_MODS || page == PAGE_TALES || page == PAGE_BESTIARY || page == PAGE_ENEMY || page == PAGE_BANDS || page == PAGE_BAND || page == PAGE_CATALOGS; }  // A line over the rows: the question, or names.
 +enum { ENEMY_LINES = 11, BAND_LINES = 11, BAND_NOTE_LINES = 2 };
 +static int rows_seen(void) { return page == PAGE_ENEMY ? ENEMY_LINES : page == PAGE_BAND ? BAND_LINES : page_rows() < most_seen() ? page_rows() : most_seen(); }
 +static int row_height(void) { return page == PAGE_OPTIONS ? CLOSER_ROW : ROW; }  // The options are many.
@@ -2841,6 +2873,31 @@ index 0000000..9da653d
 +  return y;
 +}
 +
++static void bestiary_count(char *text, size_t size) {  // Of all the tales.
++  int beaten = 0, all = 0;
++  for (int t = 0; t < bestiary_tales(); t++) bestiary_show(t), beaten += bestiary_rows_known(), all += bestiary_rows();
++  *text = 0;
++  if (all) snprintf(text, size, "%d of %d beaten", beaten, all);
++}
++static void band_count_text(char *text, size_t size) {
++  *text = 0;
++  if (band_list_rows()) snprintf(text, size, "%d of %d learned", band_list_known(), band_list_rows());
++}
++
++static const char *draw_catalogs(Canvas *c) {
++  static const char *const names[CATALOGS] = {"Bestiary", "Bands"};
++  text_at(c, NOTE_X, PADDING + 2, "Bestiary & Bands", YELLOW);
++  for (int i = 0; i < CATALOGS; i++) {
++    float y = (float)(PADDING + (i + 1) * ROW) + 2;
++    char text[64];
++    if (i == CATALOG_BESTIARY) bestiary_count(text, sizeof text);
++    else band_count_text(text, sizeof text);
++    text_at(c, NAME_X, y, names[i], WHITE);
++    text_at(c, VALUE_X, y, text, WHITE);
++  }
++  return row == CATALOG_BESTIARY ? "The enemies of each tale." : "The Bands your characters have learned.";
++}
++
 +static const char *draw_options(Canvas *c) {
 +  static const char *const names[ROWS] = {"Language", "Filter", "Saturation", "Resolution", "High-Res Text", "Volume", "Full Screen", "Encounters", "Controls", "Bestiary", "Bands", "Mods", "Restart Game", "Close Game"};
 +  char text[64];
@@ -2863,19 +2920,13 @@ index 0000000..9da653d
 +    } else if (i == VOLUME) snprintf(text, sizeof text, "%d %%", audio_volume()), bar_at(c, BAR_X, y + 3, (float)audio_volume() / MOST_VOLUME);
 +    else if (i == FULL) value = full ? "On" : "Off";
 +    else if (i == ENCOUNTERS) value = encounters[mods_encounters()].label;
-+    else if (i == BANDS) {
-+      if (band_list_rows()) snprintf(text, sizeof text, "%d of %d learned", band_list_known(), band_list_rows());
-+      else value = "";
-+    } else if (i == MODS) {
++    else if (i == BANDS) band_count_text(text, sizeof text);
++    else if (i == MODS) {
 +      int on = 0;
 +      for (int m = 0; m < mod_count; m++) on += mods[m].on;
 +      snprintf(text, sizeof text, "%d of %d on", on, mod_count);
-+    } else if (i == BESTIARY) {
-+      int beaten = 0, all = 0;
-+      for (int t = 0; t < bestiary_tales(); t++) bestiary_show(t), beaten += bestiary_rows_known(), all += bestiary_rows();
-+      if (all) snprintf(text, sizeof text, "%d of %d beaten", beaten, all);
-+      else value = "";
-+    } else if (i == CLOSE || i == CONTROLS) value = "";
++    } else if (i == BESTIARY) bestiary_count(text, sizeof text);
++    else if (i == CLOSE || i == CONTROLS) value = "";
 +    else value = restart_needed() ? "To apply the changes" : "", color = YELLOW;
 +    text_at(c, VALUE_X, y, value, color);
 +  }
@@ -3126,11 +3177,11 @@ index 0000000..9da653d
 +}
 +
 +static void draw_all(Canvas *c) {
-+  const char *back = page == PAGE_OPTIONS ? "B: Close" : "B: Back";
++  const char *back = page == PAGE_OPTIONS || page == PAGE_CATALOGS ? "B: Close" : "B: Back";
 +  float under = (float)(rows_height() + GAP);
 +  window_at(c, 0, (float)rows_height());
 +  window_at(c, under, (float)note_height());
-+  const char *note = page == PAGE_OPTIONS ? draw_options(c) : page == PAGE_GROUPS ? draw_groups(c) : page == PAGE_MODS ? draw_mods(c) : page == PAGE_CONTROLS ? draw_controls(c) : page == PAGE_TALES ? draw_tales(c) : page == PAGE_BESTIARY ? draw_bestiary(c) : page == PAGE_ENEMY ? draw_enemy(c) : page == PAGE_BANDS ? draw_bands(c) : page == PAGE_BAND ? draw_band(c) : draw_question(c);
++  const char *note = page == PAGE_OPTIONS ? draw_options(c) : page == PAGE_GROUPS ? draw_groups(c) : page == PAGE_MODS ? draw_mods(c) : page == PAGE_CONTROLS ? draw_controls(c) : page == PAGE_TALES ? draw_tales(c) : page == PAGE_BESTIARY ? draw_bestiary(c) : page == PAGE_ENEMY ? draw_enemy(c) : page == PAGE_BANDS ? draw_bands(c) : page == PAGE_BAND ? draw_band(c) : page == PAGE_CATALOGS ? draw_catalogs(c) : draw_question(c);
 +  note_at(c, NOTE_X, under + 7, WIDTH - 2 * NOTE_X - 45, note_lines(), note, page == PAGE_BAND ? GRAY(0xc0) : WHITE);
 +  text_at(c, WIDTH - NOTE_X - text_width(back), under + (float)note_height() - 17, back, YELLOW);
 +  if (page == PAGE_ENEMY || page == PAGE_BAND) return;

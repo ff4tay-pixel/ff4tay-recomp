@@ -185,6 +185,10 @@ for function in (0x800202C4, 0x80020380):
     PATCHES[function] = ('cpu.r[0] = rd32((cpu.r[24] + 680));', 'cpu.r[0] = mods_encounter_rate(rd32((cpu.r[24] + 680)));', 'uint32_t mods_encounter_rate(uint32_t);')
 # 0x800A7598: the game looks for the Band (r10) that the members have put together, leaving out those only learned in the story.
 PATCHES[0x800A7534] = ('cpu.r[0] = rd8((cpu.r[31] + 195));', 'cpu.r[0] = mods_band_flags(rd8((cpu.r[31] + 195)), cpu.r[10]);', 'uint32_t mods_band_flags(uint32_t, uint32_t);')
+# The shop of the title menu, its option 3. 0x8004149C: its name, as the menu is drawn (r0). 0x80033DE8: it's chosen.
+NAME = 'wr32s((cpu.r[1] + 36), cpu.r[0]);'
+PATCHES[0x80041294] = (NAME, 'cpu.r[0] = mods_shop_label(cpu.r[0]); ' + NAME, 'uint32_t mods_shop_label(uint32_t);')
+PATCHES[0x80033DE0] = ('cpu.lr = 0x80033decu; f_800466a0();', 'mods_shop();', 'void mods_shop(void);')
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):

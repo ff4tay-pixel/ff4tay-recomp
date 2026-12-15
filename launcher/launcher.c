@@ -56,6 +56,8 @@ static const Mod mods[] = {
    L"Minus opens the party setup in towns and dungeons, but not on the world map, if someone else can join. Some scenes may expect a certain party.", .live = 1},
   {L"Menus and exploration", L"mod_falcon_party", L"falcon_party", 0, L"Change the party on the Falcon",
    L"In The Crystals Part 1, talk to Calca, Brina, Harley or Edge's ninjas on the Falcon to change the party. They can join it too.", .live = 1},
+  {L"Menus and exploration", L"mod_challenge_party", L"challenge_party", 0, L"Change the party for Challenge Dungeons",
+   L"In each tale, Challengingway lets you choose the party before you go in, from those who play a part in it.", .live = 1},
   {L"Menus and exploration", L"mod_quicksave", L"quicksave", 0, L"Permanent Quicksave",
    L"The quicksave doesn't disappear after loading a game: it stays until you make another one.", .live = 1},
   {L"Menus and exploration", L"mod_walk_speed", L"walk_speed", 0, L"Faster walking",

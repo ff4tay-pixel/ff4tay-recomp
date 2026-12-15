@@ -827,10 +827,10 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..cfa2033
+index 0000000..6145535
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,508 @@
+@@ -0,0 +1,590 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -1065,7 +1065,8 @@ index 0000000..cfa2033
 +enum { MAIN_MENU = 0, PARTY_SETUP = 14, REFUSED = 0x7d, NOBODY = 0xffffffff };
 +enum { MAP = 0x6c994, EVENT = 0x2c4, EVENT_LINE = 0x2c8, EVENT_AFTER = 0x2bc, LINE_AFTER = 0x2c0 };  // The last four, in the map.
 +enum { CAN_JOIN = 0x1b3c8, CHARACTERS = 40, LIST = 0x57c, STAYS = 0x80 };  // In the context of the game.
-+static int party_press, party_opens, on_falcon;  // Falcon: the map is one of its two, changed (see below).
++static int party_press, party_opens;
++static enum { NO_TALK, ON_FALCON, AT_CHALLENGE } talk_map;  // Whether someone on this map opens the party setup (see below).
 +
 +static void party_button(void) {  // Once a frame.
 +  static int before;
@@ -1106,7 +1107,7 @@ index 0000000..cfa2033
 +void mods_party_before(uint32_t n, uint32_t met) { met_before[n] = met != 0; }
 +
 +uint32_t mods_party_same(uint32_t map, uint32_t n, uint32_t met) {
-+  if (rd32(map + EVENT_AFTER) != NOBODY) return on_falcon && !mods_party_condition(map, n);  // An event opened the screen.
++  if (rd32(map + EVENT_AFTER) != NOBODY) return talk_map == AT_CHALLENGE || (talk_map == ON_FALCON && !mods_party_condition(map, n));  // An event opened the screen.
 +  return !mods_party_condition(map, n) || met_before[n] == (met != 0);
 +}
 +
@@ -1174,71 +1175,117 @@ index 0000000..cfa2033
 +  return print;
 +}
 +
-+// The party on the Falcon, in The Crystals Part 1. Its crew wait on the deck (1502) and in the cabin (1550), and only speak.
-+// This adds to what they say what the crew of the Lunar Whale do in Part 2: say who can join, go dark and open the party setup.
-+// A line of an event is its number, the size of the rest and the rest. IF goes to a line when its condition is met.
-+enum { DECK_BYTES = 2966, CABIN_BYTES = 3022, MAP_WIDTH = 0x25, MAP_HEIGHT = 0x26, MAP_SHEET_2 = 0x22, MAP_FLAGS = 0x34, EVENT_LINES = 0x22 };
-+enum { IF = 0x3d, GO_TO = 0x3f, END = 0x57, JOINS = 0x15, SETUP_LINES = 22, SETUP_BYTES = 121 };
++// People who open the party setup once they've spoken, as the crew of the Lunar Whale do in Part 2 of The Crystals: the lines
++// added to what they say list who can join, go dark, open the screen and come back. Each map is known by its bytes.
++// On the Falcon, in Part 1, its crew wait on the deck (1502) and in the cabin (1550), and the lines go at the end.
++// In each tale, Challengingway offers the Challenge Dungeon: they go where the answer is yes, before he sends the party there.
++// A line of an event is its number, the size of the rest and the rest. Those that go to another line are fixed.
++enum { MAP_SHEET_2 = 0x22, MAP_WIDTH = 0x25, MAP_HEIGHT = 0x26, MAP_FLAGS = 0x34, EVENT_LINES = 0x22 };
++enum { LISTS = 0x14, JOINS = 0x15, CHOICE = 0x3b, IF = 0x3d, GO_TO = 0x3f, GO_TO_ANY = 0x40, END = 0x57 };
 +enum { HARLEY = 16, HARLEY_ABOARD = 0xe3, IF_FLAG = 1, IF_JOB = 8, IS_SET = 0x80, PARTY = 0x1b2ec, PARTY_BYTES = 0x30, PARTY_SIZE = 5 };
-+static const uint8_t always_there[] = {3, 14, 9, 30};  // Rydia, Luca, Edge and the Man in Black: the party of this part.
-+static const uint8_t may_be_there[] = {24, 25, 20, 19, 18, 21};  // Calca, Brina, Zangetsu, Izayoi, Gekkou, Tsukinowa: job 0 if not.
++enum { MOST_LISTED = 10, MOST_SPEAKERS = 5, NO_MORE = 0xff, AT_END = -1, NOWHERE = -2 };
++typedef struct {
++  uint32_t bytes, print;
++  uint8_t speakers[MOST_SPEAKERS + 1], listed[MOST_LISTED], if_there[MOST_LISTED];  // Ids, up to NO_MORE. If there: job 0 says someone isn't.
++  int falcon;
++} Talk;
++#define FALCON_PARTY {3, 14, 9, 30, NO_MORE}, {24, 25, 20, 19, 18, 21, NO_MORE}, 1
++static const Talk talks[] = {
++  {2966, 0xde69e256u, {4, 5, NO_MORE}, FALCON_PARTY},
++  {3022, 0xd20db19au, {6, 7, 8, 9, 0x10, NO_MORE}, FALCON_PARTY},
++  {779, 0xe1200f6du, {2, NO_MORE}, {12, 1, 32, 33, 0, 2, 4, 22, 23, NO_MORE}, {NO_MORE}, 0},  // Ceodore's: also the Hooded Man, the mages, Cecil, Rosa, Cid, Biggs, Wedge.
++  {6935, 0x6bd53a1eu, {0x1e, NO_MORE}, {3, 14, NO_MORE}, {24, 25, NO_MORE}, 0},  // Rydia's: Luca, Calca, Brina.
++  {1895, 0xa072f090u, {0x0c, NO_MORE}, {6, 13, 28, 29, 36, NO_MORE}, {NO_MORE}, 0},  // Yang's: Ursula and the three monks.
++  {7128, 0x4d27c695u, {0x2c, NO_MORE}, {7, 15, NO_MORE}, {NO_MORE}, 0},  // Palom's: Leonora.
++  {3597, 0x459ab371u, {0x15, NO_MORE}, {9, NO_MORE}, {18, 19, 20, 21, NO_MORE}, 0},  // Edge's: his four ninjas.
++  {2094, 0x09cccbbcu, {0x15, NO_MORE}, {8, 7, 17, 32, 33, 27, 3, NO_MORE}, {NO_MORE}, 0},  // Porom's: Palom, Kain, the mages, the Elder, Rydia.
++  {7837, 0xcf1cec9du, {0x32, NO_MORE}, {5, 16, 37, 38, 39, NO_MORE}, {NO_MORE}, 0},  // Edward's: Harley and the three guards.
++  {3373, 0x94ef4db0u, {0x18, NO_MORE}, {12, 26, 2, 4, 5, 8, NO_MORE}, {NO_MORE}, 0},  // Kain's: Ceodore, Kain, Rosa, Cid, Edward, Porom. The mages have no spells or levels here.
++  {2197, 0x58214f08u, {0x0f, NO_MORE}, {30, 10, NO_MORE}, {NO_MORE}, 0}};  // The Lunarians': Golbez and Fusoya.
 +static const uint8_t opens_setup[] = {0x32, 1, 5, 0x2a, 6, 0, 0, 0, 0, 0, 6, 0x16, 0, 0x2a, 6, 1, 0, 0, 0, 0, 6};
++enum { OPENS_LINES = 4 };
 +
-+static int falcon_map(uint32_t map, uint32_t bytes) {
-+  if (bytes == DECK_BYTES) return map_print(map, bytes) == 0xde69e256u;
-+  return bytes == CABIN_BYTES && map_print(map, bytes) == 0xd20db19au;
-+}
-+
-+static int falcon_crew(uint32_t bytes, uint32_t id) {
-+  return bytes == DECK_BYTES ? id == 4 || id == 5 : (id >= 6 && id <= 9) || id == 0x10;
-+}
-+
-+static uint32_t setup_lines(uint32_t to, uint32_t line) {  // Returns where they end. Line: the number of the first.
-+  for (uint32_t i = 0; i < sizeof always_there; i++, line++) wr8(to++, JOINS), wr8(to++, 2), wr8(to++, always_there[i]), wr8(to++, 1);
-+  for (uint32_t i = 0; i <= sizeof may_be_there; i++, line += 2) {
-+    int harley = i == sizeof may_be_there;
-+    uint32_t who = harley ? HARLEY : may_be_there[i];
-+    const uint8_t skip[] = {IF, 6, harley ? IF_FLAG : IF_JOB, (uint8_t)((line + 2) >> 8), (uint8_t)(line + 2), 0, harley ? HARLEY_ABOARD : (uint8_t)who, harley};
-+    for (uint32_t n = 0; n < sizeof skip; n++) wr8(to++, skip[n]);
-+    wr8(to++, JOINS), wr8(to++, 2), wr8(to++, (uint8_t)who), wr8(to++, 1);
++static const Talk *talk_of(uint32_t map, uint32_t bytes) {
++  for (size_t i = 0; i < sizeof talks / sizeof *talks; i++) {
++    if (talks[i].bytes == bytes && is_on(talks[i].falcon ? "falcon_party" : "challenge_party") && map_print(map, bytes) == talks[i].print) return &talks[i];
 +  }
-+  for (uint32_t n = 0; n < sizeof opens_setup; n++) wr8(to++, opens_setup[n]);
-+  return to;
++  return 0;
 +}
 +
-+// Copies the map with the lines added before each end of what the crew say. With to at 0 it only counts the bytes.
-+static uint32_t falcon_change(uint32_t to, uint32_t map, uint32_t bytes) {
++static int has(const uint8_t *ids, uint32_t id) {
++  for (; *ids != NO_MORE; ids++) if (*ids == id) return 1;
++  return 0;
++}
++
++static void put(uint32_t to, uint32_t *out, const uint8_t *what, uint32_t size) {  // With to at 0 it only counts.
++  if (to) for (uint32_t i = 0; i < size; i++) wr8(to + *out + i, what[i]);
++  *out += size;
++}
++
++static uint32_t put_setup(const Talk *talk, uint32_t to, uint32_t *out, uint32_t line) {  // Line: the number of the first. Returns how many.
++  uint32_t first = line;
++  uint8_t list[3 + MOST_LISTED] = {LISTS, 1};
++  for (const uint8_t *id = talk->listed; *id != NO_MORE; id++) list[3 + list[2]++] = *id, list[1]++;
++  put(to, out, list, 2u + list[1]), line++;
++  for (const uint8_t *id = talk->if_there;; id++) {
++    int harley = *id == NO_MORE;
++    if (harley && !talk->falcon) break;
++    const uint8_t who = harley ? HARLEY : *id, after = (uint8_t)(line + 2);
++    const uint8_t lines[] = {IF, 6, harley ? IF_FLAG : IF_JOB, (uint8_t)((line + 2) >> 8), after, 0, harley ? HARLEY_ABOARD : who, (uint8_t)harley, JOINS, 2, who, 1};
++    put(to, out, lines, sizeof lines), line += 2;
++    if (harley) break;
++  }
++  put(to, out, opens_setup, sizeof opens_setup);
++  return line + OPENS_LINES - first;
++}
++
++static uint32_t half(uint32_t at) { return rd8(at) << 8 | rd8(at + 1); }
++
++// Copies the map with those lines, and returns its bytes. The door of Ceodore's Challenge Dungeon also needs its change here.
++static uint32_t talk_change(const Talk *talk, uint32_t to, uint32_t map, uint32_t bytes) {
 +  uint32_t tiles = rd8(map + MAP_WIDTH) * rd8(map + MAP_HEIGHT), flags = rd8(map + MAP_FLAGS), layers = (flags & 1) + (flags >> 1 & 1);
 +  if (rd8(map + MAP_SHEET_2) != 0xff) layers = (flags & 3) == 3 ? 3 : 2;
-+  uint32_t from = MAP_TILES + tiles * (layers + 1 + (flags >> 3 & 1)), out = 0, events = rd8(map + MAP_EVENTS);
++  uint32_t from = MAP_TILES + tiles * (layers + 1 + (flags >> 3 & 1)), events = rd8(map + MAP_EVENTS), out = 0, nothing = 0;
++  uint32_t more = put_setup(talk, 0, &nothing, 0);
++  int speaks = bytes == ROOM_BYTES && is_on("ceodore_dungeon");
 +  from += 1 + 4 * rd8(map + from);
 +  if (to) for (uint32_t i = 0; i < from; i++) wr8(to + i, rd8(map + i));
 +  out = from;
 +  for (uint32_t e = 0; e < events && from + EVENT_BYTES <= bytes; e++) {
-+    uint32_t lines = rd8(map + from + EVENT_LINES) << 8 | rd8(map + from + EVENT_LINES + 1), head = out, added = 0;
-+    int crew = falcon_crew(bytes, rd8(map + from));
-+    uint32_t first = from + EVENT_BYTES, at = first, last = 0;
++    uint32_t lines = half(map + from + EVENT_LINES), head = out, first = from + EVENT_BYTES, at = first, added = 0, last = 0;
++    int speaker = has(talk->speakers, rd8(map + from)), where = talk->falcon ? AT_END : NOWHERE;
++    for (uint32_t line = 0; speaker && line < lines; line++) {
++      if (where == NOWHERE && rd8(map + at) == CHOICE) where = (int)half(map + at + 2);
++      at += 2 + rd8(map + at + 1);
++    }
++    at = first;
 +    if (to) for (uint32_t i = 0; i < EVENT_BYTES; i++) wr8(to + out + i, rd8(map + from + i));
 +    out += EVENT_BYTES;
 +    for (uint32_t line = 0; line < lines; line++) {
 +      uint32_t size = 2 + rd8(map + at + 1);
 +      last = rd8(map + at);
-+      if (crew && last == END) {
-+        if (to) setup_lines(to + out, line + added);
-+        out += SETUP_BYTES, added += SETUP_LINES;
++      if (speaker && (where == AT_END ? last == END : where == (int)line)) added += put_setup(talk, to, &out, line + added);
++      uint32_t same = 0;
++      while (same < sizeof if_flag && rd8(map + at + same) == if_flag[same]) same++;
++      if (speaker && speaks && same == sizeof if_flag) {
++        put(to, &out, always, sizeof always);  // To a line before any added.
++        at += size;
++        continue;
 +      }
 +      if (to) for (uint32_t i = 0; i < size; i++) wr8(to + out + i, rd8(map + at + i));
-+      if (crew && to && (last == IF || last == GO_TO)) {  // The line it goes to has moved by those added before it.
-+        uint32_t place = last == IF ? 3 : 2, goes = rd8(map + at + place) << 8 | rd8(map + at + place + 1), more = 0, look = first;
-+        for (uint32_t n = 0; n < goes; n++) { if (rd8(map + look) == END) more += SETUP_LINES; look += 2 + rd8(map + look + 1); }
-+        wr8(to + out + place, (uint8_t)((goes + more) >> 8)), wr8(to + out + place + 1, (uint8_t)(goes + more));
++      uint32_t goes = last == IF || last == GO_TO ? 1 : last == CHOICE ? 2 : last == GO_TO_ANY ? rd8(map + at + 2) : 0;
++      uint32_t place = last == IF || last == GO_TO_ANY ? 3 : 2;
++      if (speaker && to) for (uint32_t g = 0; g < goes; g++, place += 2) {  // Each has moved by the lines added before it.
++        uint32_t target = half(map + at + place), moved = target, look = first;
++        for (uint32_t n = 0; n < target && n < lines; n++) {
++          if (where == AT_END ? rd8(map + look) == END : where == (int)n) moved += more;
++          look += 2 + rd8(map + look + 1);
++        }
++        wr8(to + out + place, (uint8_t)(moved >> 8)), wr8(to + out + place + 1, (uint8_t)moved);
 +      }
 +      out += size, at += size;
 +    }
-+    if (crew && last != END) {
-+      if (to) setup_lines(to + out, lines + added);
-+      out += SETUP_BYTES, added += SETUP_LINES;
-+    }
++    if (speaker && where == AT_END && last != END) added += put_setup(talk, to, &out, lines + added);
 +    if (to) wr8(to + head + EVENT_LINES, (uint8_t)((lines + added) >> 8)), wr8(to + head + EVENT_LINES + 1, (uint8_t)(lines + added));
 +    from = at;
 +  }
@@ -1247,20 +1294,20 @@ index 0000000..cfa2033
 +}
 +
 +// Whoever is in the party isn't also seen on the Falcon. The game asks if a condition is met; those of the crew are that
-+// they have a job or, for Harley, a flag, and each can be asked the other way round.
++// they have a job or, for Harley, a flag. Asked the other way round, as the lines added do to list them, it isn't touched.
 +uint32_t mods_condition(uint32_t map, uint32_t kind, uint32_t value, uint32_t wanted, uint32_t met) {
-+  if (!on_falcon || (kind != IF_JOB && !(kind == IF_FLAG && value == HARLEY_ABOARD))) return met;
++  if (talk_map != ON_FALCON) return met;
++  int crew = kind == IF_JOB ? wanted != 0 : kind == IF_FLAG && value == HARLEY_ABOARD && (wanted & IS_SET);
 +  uint32_t who = kind == IF_JOB ? value & 0xff : HARLEY;
-+  for (uint32_t i = 0; i < PARTY_SIZE; i++) {
-+    if (rd32(rd32(map) + PARTY + i * PARTY_BYTES) == who) return kind == IF_JOB ? !wanted : !(wanted & IS_SET);
-+  }
++  for (uint32_t i = 0; crew && i < PARTY_SIZE; i++) if (rd32(rd32(map) + PARTY + i * PARTY_BYTES) == who) return 0;
 +  return met;
 +}
 +
 +uint32_t mods_map_bytes(uint32_t map, uint32_t bytes) {
-+  on_falcon = 0;
++  talk_map = NO_TALK;
 +  if (!map || !getenv("WII_RECOMP_MODS")) return 0;
-+  if (is_on("falcon_party") && falcon_map(map, bytes)) { on_falcon = 1; return falcon_change(0, map, bytes); }
++  const Talk *talk = talk_of(map, bytes);
++  if (talk) { talk_map = talk->falcon ? ON_FALCON : AT_CHALLENGE; return talk_change(talk, 0, map, bytes); }
 +  if (!is_on("ceodore_dungeon")) return 0;
 +  if (bytes == MIST_CAVE_BYTES && map_print(map, bytes) == 0xfa2cbcf7u) return bytes + sizeof door;
 +  if (bytes == ROOM_BYTES && map_print(map, bytes) == 0xe1200f6du) return bytes - sizeof if_flag + sizeof always;
@@ -1268,9 +1315,10 @@ index 0000000..cfa2033
 +}
 +
 +void mods_map_change(uint32_t to, uint32_t map, uint32_t bytes) {
-+  if (on_falcon) {
-+    falcon_change(to, map, bytes);
-+    fprintf(stderr, "mods: falcon_party: the crew open the party setup\n");
++  const Talk *talk = talk_map ? talk_of(map, bytes) : 0;
++  if (talk) {
++    talk_change(talk, to, map, bytes);
++    fprintf(stderr, "mods: %s: the party setup opens here\n", talk->falcon ? "falcon_party" : "challenge_party");
 +    return;
 +  }
 +  if (bytes == MIST_CAVE_BYTES) {
@@ -1294,6 +1342,40 @@ index 0000000..cfa2033
 +      fprintf(stderr, "mods: ceodore_dungeon: Challengingway speaks\n");
 +    } else wr8(to + from++, rd8(map + i++));
 +  }
++}
++
++// Edward and Porom in Kain's Tale, where Challengingway lists them: their record stops them at the level they start at, 30
++// and 20, though the level table goes on, so here they can reach that of Rosa and Cid. And as the tale has no harps, Edward
++// has a Dark Harp. The level isn't in the saved games, but the equipment is, so the harp is also given when one is loaded,
++// unless there is already one: to his hand, or to the bag if he holds something or is in the party.
++enum { TITLE = 0x1634, RECORDS = 0x1844, RECORD_BYTES = 0x26c, HANDS = 0x34, MOST_LEVEL = 0x248, BAG = 0x1b3d0 };
++enum { EDWARD = 5, POROM = 8, KAIN_LEVEL = 50, DARK_HARP = 423 };
++
++static int in_kains_tale(uint32_t context) {
++  static const uint8_t title[] = {0x83, 0x4a, 0x83, 0x43, 0x83, 0x93, 0x95, 0xd2, 0};  // As its start.dat has it.
++  for (uint32_t i = 0; i < sizeof title; i++) if (rd8(context + TITLE + i) != title[i]) return 0;
++  return getenv("WII_RECOMP_MODS") && is_on("challenge_party");
++}
++
++void mods_characters_loaded(uint32_t context) {
++  if (!in_kains_tale(context)) return;
++  wr32(context + RECORDS + EDWARD * RECORD_BYTES + MOST_LEVEL, KAIN_LEVEL);
++  wr32(context + RECORDS + POROM * RECORD_BYTES + MOST_LEVEL, KAIN_LEVEL);
++  wr32(context + RECORDS + EDWARD * RECORD_BYTES + HANDS, DARK_HARP);
++}
++
++void mods_game_loaded(uint32_t loader) {
++  uint32_t context = rd32(loader), hands = context + RECORDS + EDWARD * RECORD_BYTES + HANDS;
++  if (!in_kains_tale(context)) return;
++  int owned = rd32(context + BAG + 4 * DARK_HARP) != 0, free = !rd32(hands) && !rd32(hands + 4);
++  for (uint32_t i = 0; i < CHARACTERS; i++) {
++    uint32_t held = context + RECORDS + i * RECORD_BYTES + HANDS;
++    if (rd32(held) == DARK_HARP || rd32(held + 4) == DARK_HARP) owned = 1;
++  }
++  for (uint32_t i = 0; i < PARTY_SIZE; i++) if (rd32(context + PARTY + i * PARTY_BYTES) == EDWARD) free = 0;
++  if (owned) return;
++  wr32(free ? hands : context + BAG + 4 * DARK_HARP, free ? DARK_HARP : 1);
++  fprintf(stderr, "mods: challenge_party: a Dark Harp for Edward, %s\n", free ? "equipped" : "in the bag");
 +}
 +
 +static void change_text(const Change *change, const Table *table, uint32_t number, const char *before, const char *after, uint32_t context) {
@@ -1341,10 +1423,10 @@ index 0000000..cfa2033
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..187c2f7
+index 0000000..d7a5eb3
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,36 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -1366,6 +1448,8 @@ index 0000000..187c2f7
 +void mods_party_before(uint32_t n, uint32_t met);  // Whether it was met as the party setup opened.
 +uint32_t mods_party_same(uint32_t map, uint32_t n, uint32_t met);  // Whether to leave that person as they are, once it closes.
 +uint32_t mods_condition(uint32_t map, uint32_t kind, uint32_t value, uint32_t wanted, uint32_t met);  // Whether a condition of a map is met.
++void mods_characters_loaded(uint32_t context);  // After the game fills the records of the characters with those of the tale.
++void mods_game_loaded(uint32_t loader);  // After it fills them from a saved game.
 +uint32_t mods_party_screen(void);  // The screen the menu opens at.
 +uint32_t mods_party_stays(uint32_t flags, uint32_t context, uint32_t character);  // The flags that say who can't leave (record+0x23C).
 +uint32_t mods_step(uint32_t speed);  // How fast the player's character takes a step: an index of the game's table.

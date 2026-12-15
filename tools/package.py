@@ -82,9 +82,11 @@ shutil.copytree(os.path.join(ROOT, 'textures'), os.path.join(out, 'data', 'textu
 keep(os.path.join(BUILD, 'saves'), 'saves')
 keep(os.path.join(ROOT, 'controllers.ini'), 'controllers.ini')
 keep(os.path.join(ROOT, 'settings.ini'), 'settings.ini')
-for name in os.listdir(os.path.join(ROOT, 'mods')):
-    folder('mods')
-    keep(os.path.join(ROOT, 'mods', name), 'mods', name)
+for where, _, names in os.walk(os.path.join(ROOT, 'mods')):
+    inside = os.path.relpath(where, ROOT)
+    folder(inside)
+    for name in names:
+        keep(os.path.join(where, name), inside, name)
 licenses = folder('licenses')
 shutil.copy2(os.path.join(TOOL, 'LICENSE'), os.path.join(licenses, 'wii-recomp-GPLv3.txt'))
 shutil.copy2(os.path.join(TOOL, 'CREDITS.md'), os.path.join(licenses, 'wii-recomp-credits.md'))
@@ -95,7 +97,7 @@ To play: double click "FF4 The After Years.exe", choose the options and press Pl
 A shortcut with --play after the name goes straight to the game.
 While playing, F1 (or pressing the left stick of a controller) opens the options:
 up and down choose, left and right change, Enter (A) accepts, Backspace (B) closes. The game waits meanwhile.
-The mods can be switched there too. What says "Restart" changes when the game is restarted.
+The mods can be switched there too, and the language: English, French or Spanish (in progress; its texts are in mods\\spanish). What says "Restart" changes when the game is restarted.
 
 Keys: arrows = move, Enter = A, Backspace = B, 1 = X, 2 = Y, X = L, C = R, Z = ZL, V = ZR,
       "=" = +, "-" = -, H = HOME, F11 = full screen. Change them in F1, Controls, or in controllers.ini.

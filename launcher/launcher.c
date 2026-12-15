@@ -10,7 +10,7 @@
 #include <wchar.h>
 
 static const wchar_t NAME[] = L"Final Fantasy IV: The After Years";
-enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, NOTE, SAVES, KEYS, TEXT, VOLUME, PERCENT, MODS, MODS_STATE, MOD_LIST, MOD_NOTE, MOD_EDIT, SATURATION, SATURATION_PERCENT };
+enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, NOTE, SAVES, KEYS, TEXT, VOLUME, PERCENT, MODS, MODS_STATE, MOD_LIST, MOD_NOTE, MOD_EDIT, SATURATION, SATURATION_PERCENT, LANGUAGE };
 
 // What is kept in settings.ini, what the game is told, and what the window shows.
 typedef struct { const wchar_t *word, *value, *label, *note; } Choice;
@@ -25,6 +25,10 @@ enum { FILTER_COUNT = sizeof filters / sizeof *filters, SCALE_COUNT = 4 };
 static const Choice scales[] = {
   {L"1", L"1", L"1x  (640 × 456, Wii)", 0}, {L"2", L"2", L"2x  (1280 × 912)", 0},
   {L"3", L"3", L"3x  (1920 × 1368)", 0}, {L"4", L"4", L"4x  (2560 × 1824)", 0}};
+
+// Spanish goes where the game has its French texts (mods\spanish).
+static const Choice languages[] = {{L"english", 0, L"English", 0}, {L"french", 0, L"Français", 0}, {L"spanish", 0, L"Español", 0}};
+enum { LANGUAGE_COUNT = sizeof languages / sizeof *languages };
 
 // The mods. A new one is a line here: its key in settings.ini, its name in WII_RECOMP_MODS_ON, and the file it's edited in;
 // one of pictures has the folder of its textures instead of those two. Live: it can change while the game runs (mods.c
@@ -97,6 +101,7 @@ static int read_yes(const wchar_t *key, const wchar_t *fallback) {
   return !_wcsicmp(value, L"yes");
 }
 static int read_full(void) { return read_yes(L"fullscreen", L"no"); }
+static int read_language(void) { return read_choice(L"language", languages, LANGUAGE_COUNT, 0); }
 static int read_text(void) { return read_yes(L"hd_text", L"yes"); }
 
 static int read_volume(void) {
@@ -138,6 +143,7 @@ static int play_once(HWND owner, int again) {
   SetEnvironmentVariableW(L"WII_RECOMP_MODS_ON", *on ? on : L"none");  // Without it, all of them would be on.
   SetEnvironmentVariableW(L"WII_RECOMP_MODS_LIST", list);
   SetEnvironmentVariableW(L"WII_RECOMP_FRONT", again ? L"1" : 0);
+  SetEnvironmentVariableW(L"WII_RECOMP_LANGUAGE", languages[read_language()].word);
   SetEnvironmentVariableW(L"WII_RECOMP_SAVES", L"saves");
   SetEnvironmentVariableW(L"WII_RECOMP_CONTROLLERS", L"controllers.ini");
   SetEnvironmentVariableW(L"WII_RECOMP_OPTIONS", L"settings.ini");
@@ -223,13 +229,15 @@ static void fill(HWND window) {
   SendMessageW(volume, TBM_SETPOS, TRUE, read_volume());
   add(window, L"STATIC", 0, SS_RIGHT, 354, 227, 46, 22, PERCENT);
   SetDlgItemInt(window, PERCENT, (UINT)read_volume(), FALSE);
-  add(window, L"STATIC", L"Mods:", 0, 24, 267, 100, 22, -1);
-  add(window, L"STATIC", 0, 0, 132, 267, 160, 22, MODS_STATE);
+  add(window, L"STATIC", L"&Language:", 0, 24, 269, 100, 22, -1);
+  add_list(window, LANGUAGE, languages, LANGUAGE_COUNT, read_language(), 266);
+  add(window, L"STATIC", L"Mods:", 0, 24, 307, 100, 22, -1);
+  add(window, L"STATIC", 0, 0, 132, 307, 160, 22, MODS_STATE);
   show_mod_count(window);
-  add(window, L"BUTTON", L"&Mods...", BS_PUSHBUTTON | WS_TABSTOP, 300, 262, 100, 28, MODS);
-  add(window, L"BUTTON", L"&Play", BS_DEFPUSHBUTTON | WS_TABSTOP, 24, 306, 376, 44, PLAY);
-  add(window, L"BUTTON", L"&Saves", BS_PUSHBUTTON | WS_TABSTOP, 24, 360, 183, 28, SAVES);
-  add(window, L"BUTTON", L"&Controls", BS_PUSHBUTTON | WS_TABSTOP, 217, 360, 183, 28, KEYS);
+  add(window, L"BUTTON", L"&Mods...", BS_PUSHBUTTON | WS_TABSTOP, 300, 302, 100, 28, MODS);
+  add(window, L"BUTTON", L"&Play", BS_DEFPUSHBUTTON | WS_TABSTOP, 24, 346, 376, 44, PLAY);
+  add(window, L"BUTTON", L"&Saves", BS_PUSHBUTTON | WS_TABSTOP, 24, 400, 183, 28, SAVES);
+  add(window, L"BUTTON", L"&Controls", BS_PUSHBUTTON | WS_TABSTOP, 217, 400, 183, 28, KEYS);
   SetFocus(GetDlgItem(window, PLAY));
 }
 
@@ -333,12 +341,13 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM first, LPAR
   }
   case WM_DESTROY: PostQuitMessage(0); return 0;
   case WM_COMMAND: {
-    int chosen = id == FILTER || id == SCALE ? (int)SendDlgItemMessageW(window, id, CB_GETCURSEL, 0, 0) : 0;
+    int chosen = id == FILTER || id == SCALE || id == LANGUAGE ? (int)SendDlgItemMessageW(window, id, CB_GETCURSEL, 0, 0) : 0;
     if (id == FILTER && event == CBN_SELCHANGE && chosen >= 0) {
       keep(window, L"filter", filters[chosen].word);
       SetDlgItemTextW(window, NOTE, filters[chosen].note);
       InvalidateRect(window, 0, TRUE);
     } else if (id == SCALE && event == CBN_SELCHANGE && chosen >= 0) keep(window, L"resolution", scales[chosen].word);
+    else if (id == LANGUAGE && event == CBN_SELCHANGE && chosen >= 0) keep(window, L"language", languages[chosen].word);
     else if (id == FULL) keep(window, L"fullscreen", IsDlgButtonChecked(window, FULL) ? L"yes" : L"no");
     else if (id == TEXT) keep(window, L"hd_text", IsDlgButtonChecked(window, TEXT) ? L"yes" : L"no");
     else if (id == MODS) open_mods(window);
@@ -550,7 +559,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
                     .hbrBackground = GetSysColorBrush(COLOR_BTNFACE), .lpszClassName = L"ff4tay-launcher", .hIcon = LoadIconW(0, (LPCWSTR)IDI_APPLICATION)};
   RegisterClassW(&kind);
   DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-  RECT size = {0, 0, at(424), at(406)};
+  RECT size = {0, 0, at(424), at(446)};
   AdjustWindowRect(&size, style, FALSE);
   int width = size.right - size.left, height = size.bottom - size.top;
   HWND window = CreateWindowExW(0, kind.lpszClassName, NAME, style, (GetSystemMetrics(SM_CXSCREEN) - width) / 2,

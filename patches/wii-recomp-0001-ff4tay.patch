@@ -1934,10 +1934,10 @@ index 0000000..7df4927
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..7556852
+index 0000000..dd9b747
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,45 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -1977,6 +1977,11 @@ index 0000000..7556852
 +uint32_t mods_targets(uint32_t targets, uint32_t command);  // Which targets a command can be moved to (definition+0xBB).
 +void mods_warning(uint32_t small_data);  // Before each step of the warning about the strap: ends it, to skip it. Given r13.
 +uint32_t mods_first_step(uint32_t context);  // The step the game starts at: the logos, or loading its files.
++// spanish.c: the game in another language.
++uint32_t mods_language(uint32_t saved);  // The language to start in, given the one kept by the game.
++int mods_in_spanish(void);
++uint32_t mods_texts_bytes(uint32_t name, uint32_t from, uint32_t size);  // The size of a file once translated, or 0 to leave it.
++void mods_texts_write(uint32_t to);  // Writes it there.
 +uint32_t mods_scan_boss(uint32_t boss);  // Whether Libra and Bestiary do, to hide its HP.
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
 new file mode 100644
@@ -2027,10 +2032,10 @@ index 0000000..65d9767
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..153d2a3
+index 0000000..dccc9a5
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,732 @@
+@@ -0,0 +1,747 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and blue.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -2050,7 +2055,7 @@ index 0000000..153d2a3
 +
 +// Measured in the pixels the game's menus are made of: 400 by 228 to the screen.
 +enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, UNDER = 6, ROW = 14, PADDING = 8, GAP = 2, LINE = 11 };
-+enum { FILTER, SATURATION, RESOLUTION, TEXT, VOLUME, FULL, CONTROLS, BESTIARY, MODS, RESTART, CLOSE, ROWS };
++enum { LANGUAGE, FILTER, SATURATION, RESOLUTION, TEXT, VOLUME, FULL, CONTROLS, BESTIARY, MODS, RESTART, CLOSE, ROWS };
 +enum { PAGE_OPTIONS, PAGE_GROUPS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS, PAGE_TALES, PAGE_BESTIARY, PAGE_ENEMY };  // Groups: the kinds of mods.
 +enum { SOUND_MENU = 0, SOUND_REFUSED = 0x7d };  // The game's: the first as the hand moves, and to accept and go back.
 +enum { NO, YES, ANSWERS, ROWS_SEEN = 8, MOST_MODS = 64, MOD_NOTE_LINES = 3 };
@@ -2062,12 +2067,14 @@ index 0000000..153d2a3
 +  {"sharp", "Sharp pixels", "Crisp, square pixels.", 1}, {"soft", "Soft pixels", "Square pixels with softened edges.", 4},
 +  {"smooth", "Smooth", "Redrawn outlines, no jagged edges.", 2}, {"scanlines", "Scanlines", "Dark lines between the rows.", 3},
 +  {"crt", "CRT television", "An old TV: lines, color stripes and glow.", 5}, {"original", "Original", "Enlarged the way the Wii does it.", 0}};
++static const Choice languages[] = {{"english", "English", "", 0}, {"french", "Fran\xe7" "ais", "", 0}, {"spanish", "Espa\xf1ol", "", 0}};
 +static const char *const scales[] = {"1x  (640 x 456)", "2x  (1280 x 912)", "3x  (1920 x 1368)", "4x  (2560 x 1824)"};
-+enum { FILTER_COUNT = sizeof filters / sizeof *filters, SCALE_COUNT = sizeof scales / sizeof *scales };
++enum { FILTER_COUNT = sizeof filters / sizeof *filters, SCALE_COUNT = sizeof scales / sizeof *scales, LANGUAGE_COUNT = sizeof languages / sizeof *languages };
 +
 +static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 +static int shown, page, row, first_row, full, scale, restart_wanted, close_wanted;
 +static int hd_text = -1, started_hd_text;  // The larger letters, one of the folders of WII_RECOMP_TEXTURES.
++static int language = -1, started_language;
 +static int tale, enemy;  // The ones shown. The enemy, of those beaten.
 +static int on_pad, waiting_for;  // In the controls: the column, and whether the chosen one waits for its new key or button.
 +static double waiting_until;
@@ -2166,7 +2173,7 @@ index 0000000..153d2a3
 +static int waits(const Mod *mod) { return !mod->live && mod->on != mod->started_on; }
 +static int scale_waits(void) { return scale * gx_scale_denominator != gx_scale_numerator; }
 +static int restart_needed(void) {
-+  int needed = scale_waits() || hd_text != started_hd_text;
++  int needed = scale_waits() || hd_text != started_hd_text || language != started_language;
 +  for (int i = 0; i < mod_count; i++) needed |= waits(&mods[i]);
 +  return needed;
 +}
@@ -2191,6 +2198,12 @@ index 0000000..153d2a3
 +  if (hd_text < 0) {
 +    const char *folders = getenv("WII_RECOMP_TEXTURES");
 +    hd_text = started_hd_text = folders && strstr(folders, "textures/text");
++  }
++  if (language < 0) {
++    const char *given = getenv("WII_RECOMP_LANGUAGE");
++    language = 0;
++    for (int i = 0; i < LANGUAGE_COUNT; i++) if (given && !strcmp(given, languages[i].word)) language = i;
++    started_language = language;
 +  }
 +  if (!scale) scale = gx_scale_denominator == 1 && gx_scale_numerator <= SCALE_COUNT ? gx_scale_numerator : SCALE_COUNT;
 +  mods_play(SOUND_MENU);
@@ -2244,7 +2257,10 @@ index 0000000..153d2a3
 +    if (mod->live) mods_set(mod->mod, mod->on);
 +    return;
 +  }
-+  if (row == FILTER) {
++  if (row == LANGUAGE) {
++    language = (language + way + LANGUAGE_COUNT) % LANGUAGE_COUNT;
++    options_keep("language", languages[language].word);
++  } else if (row == FILTER) {
 +    const Choice *next = &filters[(filter_index() + way + FILTER_COUNT) % FILTER_COUNT];
 +    gx_choose_pixel_filter(next->value);
 +    options_keep("filter", next->word);
@@ -2508,14 +2524,17 @@ index 0000000..153d2a3
 +}
 +
 +static const char *draw_options(Canvas *c) {
-+  static const char *const names[ROWS] = {"Filter", "Saturation", "Resolution", "High-Res Text", "Volume", "Full Screen", "Controls", "Bestiary", "Mods", "Restart Game", "Close Game"};
++  static const char *const names[ROWS] = {"Language", "Filter", "Saturation", "Resolution", "High-Res Text", "Volume", "Full Screen", "Controls", "Bestiary", "Mods", "Restart Game", "Close Game"};
 +  char text[64];
 +  for (int i = 0; i < ROWS; i++) {
 +    float y = (float)(PADDING + i * ROW) + 2;
 +    const char *value = text;
 +    uint32_t color = WHITE;
 +    text_at(c, NAME_X, y, names[i], WHITE);
-+    if (i == FILTER) value = filters[filter_index()].label;
++    if (i == LANGUAGE) {
++      value = languages[language].label;
++      if (language != started_language) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
++    } else if (i == FILTER) value = filters[filter_index()].label;
 +    else if (i == SATURATION) snprintf(text, sizeof text, "%d %%", gx_saturation()), bar_at(c, BAR_X, y + 3, (float)gx_saturation() / MOST_SATURATION);
 +    else if (i == RESOLUTION) {
 +      value = scales[scale - 1];
@@ -2539,6 +2558,7 @@ index 0000000..153d2a3
 +    text_at(c, VALUE_X, y, value, color);
 +  }
 +  switch (row) {
++  case LANGUAGE: return language != started_language ? "Changes when you restart the game." : "The language of the game.";
 +  case FILTER: return filters[filter_index()].note;
 +  case SATURATION: return "Strength of the colors. 100 % is the original.";
 +  case RESOLUTION: return scale_waits() ? "Changes when you restart the game." : "Size of the picture.";
@@ -2961,6 +2981,235 @@ index ed3e855..d519930 100644
    if (layout == PAD_AS_CLASSIC) input_classic_sticks(player, state.left, state.right);
    else if (layout == PAD_AS_REMOTE) input_nunchuk_stick(player, state.left[0], state.left[1]);
    if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
+diff --git a/recomp/runtime/spanish.c b/recomp/runtime/spanish.c
+new file mode 100644
+index 0000000..f88b2b2
+--- /dev/null
++++ b/recomp/runtime/spanish.c
+@@ -0,0 +1,223 @@
++// Final Fantasy IV: The After Years in Spanish. The game has its texts in Japanese, English and French, one after the
++// other in each file. As the game reads a file, the French texts are changed for the Spanish ones of the folder
++// WII_RECOMP_MODS/spanish, and the game is started in French. What has no translation is shown in English.
++// WII_RECOMP_LANGUAGE is english, french or spanish; without it, the language is the one chosen in the game's Settings.
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "cpu.h"
++#include "mods.h"
++
++enum { ENGLISH = 1, FRENCH = 3 };  // As the game counts them.
++enum { MOST_STRINGS = 8, MOST_PAIRS = 3, MOST_BYTES = 0x4000, NAME_BYTES = 64, TABLE_SLOTS = 1 << 15 };
++
++// A file of the game: how many bytes come before its texts, how many texts each record has, which is the French one of
++// each English one, and the room the game keeps for it, in letters, with the zero at the end.
++typedef struct { int english, french, room; } Pair;
++typedef struct { const char *name, *texts; int header, strings, pair_count; Pair pairs[MOST_PAIRS]; } File;
++static const File files[] = {
++    {"fld/message.dat", "dialogue", 0, 3, 1, {{1, 2, 0x400}}},
++    {"progmes.dat", "menus", 2, 3, 1, {{1, 2, 0x200}}},
++    {"btlmessage_wii.dat", "battle", 2, 3, 1, {{1, 2, 0x100}}},
++    {"btleventmessage_wii.dat", "battle_dialogue", 2, 3, 1, {{1, 2, 0x100}}},
++    {"abilityname.dat", "commands", 2, 4, 2, {{0, 2, 0x30}, {1, 3, 0x80}}},
++    {"bandname.dat", "bands", 2, 4, 2, {{0, 2, 0x40}, {1, 3, 0x80}}},
++    {"charname.dat", "characters", 2, 3, 1, {{1, 2, 0x40}}},
++    {"wii_jobname.dat", "jobs", 2, 3, 1, {{1, 2, 0x40}}},
++    {"wii_scenarioname.dat", "tales", 2, 6, 2, {{2, 4, 0x100}, {3, 5, 0x100}}},
++    {"wii_mapname.dat", "places", 2, 6, 2, {{2, 4, 0x80}, {3, 5, 0x80}}},
++    {"itemname.dat", "items", 2, 8, 3, {{2, 5, 0x30}, {3, 6, 0x80}, {4, 7, 0x80}}},
++    {"magicname.dat", "spells", 2, 6, 3, {{0, 3, 0x30}, {1, 4, 0x80}, {2, 5, 0x80}}},
++    {"monstername.dat", "enemies", 2, 2, 1, {{0, 1, 0x20}}},
++};
++enum { FILE_COUNT = sizeof files / sizeof *files };
++
++// The translations of a file, by their English text. Number: the only record a translation is for, or -1.
++typedef struct Text { char *english, *spanish; int number; struct Text *next; } Text;
++static Text **tables[FILE_COUNT];
++
++static int language_is(const char *word) {
++  const char *given = getenv("WII_RECOMP_LANGUAGE");
++  return given && !strcmp(given, word);
++}
++int mods_in_spanish(void) { return language_is("spanish"); }
++
++uint32_t mods_language(uint32_t saved) {
++  return language_is("english") ? ENGLISH : language_is("french") || language_is("spanish") ? FRENCH : saved;
++}
++
++static uint32_t hash_of(const char *text) {
++  uint32_t hash = 2166136261u;
++  while (*text) hash = (hash ^ (uint8_t)*text++) * 16777619u;
++  return hash % TABLE_SLOTS;
++}
++
++static int is_blank(char c) { return c == ' ' || c == '\n' || c == '\r'; }
++
++// Without what comes before and after the text, nor the spaces at the end of its lines: an editor may take them off.
++static char *tidy(char *text) {
++  while (is_blank(*text)) text++;
++  char *to = text;
++  for (const char *from = text; *from; from++) {
++    if (*from == '\r') continue;
++    if (*from == '\n') while (to > text && to[-1] == ' ') to--;
++    *to++ = *from;
++  }
++  while (to > text && is_blank(to[-1])) to--;
++  *to = 0;
++  return text;
++}
++
++// [en] or [en 63], the English text, [es] and the Spanish one, each until the next mark.
++static void read_texts(int file) {
++  const char *folder = getenv("WII_RECOMP_MODS");
++  char path[1024];
++  if (!(tables[file] = calloc(TABLE_SLOTS, sizeof **tables))) return;
++  snprintf(path, sizeof path, "%s/spanish/%s.txt", folder ? folder : "mods", files[file].texts);
++  FILE *in = fopen(path, "rb");
++  if (!in) return;  // Not translated yet.
++  fseek(in, 0, SEEK_END);
++  long size = ftell(in);
++  rewind(in);
++  char *all = size > 0 ? malloc((size_t)size + 2) : 0;  // Kept, as the texts point into it.
++  if (all) {
++    *all = '\n';
++    size_t got = fread(all + 1, 1, (size_t)size, in);
++    all[got + 1] = 0;
++    for (char *at = strstr(all, "\n[en"), *next; at; at = next) {
++      next = strstr(at + 1, "\n[en");
++      if (next) *next = 0;
++      char *end = strchr(at + 1, ']'), *spanish = strstr(at + 1, "\n[es]");
++      if (end && spanish && end < spanish) {
++        Text *text = malloc(sizeof *text);
++        if (!text) break;
++        *spanish = 0;
++        text->number = at[4] == ' ' ? atoi(at + 5) : -1;
++        text->english = tidy(end + 1), text->spanish = tidy(spanish + 5);
++        Text **slot = &tables[file][hash_of(text->english)];
++        text->next = *slot, *slot = text;
++      } else fprintf(stderr, "spanish: %s.txt: no [es] after \"%.40s\"\n", files[file].texts, at + 1);
++    }
++  }
++  fclose(in);
++}
++
++static const char *translate(int file, int number, const char *english) {
++  const char *found = 0;
++  for (const Text *text = tables[file][hash_of(english)]; text; text = text->next) {
++    if (strcmp(text->english, english)) continue;
++    if (text->number == number) return text->spanish;
++    if (text->number < 0) found = text->spanish;
++  }
++  return found && *found ? found : 0;
++}
++
++typedef struct { uint8_t *bytes; uint32_t used, room; } Made;
++static Made made;
++
++static int add(const void *bytes, uint32_t count) {
++  if (made.used + count > made.room) {
++    uint32_t room = (made.used + count) * 2;
++    uint8_t *larger = realloc(made.bytes, room);
++    if (!larger) return 0;
++    made.bytes = larger, made.room = room;
++  }
++  memcpy(made.bytes + made.used, bytes, count);
++  made.used += count;
++  return 1;
++}
++
++static int utf8_of(const uint8_t *from, uint32_t bytes, char *to) {
++  char *start = to;
++  for (uint32_t i = 0; i + 1 < bytes; i += 2) {
++    unsigned c = (unsigned)from[i] << 8 | from[i + 1];
++    if (c < 0x80) *to++ = (char)c;
++    else if (c < 0x800) *to++ = (char)(0xc0 | c >> 6), *to++ = (char)(0x80 | (c & 0x3f));
++    else *to++ = (char)(0xe0 | c >> 12), *to++ = (char)(0x80 | (c >> 6 & 0x3f)), *to++ = (char)(0x80 | (c & 0x3f));
++  }
++  *to = 0;
++  return (int)(to - start);
++}
++
++// The spaces at the ends are part of some texts, as a number goes next to them: they stay as in the French one.
++static int is_space(const uint8_t *at) { return !at[0] && (at[1] == ' ' || at[1] == 0xa0); }
++
++static int add_spanish(const char *text, const uint8_t *french, uint32_t french_bytes, int room) {
++  uint32_t before = 0, after = 0, start = made.used, letters = 0;
++  uint8_t length[2] = {0, 0}, letter[2];
++  while (before < french_bytes && is_space(french + before)) before += 2;
++  while (after + before < french_bytes && is_space(french + french_bytes - after - 2)) after += 2;
++  if (!add(length, 2) || !add(french, before)) return 0;
++  letters = (before + after) / 2;
++  for (const uint8_t *at = (const uint8_t *)text; *at;) {
++    unsigned c = *at++;
++    if (c >= 0xe0) { c = (c & 15) << 12; if (*at) c |= (*at++ & 0x3fu) << 6; if (*at) c |= *at++ & 0x3fu; }
++    else if (c >= 0xc0) { c = (c & 31) << 6; if (*at) c |= *at++ & 0x3fu; }
++    if (++letters >= (uint32_t)room) { fprintf(stderr, "spanish: too long, so it's cut: %.50s\n", text); break; }
++    letter[0] = (uint8_t)(c >> 8), letter[1] = (uint8_t)c;
++    if (!add(letter, 2)) return 0;
++  }
++  if (!add(french + french_bytes - after, after)) return 0;
++  uint32_t bytes = made.used - start - 2;
++  made.bytes[start] = (uint8_t)(bytes >> 8), made.bytes[start + 1] = (uint8_t)bytes;
++  return 1;
++}
++
++// Makes the file again from the one the game has read. What comes after the last record isn't used, and stays.
++static int make(int number, const uint8_t *from, uint32_t size) {
++  const File *file = &files[number];
++  static char english[MOST_BYTES * 2];
++  uint32_t at = (uint32_t)file->header, changed = 0, missing = 0;
++  int count = file->header ? from[0] << 8 | from[1] : 2000;
++  if (count >= 0x4000) count = from[0];  // One of them has the bytes of its count the other way around.
++  made.used = 0;
++  if (!add(from, at)) return 0;
++  for (int record = 0; record < count && at + 2 <= size; record++) {
++    uint32_t starts[MOST_STRINGS], lengths[MOST_STRINGS];
++    for (int i = 0; i < file->strings; i++) {
++      if (at + 2 > size) return 0;
++      lengths[i] = (uint32_t)from[at] << 8 | from[at + 1], starts[i] = at + 2;
++      at += 2 + lengths[i];
++      if (at > size || lengths[i] & 1 || lengths[i] > MOST_BYTES) return 0;
++    }
++    for (int i = 0; i < file->strings; i++) {
++      const Pair *pair = 0;
++      for (int p = 0; p < file->pair_count; p++) if (file->pairs[p].french == i) pair = &file->pairs[p];
++      uint32_t source = pair ? (uint32_t)pair->english : (uint32_t)i;
++      const char *spanish = 0;
++      if (pair && lengths[source]) {
++        utf8_of(from + starts[source], lengths[source], english);
++        char *key = tidy(english);
++        if (*key) { if ((spanish = translate(number, record, key))) changed++; else missing++; }
++      }
++      if (spanish ? !add_spanish(spanish, from + starts[i], lengths[i], pair->room) : !add(from + starts[source] - 2, lengths[source] + 2)) return 0;
++    }
++  }
++  fprintf(stderr, "spanish: %s: %u texts changed, %u left in English\n", file->name, changed, missing);
++  return add(from + at, size - at);
++}
++
++uint32_t mods_texts_bytes(uint32_t name, uint32_t from, uint32_t size) {
++  char wanted[NAME_BYTES];
++  if (!mods_in_spanish() || !from || size < 2 || size > 0x400000) return 0;
++  for (int i = 0; i < NAME_BYTES; i++) if (!(wanted[i] = (char)rd8(name + (uint32_t)i))) break;
++  wanted[NAME_BYTES - 1] = 0;
++  for (int i = 0; i < FILE_COUNT; i++) {
++    if (strcmp(files[i].name, wanted)) continue;
++    uint8_t *copy = malloc(size);
++    if (!copy) return 0;
++    for (uint32_t n = 0; n < size; n++) copy[n] = rd8(from + n);
++    if (!tables[i]) read_texts(i);
++    int done = tables[i] && make(i, copy, size);
++    free(copy);
++    if (!done) fprintf(stderr, "spanish: %s is left as it was\n", wanted);
++    return done ? made.used : 0;
++  }
++  return 0;
++}
++
++void mods_texts_write(uint32_t to) {
++  for (uint32_t n = 0; n < made.used; n++) wr8(to + n, made.bytes[n]);
++}
 diff --git a/recomp/runtime/textures.c b/recomp/runtime/textures.c
 new file mode 100644
 index 0000000..59c82f0

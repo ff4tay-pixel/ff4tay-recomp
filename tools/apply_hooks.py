@@ -95,6 +95,11 @@ PATCHES[0x800A0340] = (
 # 0x80087794: can the cursor go from one enemy to all of them?
 TARGETS, ALL = 'cpu.r[0] = rd32((cpu.r[30] + 7480));\n', 'cpu.r[0] = rotl(cpu.r[0], 0) & 0x8u;'
 PATCHES[0x80086C78] = (TARGETS + ALL, TARGETS + 'cpu.r[0] = mods_targets(cpu.r[0], rd32(cpu.r[30] + 0xb0c));\n' + ALL, 'uint32_t mods_targets(uint32_t, uint32_t);')
+# The screens before the title. 0x8001BE28: a step of the warning about the strap. 0x80031DEC: what comes first in the main loop, the logos.
+CALL = 'cpu.lr = 0x8001be48u; f_800bcf40();'
+PATCHES[0x8001BE28] = (CALL, CALL + ' mods_warning(cpu.r[13]);', 'void mods_warning(uint32_t);')
+PATCHES[0x80031DEC] = ('cpu.r[0] = (uint32_t)(1);\nwr32((cpu.r[3] + 1256), cpu.r[0]);', 'cpu.r[0] = mods_first_step(cpu.r[3]);\nwr32((cpu.r[3] + 1256), cpu.r[0]);',
+                       'uint32_t mods_first_step(uint32_t);')
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):

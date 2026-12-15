@@ -827,10 +827,10 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..7d8f5d3
+index 0000000..d9a815b
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,293 @@
+@@ -0,0 +1,312 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -1119,6 +1119,25 @@ index 0000000..7d8f5d3
 +  for (uint32_t n = 0; n < TEXT_BYTES; n++) wr8(text + n, n < TEXT_BYTES - 1 ? (uint8_t)new[n] : 0);
 +}
 +
++// The screens before the title: the Wii's warning about the strap, then the logos of Square Enix and Matrix. Each part keeps
++// its step in a number. The warning's last step is 4, and after its first second it allows a notice drawn over the picture.
++// The logos are steps 1 to 7, and 8 starts to load the game's files, with its two counters at 0.
++enum { WARNING_STEP = -0x75e8, WARNING_SHOWN = -0x7698, WARNING_DONE = 4, LOGOS = 1, LOADING = 8, LOGO_FRAMES = 0x4dc, LOADING_PART = 0x4e4 };
++static int skips_intro(void) { return getenv("WII_RECOMP_MODS") && is_on("skip_intro"); }
++
++void mods_warning(uint32_t small_data) {
++  if (!skips_intro()) return;
++  wr32(small_data + WARNING_STEP, WARNING_DONE);
++  wr32(small_data + WARNING_SHOWN, 1);
++}
++
++uint32_t mods_first_step(uint32_t context) {
++  if (!skips_intro()) return LOGOS;
++  wr32(context + LOGO_FRAMES, 0), wr32(context + LOADING_PART, 0);
++  fprintf(stderr, "mods: skip_intro: straight to the title\n");
++  return LOADING;
++}
++
 +void mods_commands_loaded(uint32_t context) {
 +  change_texts(&commands, context);
 +  const Change *const changes[] = {&sight, &analyze, &bluff, &pressure, &illusions};
@@ -1126,10 +1145,10 @@ index 0000000..7d8f5d3
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..21ba994
+index 0000000..a0edaf2
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,25 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -1152,6 +1171,8 @@ index 0000000..21ba994
 +uint32_t mods_bluff_boss(uint32_t boss);  // Whether Bluff sees a target as a boss.
 +uint32_t mods_bluff_intellect(uint32_t usual, uint32_t changed);  // A number of the Intellect it gives.
 +uint32_t mods_targets(uint32_t targets, uint32_t command);  // Which targets a command can be moved to (definition+0xBB).
++void mods_warning(uint32_t small_data);  // Before each step of the warning about the strap: ends it, to skip it. Given r13.
++uint32_t mods_first_step(uint32_t context);  // The step the game starts at: the logos, or loading its files.
 +uint32_t mods_scan_boss(uint32_t boss);  // Whether Libra and Bestiary do, to hide its HP.
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
 new file mode 100644

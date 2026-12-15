@@ -58,6 +58,8 @@ static const Mod mods[] = {
    L"You walk about as fast as you used to run, and run faster still. Only the character you move.", .live = 1},
   {L"Menus and exploration", L"mod_ceodore_dungeon", L"ceodore_dungeon", 0, L"Ceodore's Challenge Dungeon",
    L"Ceodore's Tale has a Challenge Dungeon that can't be reached. This puts back its door, in the south of Mist Cave B1.", .live = 1},
+  {L"Menus and exploration", L"mod_skip_intro", L"skip_intro", 0, L"Skip the opening screens",
+   L"The game starts at the title, without the Wii's warning and the logos of Square Enix and Matrix."},
   {L"Descriptions", L"mod_bands", L"bands", L"mods\\bands.txt", L"Band descriptions",
    L"The 83 Band descriptions say what each character does: damage, elements, spells and chances. Text only, the game plays the same."},
   {L"Descriptions", L"mod_commands", L"commands", L"mods\\commands.txt", L"Command descriptions",

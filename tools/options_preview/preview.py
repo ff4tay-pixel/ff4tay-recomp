@@ -2,7 +2,8 @@
 
 Usage:  python -I tools/options_preview/preview.py ddddda options.png
 Buttons: u d l r = directions, a = accept, b = back, W = the key W, 1 = F1, S = the controller's R (those three only
-count while a control waits for its new key or button). It prints what would be saved, the sounds and the state.
+count while a control waits for its new key or button). The bestiary shows Ceodore's Tale, with some of it beaten, from ramdump/mem2.raw of ff4tay-disassembly.
+It prints what would be saved, the sounds and the state.
 Needs clang (MSYS2) and the letters and the hand dumped in build/textures_dump (WII_RECOMP_TEXTURES_DUMP).
 """
 import os
@@ -27,9 +28,10 @@ env['WII_RECOMP_MODS_LIST'] = '\n'.join('|'.join((m[2], m[3], '1', '1' if m[6] e
 work = tempfile.mkdtemp()
 program, picture = os.path.join(work, 'preview.exe'), os.path.join(work, 'menu.ppm')
 subprocess.run([os.path.join(CLANG, 'clang.exe'), '-O2', '-Dsetenv(a,b,c)=((void)0)', '-I' + RUNTIME, os.path.join(HERE, 'preview.c')]
-               + [os.path.join(RUNTIME, n) for n in ('options_screen.c', 'controllers.c', 'settings_file.c')] + ['-o', program, '-lpthread'], check=True, env=env)
+               + [os.path.join(RUNTIME, n) for n in ('options_screen.c', 'controllers.c', 'settings_file.c', 'bestiary.c')] + ['-o', program, '-lpthread'], check=True, env=env)
 dump = os.path.join(ROOT, 'build', 'textures_dump')
-subprocess.run([program, os.path.join(dump, LETTERS), os.path.join(ROOT, 'textures', 'text', LETTERS), os.path.join(dump, HAND), keys, picture], check=True, env=env)
+subprocess.run([program, os.path.join(dump, LETTERS), os.path.join(ROOT, 'textures', 'text', LETTERS), os.path.join(dump, HAND), keys, picture,
+                os.path.join(os.path.dirname(ROOT), 'ff4tay-disassembly', 'ramdump', 'mem2.raw')], check=True, env=env)
 data = open(picture, 'rb').read()
 w, h = (int(x) for x in data.split(None, 4)[1:3])
 pixels = data[-w * h * 3:]

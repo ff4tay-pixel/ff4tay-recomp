@@ -16,6 +16,7 @@ HOOKS = {
     0x8007AE34: 'mods_bands_loaded',  # Loads the Band records: r3 = battle context, records at +0x2C0, count at +0x2BC.
     0x8007A920: 'mods_commands_loaded',  # Loads the command definitions: r3 = battle context, records at +0x2B8, count at +0x2B4.
     0x8003E484: 'mods_spells_loaded',  # Loads the spell records: r3 = context of the game, records at +0x1D5E0, count at +0x1D5E4.
+    0x8003DB40: 'mods_monsters_loaded',  # Loads ene/monster.dat and the names: r3 = context of the game, records at +0x1D5D8, count at +0x1D5DC.
     0x8003BEF4: 'mods_characters_loaded',  # Loads start.dat and maginit.dat: r3 = context of the game, records at +0x1844.
     0x80054A74: 'mods_game_loaded',  # Reads a saved game: r3 = what loads it, with the context of the game at +0.
     # Plays the sounds the game has asked for, from its main loop: r3 = the sounds, with the effect asked for at +4.
@@ -136,6 +137,9 @@ for after in ('800523e8', '800524d0'):
 for function in (0x800302B8, 0x8003079C):
     PATCHES[function] = ('L_80030a6c:;', 'L_80030a6c:; cpu.r[30] = mods_condition(cpu.r[28], cpu.r[25], cpu.r[29], cpu.r[31], cpu.r[30]);',
                          'uint32_t mods_condition(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);')
+# 0x8008EFEC: an enemy (r31) has been beaten, and its experience and gil are added.
+CALL = 'cpu.lr = 0x8008eff0u; f_8003e3c4();'
+PATCHES[0x8008EF1C] = (CALL, CALL + ' mods_monster_beaten(rd32(cpu.r[31] + 8));', 'void mods_monster_beaten(uint32_t);')
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):

@@ -827,10 +827,10 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..da7a42e
+index 0000000..3c46b6f
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,398 @@
+@@ -0,0 +1,417 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -1091,6 +1091,25 @@ index 0000000..da7a42e
 +  return 1;
 +}
 +
++// When the screen closes, the game decides again who is seen on the map, and those without a condition always are. That
++// brings back people that events had hidden. So here only those whose condition gives something else than before the
++// screen opened change, as it can look at the party; the rest stay as they were.
++enum { PEOPLE = 0x368, PEOPLE_LIST = 0x36c, PERSON_KIND = 5, PERSON_CONDITION = 6, MOST_PEOPLE = 256 };
++static uint8_t met_before[MOST_PEOPLE];
++
++uint32_t mods_party_condition(uint32_t map, uint32_t n) {  // The record of a person with a condition, or 0.
++  if (n >= MOST_PEOPLE || n >= rd32(map + PEOPLE)) return 0;
++  uint32_t person = rd32(rd32(map + PEOPLE_LIST) + 4 * n);
++  return !rd8(person + PERSON_KIND) && rd8(person + PERSON_CONDITION) ? person : 0;
++}
++
++void mods_party_before(uint32_t n, uint32_t met) { met_before[n] = met != 0; }
++
++uint32_t mods_party_same(uint32_t map, uint32_t n, uint32_t met) {
++  if (rd32(map + EVENT_AFTER) != NOBODY) return 0;  // An event of the game opened the screen.
++  return !mods_party_condition(map, n) || met_before[n] == (met != 0);
++}
++
 +uint32_t mods_party_screen(void) {
 +  int screen = party_opens ? PARTY_SETUP : MAIN_MENU;
 +  party_opens = 0;
@@ -1231,10 +1250,10 @@ index 0000000..da7a42e
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..64337e0
+index 0000000..48a3217
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,33 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -1252,6 +1271,9 @@ index 0000000..64337e0
 +void mods_sounds_played(uint32_t sounds);  // After the game plays those it asked for.
 +uint32_t mods_party_asked(void);  // Whether the player asks for the party setup, on a map where the menu could open.
 +uint32_t mods_party_opens(uint32_t map, uint32_t listed);  // Gets it ready, once the game has listed who can join; 0 if no one can.
++uint32_t mods_party_condition(uint32_t map, uint32_t n);  // A person of the map who is seen only on a condition, or 0.
++void mods_party_before(uint32_t n, uint32_t met);  // Whether it was met as the party setup opened.
++uint32_t mods_party_same(uint32_t map, uint32_t n, uint32_t met);  // Whether to leave that person as they are, once it closes.
 +uint32_t mods_party_screen(void);  // The screen the menu opens at.
 +uint32_t mods_party_stays(uint32_t flags, uint32_t context, uint32_t character);  // The flags that say who can't leave (record+0x23C).
 +uint32_t mods_step(uint32_t speed);  // How fast the player's character takes a step: an index of the game's table.

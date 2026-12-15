@@ -108,8 +108,19 @@ PATCHES[0x8001F240] = (
     CALL, CALL + ''' if (!cpu.r[3] && cpu.r[27] && mods_party_asked()) {
   cpu.r[3] = rd32(cpu.r[28]);
   f_800397cc();
-  cpu.r[3] = mods_party_opens(cpu.r[28], cpu.r[3]);
- }''', 'uint32_t mods_party_asked(void); uint32_t mods_party_opens(uint32_t, uint32_t);',
+  uint32_t opens = mods_party_opens(cpu.r[28], cpu.r[3]);
+  for (uint32_t n = 0, person; opens && n < rd32(cpu.r[28] + 0x368); n++) {
+    if (!(person = mods_party_condition(cpu.r[28], n))) continue;
+    cpu.r[3] = cpu.r[28], cpu.r[4] = (uint32_t)(int8_t)rd8(person + 7), cpu.r[5] = person, cpu.r[6] = 8, cpu.r[7] = (uint32_t)(int8_t)rd8(person);
+    f_80030120();
+    mods_party_before(n, cpu.r[3]);
+  }
+  cpu.r[3] = opens;
+ }''', '''uint32_t mods_party_asked(void); uint32_t mods_party_opens(uint32_t, uint32_t); void f_80030120(void);
+uint32_t mods_party_condition(uint32_t, uint32_t); void mods_party_before(uint32_t, uint32_t);''',
+    # As the party setup closes, the game goes through the people of the map (r30) and shows those whose condition is met
+    # (r3), or who have none. 0x8001F7F4: leave this one as it is?
+    'L_8001f7f4:;', 'L_8001f7f4:; if (mods_party_same(cpu.r[28], cpu.r[30], cpu.r[3])) goto L_8001f9b8;', 'uint32_t mods_party_same(uint32_t, uint32_t, uint32_t);',
     MENU, 'cpu.r[4] = mods_party_screen(); ' + MENU, 'uint32_t mods_party_screen(void);')
 # 0x800523C8 and 0x800524B0: in the party setup, does this character have to stay?
 PATCHES[0x80052340] = ()

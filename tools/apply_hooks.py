@@ -1,6 +1,6 @@
 """Make functions of the translated game call the mods (runtime/mods.c) after they run.
 
-Usage:  python -I tools/apply_hooks.py     (after translate/emit.py and before ninja; running it twice changes nothing)
+Usage:  python -I tools/apply_hooks.py [folder with the generated C]     (after translate/emit.py and before ninja; running it twice changes nothing)
 A hooked function keeps its body under the name f_<address>_original, and the one the game calls runs it and then the mod,
 with the arguments the function was given.
 A patch changes a line (or a few) inside a function, as a Gecko code changes one instruction.
@@ -11,7 +11,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GENERATED = os.path.join(ROOT, '..', 'recomp-tools', 'wii-recomp', 'recomp', 'build', 'generated')
+GENERATED = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, '..', 'recomp-tools', 'wii-recomp', 'recomp', 'build', 'generated')
 HOOKS = {
     0x8007AE34: 'mods_bands_loaded',  # Loads the Band records: r3 = battle context, records at +0x2C0, count at +0x2BC.
     0x8007A920: 'mods_commands_loaded',  # Loads the command definitions: r3 = battle context, records at +0x2B8, count at +0x2B4.

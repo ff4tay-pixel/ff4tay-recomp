@@ -3,8 +3,10 @@
 // settings.ini, which the game's own menu (F1) also writes. One copy at a time, as two would write the same saves.
 #include <windows.h>
 #include <commctrl.h>
+#include <commdlg.h>
 #include <shellapi.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <wchar.h>
 
 static const wchar_t NAME[] = L"Final Fantasy IV: The After Years";
@@ -318,6 +320,175 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM first, LPAR
   return DefWindowProcW(window, message, first, second);
 }
 
+// The first start: the folder comes without the game, and the player's own WAD makes it (setup\tools\from_wad.py, with the
+// Python and the compiler in setup\). Its messages go to setup-log.txt. Also with --setup, or with WADs dropped on the program.
+enum { SETUP_TEXT = 200, SETUP_BAR, SETUP_CHOOSE, SETUP_LINE = WM_APP, SETUP_END, SETUP_BEGIN, NEEDS_KEY = 3, SETUP_LIMIT = 32000 };
+static wchar_t setup_wads[SETUP_LIMIT], setup_key[MAX_PATH * 2], setup_problem[1024];
+static HANDLE setup_job;
+static int setup_worked;
+
+static int present(const wchar_t *path) { return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES; }
+static int ready(void) { return present(L"bin\\title.dll") && present(L"data\\nand") && present(L"data\\disc\\sys\\main.dol"); }
+
+static void add_wad(const wchar_t *folder, const wchar_t *name) {
+  size_t used = wcslen(setup_wads), length = wcslen(folder);
+  const wchar_t *between = length && folder[length - 1] != L'\\' ? L"\\" : L"";
+  if (used + length + wcslen(name) + 8 < SETUP_LIMIT) swprintf(setup_wads + used, SETUP_LIMIT - used, L" \"%ls%ls%ls\"", folder, between, name);
+}
+
+static int choose_wads(HWND window) {
+  static wchar_t chosen[SETUP_LIMIT];
+  *chosen = 0;
+  OPENFILENAMEW ask = {.lStructSize = sizeof ask, .hwndOwner = window, .lpstrFilter = L"Wii titles (*.wad)\0*.wad\0", .lpstrFile = chosen, .nMaxFile = SETUP_LIMIT,
+                       .lpstrTitle = L"Choose the game's WAD (and the DLC's, with Ctrl)", .Flags = OFN_ALLOWMULTISELECT | OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY};
+  if (!GetOpenFileNameW(&ask)) return 0;
+  *setup_wads = 0;
+  const wchar_t *name = chosen + wcslen(chosen) + 1;
+  if (!*name) add_wad(L"", chosen);  // Only one: its whole path. Otherwise the folder and then each name.
+  for (; *name; name += wcslen(name) + 1) add_wad(chosen, name);
+  return 1;
+}
+
+static int choose_key(HWND window) {
+  MessageBoxW(window, L"The WAD is encrypted, and the Wii's common key wasn't found.\n\nChoose your common-key.bin (16 bytes) or the keys.bin that BootMii makes. "
+              L"Next time, if it's beside the WAD it's found by itself.", NAME, MB_ICONINFORMATION);
+  OPENFILENAMEW ask = {.lStructSize = sizeof ask, .hwndOwner = window, .lpstrFilter = L"Keys (*.bin)\0*.bin\0", .lpstrFile = setup_key, .nMaxFile = MAX_PATH * 2,
+                       .lpstrTitle = L"Choose the common key", .Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY};
+  *setup_key = 0;
+  return GetOpenFileNameW(&ask);
+}
+
+static DWORD WINAPI run_setup(void *given) {
+  HWND window = given;
+  static wchar_t command[SETUP_LIMIT + 2048];
+  swprintf(command, sizeof command / sizeof *command, L"\"setup\\python\\python.exe\" -X utf8 -u setup\\tools\\from_wad.py --replace --game .%ls%ls%ls%ls",
+           *setup_key ? L" --key \"" : L"", setup_key, *setup_key ? L"\"" : L"", setup_wads);
+  SECURITY_ATTRIBUTES inherit = {sizeof inherit, 0, TRUE};
+  HANDLE from = 0, to = 0;
+  DWORD code = 1;
+  wcscpy(setup_problem, L"Can't start setup\\python\\python.exe. Was the whole folder extracted?");
+  if (!CreatePipe(&from, &to, &inherit, 0)) goto end;
+  SetHandleInformation(from, HANDLE_FLAG_INHERIT, 0);
+  STARTUPINFOW start = {.cb = sizeof start, .dwFlags = STARTF_USESTDHANDLES, .hStdOutput = to, .hStdError = to};
+  PROCESS_INFORMATION made;
+  int started = CreateProcessW(L"setup\\python\\python.exe", command, 0, 0, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, 0, 0, &start, &made);
+  CloseHandle(to);
+  if (!started) { CloseHandle(from); goto end; }
+  AssignProcessToJobObject(setup_job, made.hProcess);  // So the compilers end with the window.
+  ResumeThread(made.hThread);
+  FILE *log = _wfopen(L"setup-log.txt", L"wb");
+  char line[1000], byte;
+  int length = 0;
+  DWORD got;
+  *setup_problem = 0;
+  while (ReadFile(from, &byte, 1, &got, 0) && got) {
+    if (log) fputc(byte, log);
+    if (byte != '\r' && byte != '\n') { if (length < (int)sizeof line - 1) line[length++] = byte; continue; }
+    line[length] = 0;
+    if (length) {
+      wchar_t *text = calloc(sizeof line, sizeof *text);
+      if (text) {
+        MultiByteToWideChar(CP_UTF8, 0, line, -1, text, sizeof line);
+        if (!wcsncmp(text, L"stop: ", 6)) swprintf(setup_problem, 1024, L"%ls", text + 6);
+        if (!PostMessageW(window, SETUP_LINE, 0, (LPARAM)text)) free(text);
+      }
+    }
+    length = 0;
+  }
+  if (log) fclose(log);
+  WaitForSingleObject(made.hProcess, INFINITE);
+  GetExitCodeProcess(made.hProcess, &code);
+  CloseHandle(made.hThread), CloseHandle(made.hProcess), CloseHandle(from);
+end:
+  PostMessageW(window, SETUP_END, code, 0);
+  return 0;
+}
+
+static LRESULT CALLBACK on_setup_message(HWND window, UINT message, WPARAM first, LPARAM second) {
+  static int working;
+  static const wchar_t welcome[] = L"To play you need your own copy of the game: its WAD, American version (WF4E).\n\n"
+                                   L"If you also have the DLC's WAD, choose both at once, holding Ctrl.\n\nThe game is made from it here, only this time. It takes a few minutes.";
+  switch (message) {
+  case WM_CREATE:
+    working = 0;
+    add(window, L"STATIC", welcome, SS_NOPREFIX, 24, 20, 412, 130, SETUP_TEXT);
+    add(window, PROGRESS_CLASSW, 0, 0, 24, 158, 412, 18, SETUP_BAR);
+    add(window, L"BUTTON", L"&Choose the WAD...", BS_DEFPUSHBUTTON | WS_TABSTOP, 24, 192, 412, 40, SETUP_CHOOSE);
+    SetFocus(GetDlgItem(window, SETUP_CHOOSE));
+    if (*setup_wads) PostMessageW(window, SETUP_BEGIN, 0, 0);
+    return 0;
+  case SETUP_BEGIN: {
+    working = 1;
+    EnableWindow(GetDlgItem(window, SETUP_CHOOSE), FALSE);
+    SetDlgItemTextW(window, SETUP_TEXT, L"Reading the WAD...");
+    SendDlgItemMessageW(window, SETUP_BAR, PBM_SETPOS, 0, 0);
+    HANDLE thread = CreateThread(0, 0, run_setup, window, 0, 0);
+    if (thread) CloseHandle(thread);
+    else PostMessageW(window, SETUP_END, 1, 0);
+    return 0;
+  }
+  case SETUP_LINE: {
+    wchar_t *text = (wchar_t *)second;
+    int done, all;
+    if (swscanf(text, L" compiled %d of %d", &done, &all) == 2) {
+      SendDlgItemMessageW(window, SETUP_BAR, PBM_SETRANGE32, 0, all);
+      SendDlgItemMessageW(window, SETUP_BAR, PBM_SETPOS, (WPARAM)done, 0);
+    } else if (wcsncmp(text, L"stop: ", 6)) SetDlgItemTextW(window, SETUP_TEXT, text);
+    free(text);
+    return 0;
+  }
+  case SETUP_END:
+    working = 0;
+    if (!first && ready()) { setup_worked = 1, DestroyWindow(window); return 0; }
+    EnableWindow(GetDlgItem(window, SETUP_CHOOSE), TRUE);
+    SetDlgItemTextW(window, SETUP_TEXT, welcome);
+    SendDlgItemMessageW(window, SETUP_BAR, PBM_SETPOS, 0, 0);
+    if (first == NEEDS_KEY) { if (choose_key(window)) PostMessageW(window, SETUP_BEGIN, 0, 0); return 0; }
+    *setup_key = 0;
+    wchar_t text[1200];
+    swprintf(text, 1200, L"The game couldn't be made.\n\n%ls\n\nThe details are in setup-log.txt.", *setup_problem ? setup_problem : L"It stopped without saying why.");
+    fail(window, text);
+    return 0;
+  case WM_CTLCOLORSTATIC: SetBkMode((HDC)first, TRANSPARENT); return (LRESULT)GetSysColorBrush(COLOR_BTNFACE);
+  case WM_COMMAND:
+    if (LOWORD(first) == SETUP_CHOOSE && !working && choose_wads(window)) PostMessageW(window, SETUP_BEGIN, 0, 0);
+    if (LOWORD(first) == IDCANCEL) SendMessageW(window, WM_CLOSE, 0, 0);
+    return 0;
+  case WM_CLOSE:
+    if (working && MessageBoxW(window, L"Stop making the game?", NAME, MB_YESNO | MB_ICONQUESTION) != IDYES) return 0;
+    DestroyWindow(window);
+    return 0;
+  }
+  return DefWindowProcW(window, message, first, second);
+}
+
+// Returns 1 if the game can be played.
+static int setup(HINSTANCE instance) {
+  if (!present(L"setup\\tools\\from_wad.py")) return !fail(0, L"The game isn't here, nor what makes it (the setup folder). Extract the whole download again.");
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE};
+  setup_job = CreateJobObjectW(0, 0);
+  SetInformationJobObject(setup_job, JobObjectExtendedLimitInformation, &limits, sizeof limits);
+  WNDCLASSW kind = {.lpfnWndProc = on_setup_message, .hInstance = instance, .hCursor = LoadCursorW(0, (LPCWSTR)IDC_ARROW),
+                    .hbrBackground = GetSysColorBrush(COLOR_BTNFACE), .lpszClassName = L"ff4tay-setup", .hIcon = LoadIconW(0, (LPCWSTR)IDI_APPLICATION)};
+  RegisterClassW(&kind);
+  DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+  RECT size = {0, 0, at(460), at(252)};
+  AdjustWindowRect(&size, style, FALSE);
+  int width = size.right - size.left, height = size.bottom - size.top;
+  HWND window = CreateWindowExW(0, kind.lpszClassName, NAME, style, (GetSystemMetrics(SM_CXSCREEN) - width) / 2,
+                                (GetSystemMetrics(SM_CYSCREEN) - height) / 2, width, height, 0, 0, instance, 0);
+  if (!window) return !fail(0, L"Can't create the window.");
+  ShowWindow(window, SW_SHOWNORMAL);
+  MSG message;
+  while (IsWindow(window) && GetMessageW(&message, 0, 0, 0) > 0) {
+    if (IsDialogMessageW(window, &message)) continue;
+    TranslateMessage(&message);
+    DispatchMessageW(&message);
+  }
+  CloseHandle(setup_job);
+  return setup_worked || ready();
+}
+
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int show) {
   (void)previous;
   static wchar_t folder[32768];
@@ -328,7 +499,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
   if (!GetFullPathNameW(L"settings.ini", 32768, options_file, 0)) return fail(0, L"Can't open the game's folder.");
   CreateMutexW(0, FALSE, L"Local\\ff4tay-recomp");
   if (GetLastError() == ERROR_ALREADY_EXISTS) return fail(0, L"The game is already running.");
-  if (wcsstr(arguments, L"--play") || wcsstr(arguments, L"--jugar")) return play(0);  // For a shortcut that skips the window.
 
   INITCOMMONCONTROLSEX controls = {sizeof controls, ICC_STANDARD_CLASSES | ICC_BAR_CLASSES | ICC_LISTVIEW_CLASSES};
   InitCommonControlsEx(&controls);
@@ -336,6 +506,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
   dpi = GetDeviceCaps(screen, LOGPIXELSY);
   ReleaseDC(0, screen);
   font = CreateFontW(-at(15), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+  int count = 0, again = wcsstr(arguments, L"--setup") != 0;
+  wchar_t **words = CommandLineToArgvW(GetCommandLineW(), &count);
+  for (int i = 1; words && i < count; i++) {
+    size_t length = wcslen(words[i]);
+    if (length > 4 && !_wcsicmp(words[i] + length - 4, L".wad")) add_wad(L"", words[i]), again = 1;
+  }
+  if ((again || !ready()) && !setup(instance)) return 0;
+  if (wcsstr(arguments, L"--play") || wcsstr(arguments, L"--jugar")) return play(0);  // For a shortcut that skips the window.
   WNDCLASSW kind = {.lpfnWndProc = on_message, .hInstance = instance, .hCursor = LoadCursorW(0, (LPCWSTR)IDC_ARROW),
                     .hbrBackground = GetSysColorBrush(COLOR_BTNFACE), .lpszClassName = L"ff4tay-launcher", .hIcon = LoadIconW(0, (LPCWSTR)IDI_APPLICATION)};
   RegisterClassW(&kind);

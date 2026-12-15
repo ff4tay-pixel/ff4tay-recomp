@@ -8,6 +8,7 @@ left out, as each tale keeps many of the one before it.
 btl/form.bin: 1024 offsets (little-endian), then for each formation a count and 7 bytes per enemy, its number first.
 A map (fmp/mpk.dat) has its encounters after the walls: a count and 4 bytes each, the formation last. 0x50 in an event is a battle.
 wld/data/W_Encount.ewb ends with a count of groups: number (2), count, and 6 bytes per formation, the formation last.
+Edward's Tale has an ene/monster.dat of its own: what changes there in its enemies is written too.
 """
 import glob
 import os
@@ -42,7 +43,7 @@ def files(data):
     for k in range(int.from_bytes(index[:4], 'little')):
         name, length, block, _, at, size = struct.unpack('<6I', index[4 + 24 * k:28 + 24 * k])
         name = index[name:name + length].decode('latin1')
-        if name in ('btl/form.bin', 'fmp/mpidx.dat', 'fmp/mpk.dat', 'wld/data/W_Encount.ewb'):
+        if name in ('btl/form.bin', 'fmp/mpidx.dat', 'fmp/mpk.dat', 'wld/data/W_Encount.ewb', 'ene/monster.dat'):
             found[name] = portraits.lz(data, block)[at:at + size]
     return found
 
@@ -108,6 +109,26 @@ def enemies(tale):
     return out
 
 
+def records(data):
+    """ene/monster.dat: a count, and for each enemy its Japanese name (length first) and 45 bytes."""
+    at, out = 2, []
+    for _ in range(struct.unpack('<H', data[:2])[0]):
+        at += 1 + data[at]
+        out.append(data[at:at + 45])
+        at += 45
+    return out
+
+
+def changes_of_edward():
+    """(enemy, gil, the four drops) of those that aren't as in the other tales. Nothing else may change."""
+    everyone, his = records(files(archive('res.bin'))['ene/monster.dat']), records(files(archive('data_gil.bin'))['ene/monster.dat'])
+    for e in enemies('gil'):
+        if his[e] != everyone[e]:
+            if his[e][:9] + his[e][13:30] + his[e][38:] != everyone[e][:9] + everyone[e][13:30] + everyone[e][38:]:
+                raise SystemExit('enemy %d of Edward changes in something else' % e)
+            yield (e,) + struct.unpack('<I', his[e][9:13]) + struct.unpack('<4h', his[e][30:38])
+
+
 if __name__ == '__main__':
     text = '// The enemies of each tale, by the number of the tale and theirs. Made by tools/bestiary_lists.py of ff4tay-recomp.\n'
     for tale in TALES:
@@ -117,4 +138,6 @@ if __name__ == '__main__':
         text += 'static const int16_t of_%s[] = {\n%s};\n' % (tale, ',\n'.join(lines))
         print(tale, len(numbers) - 1)
     text += 'static const int16_t *const of_tale[] = {%s};\n' % ', '.join('of_' + t for t in TALES)
+    text += '// What changes in Edward\'s Tale, which has its own table: the gil and the items left.\n'
+    text += 'static const struct { int16_t enemy; int32_t gil; int16_t drops[4]; } of_edward[] = {\n%s};\n' % ',\n'.join('  {%d, %d, {%d, %d, %d, %d}}' % c for c in changes_of_edward())
     open(sys.argv[1], 'w', newline='\n').write(text)

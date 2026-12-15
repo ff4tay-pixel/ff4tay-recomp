@@ -57,10 +57,10 @@ index 3c5e6c9..6b6afcb 100644
  // it was full, how often the DMA's clock let time go, and the least and most it held
 diff --git a/recomp/runtime/bestiary.c b/recomp/runtime/bestiary.c
 new file mode 100644
-index 0000000..eec6501
+index 0000000..7f1c661
 --- /dev/null
 +++ b/recomp/runtime/bestiary.c
-@@ -0,0 +1,322 @@
+@@ -0,0 +1,352 @@
 +// The bestiary: see bestiary.h. What's been beaten is kept in bestiary.txt, beside the options' file, a line for each
 +// enemy: the tale, the enemy's number and how many times. It's apart from the saved games, and the same for all of them.
 +#include <pthread.h>
@@ -78,11 +78,13 @@ index 0000000..eec6501
 +                                         "The Lunarians' Tale", "The Crystals, Part 1", "The Crystals, Part 2", "The Crystals, Part 3", "The Crystals, Part 4"};
 +
 +static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-+static int times[TALES][MOST_ENEMIES], tale = NO_TALE, was_read;
++static int times[TALES][MOST_ENEMIES], playing = NO_TALE, was_read;
 +static BestiaryEnemy enemies[MOST_ENEMIES];
 +static int enemy_count;
-+static int listed[MOST_ENEMIES], listed_count;  // This tale's enemies, those called the same together.
-+static int row_start[MOST_ENEMIES + 1], row_count;
++static char items_named[ITEMS][BESTIARY_NAME];
++typedef struct { int listed[MOST_ENEMIES], listed_count, row_start[MOST_ENEMIES + 1], row_count; } Tale;  // Those called the same are together.
++static Tale tales[TALES], *shown = tales;
++enum { EDWARD = 6 };
 +
 +static const char *file_name(void) {
 +  static char path[1024];
@@ -122,17 +124,18 @@ index 0000000..eec6501
 +  if (rename(apart, path)) fprintf(stderr, "bestiary: can't write %s\n", path);
 +}
 +
-+static void add(int enemy) {
++static void add(Tale *tale, int enemy) {
++  int *listed = tale->listed, *row_start = tale->row_start, row_count = tale->row_count;
 +  if (enemy < 0 || enemy >= enemy_count || !enemies[enemy].name[0]) return;
-+  for (int i = 0; i < listed_count; i++) if (listed[i] == enemy) return;
++  for (int i = 0; i < tale->listed_count; i++) if (listed[i] == enemy) return;
 +  int row = 0;
 +  while (row < row_count && strcmp(enemies[listed[row_start[row]]].name, enemies[enemy].name)) row++;
-+  int at = row < row_count ? row_start[row + 1] : listed_count;
-+  memmove(&listed[at + 1], &listed[at], (size_t)(listed_count - at) * sizeof *listed);
-+  listed[at] = enemy, listed_count++;
-+  if (row == row_count) row_start[row_count++] = at;
++  int at = row < row_count ? row_start[row + 1] : tale->listed_count;
++  memmove(&listed[at + 1], &listed[at], (size_t)(tale->listed_count - at) * sizeof *listed);
++  listed[at] = enemy, tale->listed_count++;
++  if (row == row_count) row_start[row_count++] = at, tale->row_count = row_count;
 +  else for (int r = row + 1; r < row_count; r++) row_start[r]++;
-+  row_start[row_count] = listed_count;
++  row_start[row_count] = tale->listed_count;
 +}
 +
 +static int number(uint32_t (*byte)(uint32_t), uint32_t at, int bytes) {
@@ -151,12 +154,17 @@ index 0000000..eec6501
 +  out[used] = 0;
 +}
 +
++static void name_item(char *out, int item) { snprintf(out, BESTIARY_NAME, "%s", item > 0 && item < ITEMS ? items_named[item] : ""); }
++
++// Edward's Tale has a table of its own, shorter, so the one kept is the other: the game reads it as it starts. What changes in
++// his is in of_edward.
 +void bestiary_load(uint32_t new_tale, uint32_t from, uint32_t count, uint32_t items, uint32_t (*byte)(uint32_t)) {
 +  pthread_mutex_lock(&lock);
 +  if (!was_read) read_file();
-+  tale = NO_TALE, listed_count = row_count = enemy_count = 0;
-+  if (new_tale < TALES && from && items) {
-+    enemy_count = count < MOST_ENEMIES ? (int)count : MOST_ENEMIES;
++  playing = new_tale < TALES ? (int)new_tale : NO_TALE;
++  if (from && items && count <= MOST_ENEMIES && (int)count > enemy_count) {
++    enemy_count = (int)count;
++    for (int i = 1; i < ITEMS; i++) letters(byte, items + (uint32_t)i * ITEM_BYTES + ITEM_NAME, NAME_BYTES, items_named[i]);
 +    for (int i = 0; i < enemy_count; i++) {
 +      uint32_t at = from + (uint32_t)i * ENEMY_BYTES;
 +      BestiaryEnemy *enemy = &enemies[i];
@@ -167,47 +175,69 @@ index 0000000..eec6501
 +      enemy->boss = (number(byte, at + 0x48, 1) & 6) != 0, enemy->races = number(byte, at + 0x49, 1), enemy->resists = number(byte, at + 0x4a, 1), enemy->weak = number(byte, at + 0x4b, 1);
 +      enemy->picture = number(byte, at + 0x5a, 2), enemy->palette = number(byte, at + 0x5c, 2);
 +      enemy->drop_chance = (int8_t)number(byte, at + 0x50, 1);
-+      for (int d = 0; d < BESTIARY_DROPS; d++) {
-+        int item = number(byte, at + 0x52 + 2 * (uint32_t)d, 2);
-+        enemy->drops[d][0] = 0;
-+        if (item > 0 && item < ITEMS) letters(byte, items + (uint32_t)item * ITEM_BYTES + ITEM_NAME, NAME_BYTES, enemy->drops[d]);
-+      }
++      for (int d = 0; d < BESTIARY_DROPS; d++) name_item(enemy->drops[d], number(byte, at + 0x52 + 2 * (uint32_t)d, 2));
 +    }
-+    tale = (int)new_tale;
-+    for (const int16_t *enemy = of_tale[tale]; *enemy >= 0; enemy++) add(*enemy);
-+    for (int i = 0; i < enemy_count; i++) if (times[tale][i]) add(i);
++    for (int t = 0; t < TALES; t++) {
++      tales[t].listed_count = tales[t].row_count = 0;
++      for (const int16_t *enemy = of_tale[t]; *enemy >= 0; enemy++) add(&tales[t], *enemy);
++      for (int i = 0; i < enemy_count; i++) if (times[t][i]) add(&tales[t], i);
++    }
 +  }
 +  pthread_mutex_unlock(&lock);
 +}
 +
 +void bestiary_beaten(uint32_t enemy) {
 +  pthread_mutex_lock(&lock);
-+  if (tale != NO_TALE && enemy < (uint32_t)enemy_count) {
-+    times[tale][enemy]++;
-+    add((int)enemy);
++  if (playing != NO_TALE && enemy < (uint32_t)enemy_count) {
++    times[playing][enemy]++;
++    add(&tales[playing], (int)enemy);
 +    write_file();
 +  }
 +  pthread_mutex_unlock(&lock);
 +}
 +
-+const char *bestiary_tale(void) {
++int bestiary_tales(void) {
 +  pthread_mutex_lock(&lock);
-+  const char *name = tale == NO_TALE ? 0 : names[tale];
++  int count = enemy_count ? TALES : 0;
 +  pthread_mutex_unlock(&lock);
-+  return name;
++  return count;
 +}
 +
++int bestiary_playing(void) {
++  pthread_mutex_lock(&lock);
++  int tale = playing == NO_TALE ? 0 : playing;
++  pthread_mutex_unlock(&lock);
++  return tale;
++}
++
++void bestiary_show(int tale) {
++  pthread_mutex_lock(&lock);
++  if (tale >= 0 && tale < TALES) shown = &tales[tale];
++  pthread_mutex_unlock(&lock);
++}
++
++const char *bestiary_tale(int tale) { return tale >= 0 && tale < TALES ? names[tale] : ""; }
++
 +// These are called with the lock held.
-+static int is_known(int at) { return times[tale][listed[at]] > 0; }
++static int times_of(int at) { return times[shown - tales][shown->listed[at]]; }
++static int is_known(int at) { return times_of(at) > 0; }
 +static int first_known(int row) {
-+  for (int i = row_start[row]; i < row_start[row + 1]; i++) if (is_known(i)) return i;
++  for (int i = shown->row_start[row]; i < shown->row_start[row + 1]; i++) if (is_known(i)) return i;
 +  return -1;
 +}
-+static void copy(int at, BestiaryEnemy *out) { *out = enemies[listed[at]], out->times = times[tale][listed[at]]; }
++static void copy(int at, BestiaryEnemy *out) {
++  int enemy = shown->listed[at];
++  *out = enemies[enemy], out->times = times_of(at);
++  for (size_t i = 0; shown - tales == EDWARD && i < sizeof of_edward / sizeof *of_edward; i++) {
++    if (of_edward[i].enemy != enemy) continue;
++    out->gil = of_edward[i].gil;
++    for (int d = 0; d < BESTIARY_DROPS; d++) name_item(out->drops[d], of_edward[i].drops[d]);
++  }
++}
 +
 +int bestiary_rows(void) {
 +  pthread_mutex_lock(&lock);
-+  int rows = row_count;
++  int rows = shown->row_count;
 +  pthread_mutex_unlock(&lock);
 +  return rows;
 +}
@@ -215,14 +245,14 @@ index 0000000..eec6501
 +int bestiary_rows_known(void) {
 +  int known = 0;
 +  pthread_mutex_lock(&lock);
-+  for (int row = 0; row < row_count; row++) known += first_known(row) >= 0;
++  for (int row = 0; row < shown->row_count; row++) known += first_known(row) >= 0;
 +  pthread_mutex_unlock(&lock);
 +  return known;
 +}
 +
 +int bestiary_row(int row, BestiaryEnemy *out) {
 +  pthread_mutex_lock(&lock);
-+  int at = row >= 0 && row < row_count ? first_known(row) : -1;
++  int at = row >= 0 && row < shown->row_count ? first_known(row) : -1;
 +  if (at >= 0) copy(at, out);
 +  pthread_mutex_unlock(&lock);
 +  return at >= 0;
@@ -231,7 +261,7 @@ index 0000000..eec6501
 +int bestiary_first(int row) {
 +  int known = 0;
 +  pthread_mutex_lock(&lock);
-+  for (int i = 0; row < row_count && i < row_start[row]; i++) known += is_known(i);
++  for (int i = 0; row < shown->row_count && i < shown->row_start[row]; i++) known += is_known(i);
 +  pthread_mutex_unlock(&lock);
 +  return known;
 +}
@@ -239,7 +269,7 @@ index 0000000..eec6501
 +int bestiary_known(void) {
 +  int known = 0;
 +  pthread_mutex_lock(&lock);
-+  for (int i = 0; i < listed_count; i++) known += is_known(i);
++  for (int i = 0; i < shown->listed_count; i++) known += is_known(i);
 +  pthread_mutex_unlock(&lock);
 +  return known;
 +}
@@ -247,7 +277,7 @@ index 0000000..eec6501
 +int bestiary_enemy(int wanted, BestiaryEnemy *out) {
 +  int found = 0;
 +  pthread_mutex_lock(&lock);
-+  for (int row = 0; row < row_count; row++) for (int i = row_start[row]; i < row_start[row + 1]; i++) {
++  for (int row = 0; row < shown->row_count; row++) for (int i = shown->row_start[row]; i < shown->row_start[row + 1]; i++) {
 +    if (is_known(i) && !wanted--) copy(i, out), found = row;
 +  }
 +  pthread_mutex_unlock(&lock);
@@ -385,11 +415,11 @@ index 0000000..eec6501
 +}
 diff --git a/recomp/runtime/bestiary.h b/recomp/runtime/bestiary.h
 new file mode 100644
-index 0000000..fcaf8c7
+index 0000000..b797a2f
 --- /dev/null
 +++ b/recomp/runtime/bestiary.h
-@@ -0,0 +1,34 @@
-+// The enemies of the tale being played, for the options: those beaten show what the game's own records say of them.
+@@ -0,0 +1,37 @@
++// The enemies of each tale, for the options: those beaten show what the game's own records say of them.
 +// The game's thread fills it; the window's and the drawing thread ask.
 +#pragma once
 +#include <stddef.h>
@@ -407,7 +437,10 @@ index 0000000..fcaf8c7
 +void bestiary_load(uint32_t tale, uint32_t enemies, uint32_t count, uint32_t items, uint32_t (*byte)(uint32_t));
 +void bestiary_beaten(uint32_t enemy);
 +
-+const char *bestiary_tale(void);  // Its name, or 0 before a tale is loaded.
++int bestiary_tales(void);  // How many there are, or 0 before the game has read its enemies.
++int bestiary_playing(void);  // The one being played.
++void bestiary_show(int tale);  // The one that those below are about.
++const char *bestiary_tale(int tale);
 +int bestiary_rows(void);  // The names in this tale: enemies called the same are one row.
 +int bestiary_rows_known(void);
 +int bestiary_row(int row, BestiaryEnemy *out);  // Whether it's been beaten; if not, out isn't touched.
@@ -425,10 +458,10 @@ index 0000000..fcaf8c7
 +void bestiary_picture_give(int picture, const uint8_t *file, size_t size);  // With no bytes, there's no such file.
 diff --git a/recomp/runtime/bestiary_lists.h b/recomp/runtime/bestiary_lists.h
 new file mode 100644
-index 0000000..e11e0be
+index 0000000..cbc86a4
 --- /dev/null
 +++ b/recomp/runtime/bestiary_lists.h
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,78 @@
 +// The enemies of each tale, by the number of the tale and theirs. Made by tools/bestiary_lists.py of ff4tay-recomp.
 +static const int16_t of_pro[] = {
 +  0, 3, 2, 7, 4, 10, 8, 20, 34, 37, 36, 85, 86, 27, 31, 40, 46, 47, 93, 48, 35, 50, 15, 43,
@@ -490,6 +523,23 @@ index 0000000..e11e0be
 +static const int16_t of_endD[] = {
 +  575, -1};
 +static const int16_t *const of_tale[] = {of_pro, of_ryd, of_yan, of_pal, of_edg, of_pol, of_gil, of_cai, of_gol, of_endA, of_endB, of_endC, of_endD};
++// What changes in Edward's Tale, which has its own table: the gil and the items left.
++static const struct { int16_t enemy; int32_t gil; int16_t drops[4]; } of_edward[] = {
++  {11, 20, {206, 431, 206, 426}},
++  {12, 22, {206, 431, 221, 426}},
++  {42, 40, {119, 431, 207, 426}},
++  {1, 30, {213, 431, 213, 213}},
++  {26, 46, {219, 431, 220, 226}},
++  {37, 61, {206, 431, 206, 206}},
++  {56, 98, {219, 431, 426, 426}},
++  {61, 126, {219, 431, 426, 426}},
++  {55, 101, {119, 431, 431, 426}},
++  {43, 63, {206, 431, 206, 207}},
++  {404, 6000, {75, 163, 163, 163}},
++  {405, 4000, {86, 176, 177, 192}},
++  {406, 2000, {206, 206, 206, 206}},
++  {407, 3000, {206, 206, 206, 206}},
++  {408, 5000, {206, 206, 206, 175}}};
 diff --git a/recomp/runtime/console.c b/recomp/runtime/console.c
 index e03899f..90496a8 100644
 --- a/recomp/runtime/console.c
@@ -1977,10 +2027,10 @@ index 0000000..65d9767
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..97dbb51
+index 0000000..153d2a3
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,713 @@
+@@ -0,0 +1,732 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and blue.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -2001,7 +2051,7 @@ index 0000000..97dbb51
 +// Measured in the pixels the game's menus are made of: 400 by 228 to the screen.
 +enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, UNDER = 6, ROW = 14, PADDING = 8, GAP = 2, LINE = 11 };
 +enum { FILTER, SATURATION, RESOLUTION, TEXT, VOLUME, FULL, CONTROLS, BESTIARY, MODS, RESTART, CLOSE, ROWS };
-+enum { PAGE_OPTIONS, PAGE_GROUPS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS, PAGE_BESTIARY, PAGE_ENEMY };  // Groups: the kinds of mods.
++enum { PAGE_OPTIONS, PAGE_GROUPS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS, PAGE_TALES, PAGE_BESTIARY, PAGE_ENEMY };  // Groups: the kinds of mods.
 +enum { SOUND_MENU = 0, SOUND_REFUSED = 0x7d };  // The game's: the first as the hand moves, and to accept and go back.
 +enum { NO, YES, ANSWERS, ROWS_SEEN = 8, MOST_MODS = 64, MOD_NOTE_LINES = 3 };
 +enum { CELL = 24, CELLS = 21, SHEET = 512, LETTERS = 224, HAND = 36, STEP = 10, MOST_SATURATION = 200, MOST_VOLUME = 100 };
@@ -2018,7 +2068,7 @@ index 0000000..97dbb51
 +static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 +static int shown, page, row, first_row, full, scale, restart_wanted, close_wanted;
 +static int hd_text = -1, started_hd_text;  // The larger letters, one of the folders of WII_RECOMP_TEXTURES.
-+static int enemy;  // The one shown, of those beaten.
++static int tale, enemy;  // The ones shown. The enemy, of those beaten.
 +static int on_pad, waiting_for;  // In the controls: the column, and whether the chosen one waits for its new key or button.
 +static double waiting_until;
 +
@@ -2176,6 +2226,7 @@ index 0000000..97dbb51
 +static int page_rows(void);
 +static void change(int way) {
 +  char word[16];
++  if (page == PAGE_TALES) return;
 +  if (page == PAGE_BESTIARY) {  // A whole page of names.
 +    int last = page_rows() - 1;
 +    row = row + way * ROWS_SEEN < 0 ? 0 : row + way * ROWS_SEEN > last ? last : row + way * ROWS_SEEN;
@@ -2222,6 +2273,7 @@ index 0000000..97dbb51
 +  case PAGE_GROUPS: return group_count();
 +  case PAGE_MODS: return group_start(group + 1) - group_start(group);
 +  case PAGE_CONTROLS: return CONTROL_ROWS;
++  case PAGE_TALES: return bestiary_tales();
 +  case PAGE_BESTIARY: return bestiary_rows();
 +  case PAGE_ENEMY: return 1;
 +  default: return ANSWERS;
@@ -2232,19 +2284,20 @@ index 0000000..97dbb51
 +static void go_to(int new_page, int new_row) { page = new_page, row = new_row, first_row = 0; }
 +
 +static int asks(void) { return page == PAGE_RESTART || page == PAGE_CLOSE; }
-+static int row_of_page(void) { return page == PAGE_GROUPS ? MODS : page == PAGE_CONTROLS ? CONTROLS : page == PAGE_BESTIARY ? BESTIARY : page == PAGE_RESTART ? RESTART : CLOSE; }
++static int row_of_page(void) { return page == PAGE_GROUPS ? MODS : page == PAGE_CONTROLS ? CONTROLS : page == PAGE_TALES ? BESTIARY : page == PAGE_RESTART ? RESTART : CLOSE; }
 +
 +// What the A button has nothing to show for.
 +static int refused(void) {
 +  BestiaryEnemy unused;
-+  if (page == PAGE_OPTIONS) return (row == MODS && !mod_count) || (row == BESTIARY && !bestiary_rows());
++  if (page == PAGE_OPTIONS) return (row == MODS && !mod_count) || (row == BESTIARY && !bestiary_tales());
 +  return page == PAGE_BESTIARY && !bestiary_row(row, &unused);
 +}
 +
 +static void accept(void) {
 +  if (refused() || page == PAGE_ENEMY) return;
 +  if (page == PAGE_OPTIONS && row == MODS) go_to(PAGE_GROUPS, 0);
-+  else if (page == PAGE_OPTIONS && row == BESTIARY) go_to(PAGE_BESTIARY, 0);
++  else if (page == PAGE_OPTIONS && row == BESTIARY) go_to(PAGE_TALES, bestiary_playing());
++  else if (page == PAGE_TALES) tale = row, bestiary_show(tale), go_to(PAGE_BESTIARY, 0);
 +  else if (page == PAGE_BESTIARY) enemy = bestiary_first(row), go_to(PAGE_ENEMY, 0);
 +  else if (page == PAGE_GROUPS) group = row, go_to(PAGE_MODS, 0);
 +  else if (page == PAGE_OPTIONS && row == CONTROLS) go_to(PAGE_CONTROLS, 0), on_pad = 0;
@@ -2264,12 +2317,13 @@ index 0000000..97dbb51
 +  pthread_mutex_lock(&lock);
 +  if (shown) {
 +    full = fullscreen;
-+    int rows = page_rows(), across = (button & (BUTTON_LEFT | BUTTON_RIGHT)) && page != PAGE_GROUPS;
++    int rows = page_rows(), across = (button & (BUTTON_LEFT | BUTTON_RIGHT)) && page != PAGE_GROUPS && page != PAGE_TALES;
 +    if ((button & BUTTON_A) && refused()) mods_play(SOUND_REFUSED);
 +    else if ((button & (BUTTON_A | BUTTON_B | BUTTON_UP | BUTTON_DOWN)) || (across && !asks() && (page != PAGE_OPTIONS || row < CONTROLS))) mods_play(SOUND_MENU);
 +    if (button & BUTTON_B) {
 +      if (page == PAGE_OPTIONS) close_screen();
 +      else if (page == PAGE_MODS) go_to(PAGE_GROUPS, group);
++      else if (page == PAGE_BESTIARY) go_to(PAGE_TALES, tale);
 +      else if (page == PAGE_ENEMY) {
 +        BestiaryEnemy unused;
 +        go_to(PAGE_BESTIARY, bestiary_enemy(enemy, &unused));
@@ -2426,7 +2480,7 @@ index 0000000..97dbb51
 +#define YELLOW 0xff00ffffu
 +enum { NAME_X = 28, VALUE_X = 120, BAR_X = 160, MOD_VALUE_X = 205, GROUP_VALUE_X = 160, MOD_WAITS_X = 235, NOTE_X = 10 };
 +
-+static int heads(void) { return asks() || page == PAGE_CONTROLS || page == PAGE_MODS || page == PAGE_BESTIARY || page == PAGE_ENEMY; }  // A line over the rows: the question, or names.
++static int heads(void) { return asks() || page == PAGE_CONTROLS || page == PAGE_MODS || page == PAGE_TALES || page == PAGE_BESTIARY || page == PAGE_ENEMY; }  // A line over the rows: the question, or names.
 +enum { ENEMY_LINES = 11 };
 +static int rows_seen(void) { return page == PAGE_ENEMY ? ENEMY_LINES : page_rows() < most_seen() ? page_rows() : most_seen(); }
 +static int rows_height(void) { return (rows_seen() + heads()) * ROW + 2 * PADDING; }
@@ -2476,7 +2530,9 @@ index 0000000..97dbb51
 +      for (int m = 0; m < mod_count; m++) on += mods[m].on;
 +      snprintf(text, sizeof text, "%d of %d on", on, mod_count);
 +    } else if (i == BESTIARY) {
-+      if (bestiary_rows()) snprintf(text, sizeof text, "%d of %d beaten", bestiary_rows_known(), bestiary_rows());
++      int beaten = 0, all = 0;
++      for (int t = 0; t < bestiary_tales(); t++) bestiary_show(t), beaten += bestiary_rows_known(), all += bestiary_rows();
++      if (all) snprintf(text, sizeof text, "%d of %d beaten", beaten, all);
 +      else value = "";
 +    } else if (i == CLOSE || i == CONTROLS) value = "";
 +    else value = restart_needed() ? "To apply the changes" : "", color = YELLOW;
@@ -2490,7 +2546,7 @@ index 0000000..97dbb51
 +  case VOLUME: return "Music and sound effects.";
 +  case FULL: return "F11 also changes it.";
 +  case CONTROLS: return "Change the keys and the controller's buttons.";
-+  case BESTIARY: return bestiary_rows() ? "The enemies of this tale." : "Load a game first.";
++  case BESTIARY: return bestiary_tales() ? "The enemies of each tale." : "The game hasn't read its enemies yet.";
 +  case MODS: return "Choose the changes to the game.";
 +  case CLOSE: return "Turns the game off.";
 +  default: return "Starts the game again, with the changes applied.";
@@ -2568,11 +2624,24 @@ index 0000000..97dbb51
 +  return *out ? out : "-";
 +}
 +
++static const char *draw_tales(Canvas *c) {
++  char text[64];
++  text_at(c, NOTE_X, PADDING + 2, "Bestiary", YELLOW);
++  for (int i = 0; i < rows_seen(); i++) {
++    float y = (float)(PADDING + (i + 1) * ROW) + 2;
++    bestiary_show(first_row + i);
++    snprintf(text, sizeof text, "%d of %d", bestiary_rows_known(), bestiary_rows());
++    text_at(c, NAME_X, y, bestiary_tale(first_row + i), WHITE);
++    text_at(c, GROUP_VALUE_X, y, text, WHITE);
++    if (first_row + i == bestiary_playing()) text_at(c, MOD_WAITS_X, y, "Playing", YELLOW);
++  }
++  return "A: See its enemies.";
++}
++
 +static const char *draw_bestiary(Canvas *c) {
 +  char text[64];
-+  const char *tale = bestiary_tale();
 +  BestiaryEnemy one;
-+  text_at(c, NOTE_X, PADDING + 2, tale ? tale : "", YELLOW);
++  text_at(c, NOTE_X, PADDING + 2, bestiary_tale(tale), YELLOW);
 +  snprintf(text, sizeof text, "%d of %d", bestiary_rows_known(), bestiary_rows());
 +  text_at(c, WIDTH - NOTE_X - text_width(text), PADDING + 2, text, YELLOW);
 +  for (int i = 0; i < rows_seen(); i++) {
@@ -2664,7 +2733,7 @@ index 0000000..97dbb51
 +  float under = (float)(rows_height() + GAP);
 +  window_at(c, 0, (float)rows_height());
 +  window_at(c, under, (float)note_height());
-+  const char *note = page == PAGE_OPTIONS ? draw_options(c) : page == PAGE_GROUPS ? draw_groups(c) : page == PAGE_MODS ? draw_mods(c) : page == PAGE_CONTROLS ? draw_controls(c) : page == PAGE_BESTIARY ? draw_bestiary(c) : page == PAGE_ENEMY ? draw_enemy(c) : draw_question(c);
++  const char *note = page == PAGE_OPTIONS ? draw_options(c) : page == PAGE_GROUPS ? draw_groups(c) : page == PAGE_MODS ? draw_mods(c) : page == PAGE_CONTROLS ? draw_controls(c) : page == PAGE_TALES ? draw_tales(c) : page == PAGE_BESTIARY ? draw_bestiary(c) : page == PAGE_ENEMY ? draw_enemy(c) : draw_question(c);
 +  note_at(c, NOTE_X, under + 7, WIDTH - 2 * NOTE_X - 45, page == PAGE_MODS ? MOD_NOTE_LINES : 1, note);
 +  text_at(c, WIDTH - NOTE_X - text_width(back), under + (float)note_height() - 17, back, YELLOW);
 +  if (page == PAGE_ENEMY) return;

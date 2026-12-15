@@ -23,7 +23,7 @@ static uint8_t*tga(const char*n,int w,int b){FILE*i=fopen(n,"rb");uint8_t*r=mall
 int main(int c,char**a){(void)c;uint8_t*o=tga(a[1],512,4),*h=tga(a[2],2048,1),*m=tga(a[3],36,4);
  options_screen_see(o,0,512,512,h,2048,2048);options_screen_see(m,9,36,36,0,0,0);
  OptionsPicture p;int W=1440,H=1080;options_screen_picture(W,H,&p);printf("ready %d\n",options_screen_ready());
- if((memory=fopen(a[6],"rb"))){bestiary_load(0,0x91afcc40u,577,0x91a57d40u,byte_of);int some[]={0,0,0,2,3,4,40,40,35,120,85,147,190,191,200,202,421,450};for(int i=0;i<18;i++)bestiary_beaten((uint32_t)some[i]);}
+ if((memory=fopen(a[6],"rb"))){bestiary_load(0,0x91afcc40u,577,0x91a57d40u,byte_of);int some[]={0,0,0,2,3,4,40,40,35,120,85,147,190,191,200,202,421,450};for(int i=0;i<18;i++)bestiary_beaten((uint32_t)some[i]);bestiary_load(6,0x91afcc40u,577,0x91a57d40u,byte_of);bestiary_beaten(404);bestiary_beaten(0);}
  options_screen_open(0);
  for(const char*k=a[4];*k;k++)if(*k=='W')options_screen_key('W');else if(*k=='1')options_screen_key(290);else if(*k=='S')options_screen_pad(PAD_R);else options_screen_press(*k=='u'?BUTTON_UP:*k=='d'?BUTTON_DOWN:*k=='l'?BUTTON_LEFT:*k=='r'?BUTTON_RIGHT:*k=='a'?BUTTON_A:BUTTON_B,0);
  printf("shown %d restart %d\n",options_screen_shown(),options_screen_restart_wanted()*10+options_screen_exit_wanted());

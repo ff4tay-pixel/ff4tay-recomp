@@ -22,8 +22,8 @@ keys, out = sys.argv[1], os.path.abspath(sys.argv[2])
 env = dict(os.environ, PATH=CLANG + os.pathsep + os.environ['PATH'])
 text = open(os.path.join(ROOT, 'launcher', 'launcher.c'), encoding='utf-8').read()
 text = text[text.index('static const Mod mods[]'):text.index('enum { MOD_COUNT')]
-env['WII_RECOMP_MODS_LIST'] = '\n'.join('|'.join((m[1], m[2], '1', '1' if m[5] else '0', m[3], m[4])) for m in re.finditer(
-    r'\{L"(\w+)", L"(\w+)", (?:0|L"[^"]*"), L"([^"]*)",\s*L"([^"]*)"(, .live = 1)?\}', text))
+env['WII_RECOMP_MODS_LIST'] = '\n'.join('|'.join((m[2], m[3], '1', '1' if m[6] else '0', m[1], m[4], m[5])) for m in re.finditer(
+    r'\{L"([^"]+)", L"(\w+)", L"(\w+)", (?:0|L"[^"]*"), L"([^"]*)",\s*L"([^"]*)"(, .live = 1)?\}', text))
 work = tempfile.mkdtemp()
 program, picture = os.path.join(work, 'preview.exe'), os.path.join(work, 'menu.ppm')
 subprocess.run([os.path.join(CLANG, 'clang.exe'), '-O2', '-Dsetenv(a,b,c)=((void)0)', '-I' + RUNTIME, os.path.join(HERE, 'preview.c')]

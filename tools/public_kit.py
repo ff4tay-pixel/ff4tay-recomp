@@ -111,7 +111,7 @@ def main():
     with open(os.path.join(ROOT, 'settings.ini'), 'rb') as f:
         settings, off = re.subn(rb'(?m)^(mod_\w+ *= *)yes', rb'\1no', f.read())
     with open(os.path.join(ROOT, 'launcher', 'launcher.c'), encoding='utf-8') as f:
-        mods = set(re.findall(r'\{L"(mod_\w+)"', f.read()))
+        mods = set(re.findall(r'\{L"[^"]+", L"(mod_\w+)"', f.read()))
     if not mods or any(not re.search(rb'(?m)^%s *= *no' % m.encode(), settings) for m in mods):  # A missing one would count as on.
         sys.exit('settings.ini does not have all the mods')
     with open(os.path.join(out, 'settings.ini'), 'wb') as f:

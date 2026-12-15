@@ -827,10 +827,10 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..d40bd33
+index 0000000..7d8f5d3
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,261 @@
+@@ -0,0 +1,293 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -961,25 +961,38 @@ index 0000000..d40bd33
 +
 +void mods_bands_loaded(uint32_t context) { change_texts(&bands, context); }
 +
-+// What some commands don't do to bosses. Piercing Sight: Dispel, which it casts, gets the flag of the spells that affect
++// Commands that do more. First, what some don't do to bosses. Piercing Sight: Dispel, which it casts, gets the flag of the spells that affect
 +// them, and the elemental weakness doesn't look at whether the target is one. Analyze: the same for Libra, which it
 +// casts, and the window of Libra and Bestiary doesn't hide their HP. The chances and the immunities to an element stay.
-+enum { DISPEL = 12, LIBRA = 13, AFFECTS_BOSSES = 0x80 };
++enum { DISPEL = 12, LIBRA = 13, PAYBACK_WAVE = 238, AFFECTS_BOSSES = 0x80 };
 +typedef struct {
 +  const char *mod;  // Its name in WII_RECOMP_MODS_ON.
 +  uint32_t spell, command;
 +  const char *before, *after;  // In the command's description, if it's there.
-+} OnBosses;
-+static OnBosses sight = {"piercing_sight", DISPEL, 0x28, " (not bosses)", ""};
-+static OnBosses analyze = {"analyze", LIBRA, 0x15, "Bosses only show ?\?\?\?/?\?\?\?.", "Works on bosses too."};
++} Change;
++static Change sight = {"piercing_sight", DISPEL, 0x28, " (not bosses)", ""};
++static Change analyze = {"analyze", LIBRA, 0x15, "Bosses only show ?\?\?\?/?\?\?\?.", "Works on bosses too."};
++static Change payback = {"payback_wave", PAYBACK_WAVE, 0, 0, 0};
++static Change bluff = {"bluff", 0, 0x12, "(+6 at most)", "(+12 to +16)"};
++static Change pressure = {"pressure", 0, 0x1f, "Paralyzes an enemy", "Paralyzes one or all enemies"};
++static Change illusions = {"illusions", 0, 0x2d, "confuse an enemy", "confuse one enemy or all"};
 +
-+static int works(const OnBosses *change) { return getenv("WII_RECOMP_MODS") && is_on(change->mod); }
++static int works(const Change *change) { return getenv("WII_RECOMP_MODS") && is_on(change->mod); }
 +
 +uint32_t mods_spell_flags(uint32_t flags, uint32_t spell) {
-+  return (spell == sight.spell && works(&sight)) || (spell == analyze.spell && works(&analyze)) ? flags | AFFECTS_BOSSES : flags;
++  return (spell == sight.spell && works(&sight)) || (spell == analyze.spell && works(&analyze)) || (spell == payback.spell && works(&payback)) ? flags | AFFECTS_BOSSES : flags;
 +}
 +uint32_t mods_sight_boss(uint32_t boss) { return works(&sight) ? 0 : boss; }
 +uint32_t mods_scan_boss(uint32_t boss) { return works(&analyze) ? 0 : boss; }
++uint32_t mods_bluff_boss(uint32_t boss) { return works(&bluff) ? 0 : boss; }
++uint32_t mods_bluff_intellect(uint32_t usual, uint32_t changed) { return works(&bluff) ? changed : usual; }
++
++// With one enemy chosen, the cursor can go on to all of them if the command has this bit. These two only have ONE_ENEMY.
++enum { ONE_ENEMY = 4, ALL_ENEMIES = 8 };
++uint32_t mods_targets(uint32_t targets, uint32_t command) {
++  int more = (command == pressure.command && works(&pressure)) || (command == illusions.command && works(&illusions));
++  return more && (targets & ONE_ENEMY) ? targets | ALL_ENEMIES : targets;
++}
 +
 +// The game has one quicksave, and forgets it once a game is loaded: byte 0xBA of system.bin, set by the quicksave.
 +uint32_t mods_quicksave_left(void) {
@@ -1029,6 +1042,24 @@ index 0000000..d40bd33
 +  return rd32(STEP_TABLE + RUNNING_FASTER * 4) == RUNNING_TIME ? RUNNING_FASTER : RUNNING_OTHERWISE;
 +}
 +
++// A turn takes the party's average speed, by a number from the game's settings, over one's own speed to come. With (speed + 40) / 2 instead, those
++// slower than 40 wait less and those faster wait more. For Bands it's 60, both while they charge and for the turn after.
++// Like the Gecko code, it leaves alone the turns after Stop, Twincast and a few others.
++uint32_t mods_turn_speed(uint32_t speed, uint32_t more) {
++  return getenv("WII_RECOMP_MODS") && is_on("atb") ? (speed + more) >> 1 : speed;
++}
++
++// The gauges, of turns and of commands that charge, wait while the window of a character's commands is open.
++enum { COMMANDS_OPEN = 0xaf8 };  // In the battle context.
++uint32_t mods_gauge(uint32_t context, uint32_t more) {
++  return rd32(context + COMMANDS_OPEN) && getenv("WII_RECOMP_MODS") && is_on("ctb") ? 0 : more;
++}
++
++uint32_t mods_exp_shares(uint32_t members) { return getenv("WII_RECOMP_MODS") && is_on("full_exp") ? 1 : members; }
++
++// Optimize takes everything off, back to the bag, and then puts on the best. With the mod it stops halfway.
++uint32_t mods_optimize_empties(void) { return getenv("WII_RECOMP_MODS") && is_on("remove_all"); }
++
 +// Ceodore's Challenge Dungeon. His tale has all of it (maps 109-115) and the room of Challengingway before it (3707),
 +// whose way out leads to the tile 16,30 of Mist Cave B1 (3700), but the cave has no door to the room. This puts it there,
 +// a tile above, like the cave's other doors. Challengingway only speaks if flag 0x17 is set, which the tale does elsewhere
@@ -1077,7 +1108,7 @@ index 0000000..d40bd33
 +  }
 +}
 +
-+static void change_boss_text(OnBosses *change, uint32_t context) {
++static void change_text(const Change *change, uint32_t context) {
 +  uint32_t records = rd32(context + commands.records), text = records + change->command * commands.record_bytes + commands.text;
 +  char now[TEXT_BYTES + 1] = "", new[2 * TEXT_BYTES] = "";
 +  if (!works(change) || !records || rd32(context + commands.count) <= change->command) return;
@@ -1090,14 +1121,15 @@ index 0000000..d40bd33
 +
 +void mods_commands_loaded(uint32_t context) {
 +  change_texts(&commands, context);
-+  change_boss_text(&sight, context), change_boss_text(&analyze, context);
++  const Change *const changes[] = {&sight, &analyze, &bluff, &pressure, &illusions};
++  for (size_t i = 0; i < sizeof changes / sizeof *changes; i++) change_text(changes[i], context);
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..2dfe724
+index 0000000..21ba994
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,23 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -1113,6 +1145,13 @@ index 0000000..2dfe724
 +void mods_play(int effect);  // One of the game's sound effects, at its next frame. From any thread.
 +void mods_sounds_played(uint32_t sounds);  // After the game plays those it asked for.
 +uint32_t mods_step(uint32_t speed);  // How fast the player's character takes a step: an index of the game's table.
++uint32_t mods_turn_speed(uint32_t speed, uint32_t more);  // The speed that sets how long a turn takes to come.
++uint32_t mods_gauge(uint32_t context, uint32_t more);  // How much a gauge of the battle fills in this step.
++uint32_t mods_exp_shares(uint32_t members);  // Among how many the experience of a battle is divided.
++uint32_t mods_optimize_empties(void);  // Whether Optimize leaves the equipment off, after taking it off.
++uint32_t mods_bluff_boss(uint32_t boss);  // Whether Bluff sees a target as a boss.
++uint32_t mods_bluff_intellect(uint32_t usual, uint32_t changed);  // A number of the Intellect it gives.
++uint32_t mods_targets(uint32_t targets, uint32_t command);  // Which targets a command can be moved to (definition+0xBB).
 +uint32_t mods_scan_boss(uint32_t boss);  // Whether Libra and Bestiary do, to hide its HP.
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
 new file mode 100644
@@ -1163,10 +1202,10 @@ index 0000000..65d9767
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..dc1df02
+index 0000000..ad30dac
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,534 @@
+@@ -0,0 +1,575 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and blue.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -1186,7 +1225,7 @@ index 0000000..dc1df02
 +// Measured in the pixels the game's menus are made of: 400 by 228 to the screen.
 +enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, UNDER = 6, ROW = 14, PADDING = 8, GAP = 2, LINE = 11 };
 +enum { FILTER, SATURATION, RESOLUTION, TEXT, VOLUME, FULL, CONTROLS, MODS, RESTART, CLOSE, ROWS };
-+enum { PAGE_OPTIONS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS };
++enum { PAGE_OPTIONS, PAGE_GROUPS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS };  // Groups: the kinds of mods.
 +enum { SOUND_MENU = 0, SOUND_REFUSED = 0x7d };  // The game's: the first as the hand moves, and to accept and go back.
 +enum { NO, YES, ANSWERS, ROWS_SEEN = 8, MOST_MODS = 64, MOD_NOTE_LINES = 3 };
 +enum { CELL = 24, CELLS = 21, SHEET = 512, LETTERS = 224, HAND = 36, STEP = 10, MOST_SATURATION = 200, MOST_VOLUME = 100 };
@@ -1208,10 +1247,10 @@ index 0000000..dc1df02
 +
 +// The mods, as the launcher lists them in WII_RECOMP_MODS_LIST: a line each, with | between
 +// its key in the .ini file, its name in mods.c, whether it's on, whether it can change while
-+// the game runs, its label and what it does.
-+typedef struct { const char *key, *mod, *label, *note; int on, started_on, live; } Mod;
++// the game runs, its group, its label and what it does. Those of a group come together.
++typedef struct { const char *key, *mod, *group, *label, *note; int on, started_on, live; } Mod;
 +static Mod mods[MOST_MODS];
-+static int mod_count = -1;
++static int mod_count = -1, group;
 +static unsigned version = 1;  // Goes up with every change, so a picture is only made again after one.
 +static int drawable;  // The drawing thread has asked, so this backend can show it.
 +
@@ -1272,14 +1311,29 @@ index 0000000..dc1df02
 +  char *list = given ? strdup(given) : 0;  // Kept, as the mods point into it.
 +  mod_count = 0;
 +  for (char *line = list, *next; line && *line && mod_count < MOST_MODS; line = next) {
-+    char *parts[6] = {line};
++    char *parts[7] = {line};
 +    int count = 1;
 +    if ((next = strchr(line, '\n'))) *next++ = 0;
-+    for (char *at = line; count < 6 && (at = strchr(at, '|')); count++) *at++ = 0, parts[count] = at;
-+    if (count < 6) continue;
++    for (char *at = line; count < 7 && (at = strchr(at, '|')); count++) *at++ = 0, parts[count] = at;
++    if (count < 7) continue;
 +    int on = *parts[2] == '1';
-+    mods[mod_count++] = (Mod){.key = parts[0], .mod = parts[1], .label = parts[4], .note = parts[5], .on = on, .started_on = on, .live = *parts[3] == '1'};
++    mods[mod_count++] = (Mod){.key = parts[0], .mod = parts[1], .group = parts[4], .label = parts[5], .note = parts[6], .on = on, .started_on = on, .live = *parts[3] == '1'};
 +  }
++}
++
++// The first mod of a group, counted from 0, or the count of mods if there's no such group.
++static int group_start(int wanted) {
++  int i = 0;
++  for (int at = 0; i < mod_count; i++) {
++    if (i && strcmp(mods[i].group, mods[i - 1].group)) at++;
++    if (at == wanted) break;
++  }
++  return i;
++}
++static int group_count(void) {
++  int count = 0;
++  while (group_start(count) < mod_count) count++;
++  return count;
 +}
 +
 +static int waits(const Mod *mod) { return !mod->live && mod->on != mod->started_on; }
@@ -1345,7 +1399,7 @@ index 0000000..dc1df02
 +static void change(int way) {
 +  char word[16];
 +  if (page == PAGE_MODS) {
-+    Mod *mod = &mods[row];
++    Mod *mod = &mods[group_start(group) + row];
 +    mod->on = !mod->on;
 +    options_keep(mod->key, mod->on ? "yes" : "no");
 +    if (mod->live) mods_set(mod->mod, mod->on);
@@ -1374,16 +1428,25 @@ index 0000000..dc1df02
 +}
 +
 +enum { CONTROLS_BACK = REMAPPED_CONTROLS, CONTROL_ROWS };
-+static int page_rows(void) { return page == PAGE_OPTIONS ? ROWS : page == PAGE_MODS ? mod_count : page == PAGE_CONTROLS ? CONTROL_ROWS : ANSWERS; }
++static int page_rows(void) {
++  switch (page) {
++  case PAGE_OPTIONS: return ROWS;
++  case PAGE_GROUPS: return group_count();
++  case PAGE_MODS: return group_start(group + 1) - group_start(group);
++  case PAGE_CONTROLS: return CONTROL_ROWS;
++  default: return ANSWERS;
++  }
++}
 +static int most_seen(void) { return page == PAGE_OPTIONS ? ROWS : ROWS_SEEN; }
 +
 +static void go_to(int new_page, int new_row) { page = new_page, row = new_row, first_row = 0; }
 +
 +static int asks(void) { return page == PAGE_RESTART || page == PAGE_CLOSE; }
-+static int row_of_page(void) { return page == PAGE_MODS ? MODS : page == PAGE_CONTROLS ? CONTROLS : page == PAGE_RESTART ? RESTART : CLOSE; }
++static int row_of_page(void) { return page == PAGE_GROUPS ? MODS : page == PAGE_CONTROLS ? CONTROLS : page == PAGE_RESTART ? RESTART : CLOSE; }
 +
 +static void accept(void) {
-+  if (page == PAGE_OPTIONS && row == MODS) { if (mod_count) go_to(PAGE_MODS, 0); }
++  if (page == PAGE_OPTIONS && row == MODS) { if (mod_count) go_to(PAGE_GROUPS, 0); }
++  else if (page == PAGE_GROUPS) group = row, go_to(PAGE_MODS, 0);
 +  else if (page == PAGE_OPTIONS && row == CONTROLS) go_to(PAGE_CONTROLS, 0), on_pad = 0;
 +  else if (page == PAGE_CONTROLS && row == CONTROLS_BACK) controllers_change_back();
 +  else if (page == PAGE_CONTROLS) waiting_for = on_pad ? OPTIONS_WAIT_PAD : OPTIONS_WAIT_KEY, waiting_until = 0;
@@ -1401,11 +1464,12 @@ index 0000000..dc1df02
 +  pthread_mutex_lock(&lock);
 +  if (shown) {
 +    full = fullscreen;
-+    int rows = page_rows(), across = (button & (BUTTON_LEFT | BUTTON_RIGHT)) != 0;
++    int rows = page_rows(), across = (button & (BUTTON_LEFT | BUTTON_RIGHT)) && page != PAGE_GROUPS;
 +    if (page == PAGE_OPTIONS && row == MODS && (button & BUTTON_A) && !mod_count) mods_play(SOUND_REFUSED);
 +    else if ((button & (BUTTON_A | BUTTON_B | BUTTON_UP | BUTTON_DOWN)) || (across && !asks() && (page != PAGE_OPTIONS || row < CONTROLS))) mods_play(SOUND_MENU);
 +    if (button & BUTTON_B) {
 +      if (page == PAGE_OPTIONS) close_screen();
++      else if (page == PAGE_MODS) go_to(PAGE_GROUPS, group);
 +      else go_to(PAGE_OPTIONS, row_of_page());
 +    } else if (button & BUTTON_UP) row = (row + rows - 1) % rows;
 +    else if (button & BUTTON_DOWN) row = (row + 1) % rows;
@@ -1555,9 +1619,9 @@ index 0000000..dc1df02
 +
 +#define WHITE GRAY(0xff)
 +#define YELLOW 0xff00ffffu
-+enum { NAME_X = 28, VALUE_X = 120, BAR_X = 160, MOD_VALUE_X = 205, MOD_WAITS_X = 235, NOTE_X = 10 };
++enum { NAME_X = 28, VALUE_X = 120, BAR_X = 160, MOD_VALUE_X = 205, GROUP_VALUE_X = 160, MOD_WAITS_X = 235, NOTE_X = 10 };
 +
-+static int heads(void) { return asks() || page == PAGE_CONTROLS; }  // A line over the rows: the question, or the columns' names.
++static int heads(void) { return asks() || page == PAGE_CONTROLS || page == PAGE_MODS; }  // A line over the rows: the question, or names.
 +static int rows_seen(void) { return page_rows() < most_seen() ? page_rows() : most_seen(); }
 +static int rows_height(void) { return (rows_seen() + heads()) * ROW + 2 * PADDING; }
 +static int note_height(void) { return (page == PAGE_MODS ? MOD_NOTE_LINES : 1) * LINE + 13; }
@@ -1623,16 +1687,32 @@ index 0000000..dc1df02
 +  }
 +}
 +
++static const char *draw_groups(Canvas *c) {
++  for (int i = 0; i < rows_seen(); i++) {
++    int from = group_start(first_row + i), to = group_start(first_row + i + 1), on = 0, waiting = 0;
++    float y = (float)(PADDING + i * ROW) + 2;
++    char text[32];
++    for (int m = from; m < to; m++) on += mods[m].on, waiting |= waits(&mods[m]);
++    snprintf(text, sizeof text, "%d of %d on", on, to - from);
++    text_at(c, NAME_X, y, mods[from].group, WHITE);
++    text_at(c, GROUP_VALUE_X, y, text, WHITE);
++    if (waiting) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
++  }
++  return "A: See them.";
++}
++
 +static const char *draw_mods(Canvas *c) {
 +  static char note[512];
++  const Mod *of_group = &mods[group_start(group)];
++  text_at(c, NOTE_X, PADDING + 2, of_group->group, YELLOW);
 +  for (int i = 0; i < rows_seen(); i++) {
-+    const Mod *mod = &mods[first_row + i];
-+    float y = (float)(PADDING + i * ROW) + 2;
++    const Mod *mod = &of_group[first_row + i];
++    float y = (float)(PADDING + (i + 1) * ROW) + 2;
 +    text_at(c, NAME_X, y, mod->label, WHITE);
 +    text_at(c, MOD_VALUE_X, y, mod->on ? "On" : "Off", WHITE);
 +    if (waits(mod)) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
 +  }
-+  snprintf(note, sizeof note, "%s%s", mods[row].note, mods[row].live ? "" : " Needs a restart.");
++  snprintf(note, sizeof note, "%s%s", of_group[row].note, of_group[row].live ? "" : " Needs a restart.");
 +  return note;
 +}
 +
@@ -1673,7 +1753,7 @@ index 0000000..dc1df02
 +  float under = (float)(rows_height() + GAP);
 +  window_at(c, 0, (float)rows_height());
 +  window_at(c, under, (float)note_height());
-+  const char *note = page == PAGE_OPTIONS ? draw_options(c) : page == PAGE_MODS ? draw_mods(c) : page == PAGE_CONTROLS ? draw_controls(c) : draw_question(c);
++  const char *note = page == PAGE_OPTIONS ? draw_options(c) : page == PAGE_GROUPS ? draw_groups(c) : page == PAGE_MODS ? draw_mods(c) : page == PAGE_CONTROLS ? draw_controls(c) : draw_question(c);
 +  note_at(c, NOTE_X, under + 7, WIDTH - 2 * NOTE_X - 45, page == PAGE_MODS ? MOD_NOTE_LINES : 1, note);
 +  text_at(c, WIDTH - NOTE_X - text_width(back), under + (float)note_height() - 17, back, YELLOW);
 +  float hand_x = page != PAGE_CONTROLS ? 10 : on_pad && row != CONTROLS_BACK ? PAD_X - 18 : KEY_X - 18;

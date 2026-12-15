@@ -64,6 +64,37 @@ for function in (0x8001FE18, 0x8001FEC0, 0x8001FEE8, 0x80020004, 0x80020008, 0x8
     for register in (22, 23):
         PATCHES[function] += ('wr32((cpu.r[29] + 56), cpu.r[%d]);' % register, 'wr32((cpu.r[29] + 56), mods_step(cpu.r[%d]));' % register,
                               'uint32_t mods_step(uint32_t);')
+# The speed that divides the wait for the next turn, once it's at least 1 (r0): what is added to it in each place.
+for function, after, more in ((0x8008D9F0, 0x8008DB18, 40),  # The battle starts.
+                              (0x800988AC, 0x80098ADC, 40),  # After a command.
+                              (0x800A6EFC, 0x800A70A8, 40),  # After Defend.
+                              (0x800A718C, 0x800A7430, 40),  # After Swap Rows.
+                              (0x80095DF8, 0x800960CC, 40),  # Revived.
+                              (0x8008F548, 0x8008FAA8, 60),  # A Band charges.
+                              (0x800A7668, 0x800A8308, 60)):  # After a Band.
+    label = 'L_%08x:;' % after
+    PATCHES[function] = (label, label + ' cpu.r[0] = mods_turn_speed(cpu.r[0], %d);' % more, 'uint32_t mods_turn_speed(uint32_t, uint32_t);')
+# The gauges in battle: each step adds command+0xCC to the one that charges (+0x354), to that of the turn (+0x34C) or to
+# those of the other members of a Band.
+PATCHES[0x8007CD10] = ()
+for register, gauge in ((27, 852), (27, 844), (5, 844)):
+    first = 'cpu.r[3] = rd32((cpu.r[%d] + %d));\n' % (register, gauge)
+    speed = 'rd32((cpu.r[%d] + 204))' % register
+    PATCHES[0x8007CD10] += (first + 'cpu.r[0] = %s;' % speed, first + 'cpu.r[0] = mods_gauge(cpu.r[26], %s);' % speed, 'uint32_t mods_gauge(uint32_t, uint32_t);')
+# 0x8007D818: the experience, among those who are standing.
+PATCHES[0x8007D460] = ('cpu.r[0] = divide_signed(cpu.r[0], cpu.r[5]);', 'cpu.r[0] = divide_signed(cpu.r[0], mods_exp_shares(cpu.r[5]));', 'uint32_t mods_exp_shares(uint32_t);')
+# 0x8005EC20: Optimize has taken everything off and worked out the character's numbers again.
+CALL = 'cpu.lr = 0x8005ec24u; f_800614c8(); }'
+PATCHES[0x8005EA6C] = (CALL, CALL + ' if (mods_optimize_empties()) { cpu.r[3] = 0; goto L_800604d8; }', 'uint32_t mods_optimize_empties(void);')
+# Bluff. 0x80094FBC: is the target a boss? 0x800A05D4 and 0x800A0634: the Intellect, at least successes + 2 and at most 6.
+PATCHES[0x80094F50] = ('cpu.r[0] = rd32((cpu.r[26] + 76));', 'cpu.r[0] = mods_bluff_boss(rd32((cpu.r[26] + 76)));', 'uint32_t mods_bluff_boss(uint32_t);')
+PATCHES[0x800A0340] = (
+    'cpu.r[23] = cpu.r[5] + (uint32_t)(2);', 'cpu.r[23] = cpu.r[5] + mods_bluff_intellect(2, 12);', 'uint32_t mods_bluff_intellect(uint32_t, uint32_t);',
+    'cpu.cr[0] = cr_compare((int32_t)cpu.r[0], 6);\ncpu.r[23] = (uint32_t)(6);',
+    'cpu.r[23] = mods_bluff_intellect(6, 16);\ncpu.cr[0] = cr_compare((int32_t)cpu.r[0], (int32_t)cpu.r[23]);', 'uint32_t mods_bluff_intellect(uint32_t, uint32_t);')
+# 0x80087794: can the cursor go from one enemy to all of them?
+TARGETS, ALL = 'cpu.r[0] = rd32((cpu.r[30] + 7480));\n', 'cpu.r[0] = rotl(cpu.r[0], 0) & 0x8u;'
+PATCHES[0x80086C78] = (TARGETS + ALL, TARGETS + 'cpu.r[0] = mods_targets(cpu.r[0], rd32(cpu.r[30] + 0xb0c));\n' + ALL, 'uint32_t mods_targets(uint32_t, uint32_t);')
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):

@@ -29,22 +29,39 @@ static const Choice scales[] = {
 // The mods. A new one is a line here: its key in settings.ini, its name in WII_RECOMP_MODS_ON, and the file it's edited in;
 // one of pictures has the folder of its textures instead of those two. Live: it can change while the game runs (mods.c
 // looks each time), without a restart. The options in the game (F1) list them from here too, so no | in the texts.
-typedef struct { const wchar_t *key, *mod, *file, *label, *note, *textures; int live; } Mod;
+// The mods of a group go together, as each group has its own page in the game and its own heading here.
+typedef struct { const wchar_t *group, *key, *mod, *file, *label, *note, *textures; int live; } Mod;
 static const Mod mods[] = {
-  {L"mod_bands", L"bands", L"mods\\bands.txt", L"Band descriptions",
-   L"The 83 Band descriptions say what each character does: damage, elements, spells and chances. Text only, the game plays the same."},
-  {L"mod_commands", L"commands", L"mods\\commands.txt", L"Command descriptions",
-   L"43 command descriptions (Status menu, Abilities page) say what they really do. Text only, the game plays the same."},
-  {L"mod_piercing_sight", L"piercing_sight", 0, L"Piercing Sight works on bosses",
+  {L"Battle", L"mod_atb", L"atb", 0, L"ATB rebalance",
+   L"Speed matters less: slow characters and monsters wait less for their turn, and very fast ones wait more. Bands charge by the same rule. Changes the game's balance.", .live = 1},
+  {L"Battle", L"mod_ctb", L"ctb", 0, L"Time stops while you choose (CTB)",
+   L"The gauges of everyone, monsters too, wait while a character's command window is open, so the battle goes by turns. Changes the game's balance.", .live = 1},
+  {L"Battle", L"mod_full_exp", L"full_exp", 0, L"Full EXP for everyone",
+   L"Each character still standing gets all the experience of the battle, instead of a share. Levels go up faster.", .live = 1},
+  {L"Commands", L"mod_piercing_sight", L"piercing_sight", 0, L"Piercing Sight works on bosses",
    L"Both its Dispel and its elemental weakness can work on bosses, with the usual chances. The Dispel spell works on them too. Changes the game's balance.", .live = 1},
-  {L"mod_analyze", L"analyze", 0, L"Analyze works on bosses",
+  {L"Commands", L"mod_analyze", L"analyze", 0, L"Analyze works on bosses",
    L"Analyze, Libra and Bestiary show the HP and the weaknesses of bosses, instead of question marks. Changes the game's balance.", .live = 1},
-  {L"mod_quicksave", L"quicksave", 0, L"Permanent Quicksave",
+  {L"Commands", L"mod_bluff", L"bluff", 0, L"Stronger Bluff",
+   L"It can lower the stats of bosses too, and your Intellect goes up by 12 to 16 instead of 6 at most. Changes the game's balance.", .live = 1},
+  {L"Commands", L"mod_pressure", L"pressure", 0, L"Pressure on one or all enemies",
+   L"Keep moving the cursor past the enemies to choose all of them. Each one has its own chance. Changes the game's balance.", .live = 1},
+  {L"Commands", L"mod_illusions", L"illusions", 0, L"Illusions on one or all enemies",
+   L"Keep moving the cursor past the enemies to choose all of them. Changes the game's balance.", .live = 1},
+  {L"Commands", L"mod_payback_wave", L"payback_wave", 0, L"Payback Wave works on bosses",
+   L"The lower the HP of the caster, the higher its damage. Changes the game's balance.", .live = 1},
+  {L"Menus and exploration", L"mod_remove_all", L"remove_all", 0, L"Optimize takes everything off",
+   L"Optimize, in the Equip menu, puts all the character's equipment back in the bag, and doesn't put on the best.", .live = 1},
+  {L"Menus and exploration", L"mod_quicksave", L"quicksave", 0, L"Permanent Quicksave",
    L"The quicksave doesn't disappear after loading a game: it stays until you make another one.", .live = 1},
-  {L"mod_walk_speed", L"walk_speed", 0, L"Faster walking",
+  {L"Menus and exploration", L"mod_walk_speed", L"walk_speed", 0, L"Faster walking",
    L"You walk about as fast as you used to run, and run faster still. Only the character you move.", .live = 1},
-  {L"mod_ceodore_dungeon", L"ceodore_dungeon", 0, L"Ceodore's Challenge Dungeon",
+  {L"Menus and exploration", L"mod_ceodore_dungeon", L"ceodore_dungeon", 0, L"Ceodore's Challenge Dungeon",
    L"Ceodore's Tale has a Challenge Dungeon that can't be reached. This puts back its door, in the south of Mist Cave B1.", .live = 1},
+  {L"Descriptions", L"mod_bands", L"bands", L"mods\\bands.txt", L"Band descriptions",
+   L"The 83 Band descriptions say what each character does: damage, elements, spells and chances. Text only, the game plays the same."},
+  {L"Descriptions", L"mod_commands", L"commands", L"mods\\commands.txt", L"Command descriptions",
+   L"43 command descriptions (Status menu, Abilities page) say what they really do. Text only, the game plays the same."},
 };
 enum { MOD_COUNT = sizeof mods / sizeof *mods };
 
@@ -97,7 +114,7 @@ static int play_once(HWND owner, int again) {
   for (int i = 0; i < MOD_COUNT; i++) {
     int wanted = read_yes(mods[i].key, L"yes");
     size_t used = wcslen(list);
-    swprintf(list + used, sizeof list / sizeof *list - used, L"%ls|%ls|%d|%d|%ls|%ls\n", mods[i].key, mods[i].mod ? mods[i].mod : L"", wanted, mods[i].live, mods[i].label, mods[i].note);
+    swprintf(list + used, sizeof list / sizeof *list - used, L"%ls|%ls|%d|%d|%ls|%ls|%ls\n", mods[i].key, mods[i].mod ? mods[i].mod : L"", wanted, mods[i].live, mods[i].group, mods[i].label, mods[i].note);
     if (!wanted) continue;
     if (mods[i].textures) {
       if (*textures) wcscat(textures, L";");
@@ -217,18 +234,23 @@ static LRESULT CALLBACK on_mods_message(HWND window, UINT message, WPARAM first,
   switch (message) {
   case WM_CREATE: {
     filling = 1;
-    list = add(window, WC_LISTVIEWW, 0, LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOCOLUMNHEADER | WS_BORDER | WS_TABSTOP, 16, 16, 448, 220, MOD_LIST);
+    list = add(window, WC_LISTVIEWW, 0, LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOCOLUMNHEADER | WS_BORDER | WS_TABSTOP, 16, 16, 448, 360, MOD_LIST);
     ListView_SetExtendedListViewStyle(list, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
     LVCOLUMNW column = {.mask = LVCF_WIDTH, .cx = at(420)};
     SendMessageW(list, LVM_INSERTCOLUMNW, 0, (LPARAM)&column);
-    for (int i = 0; i < MOD_COUNT; i++) {
-      LVITEMW item = {.mask = LVIF_TEXT, .iItem = i, .pszText = (wchar_t *)mods[i].label};
+    ListView_EnableGroupView(list, TRUE);
+    for (int i = 0, group = -1; i < MOD_COUNT; i++) {
+      if (!i || wcscmp(mods[i].group, mods[i - 1].group)) {
+        LVGROUP heading = {.cbSize = sizeof heading, .mask = LVGF_HEADER | LVGF_GROUPID, .pszHeader = (wchar_t *)mods[i].group, .iGroupId = ++group};
+        ListView_InsertGroup(list, -1, &heading);
+      }
+      LVITEMW item = {.mask = LVIF_TEXT | LVIF_GROUPID, .iItem = i, .iGroupId = group, .pszText = (wchar_t *)mods[i].label};
       SendMessageW(list, LVM_INSERTITEMW, 0, (LPARAM)&item);
       ListView_SetCheckState(list, i, read_yes(mods[i].key, L"yes"));
     }
-    add(window, L"STATIC", 0, SS_NOPREFIX, 18, 246, 446, 66, MOD_NOTE);
-    add(window, L"BUTTON", L"&Edit texts...", BS_PUSHBUTTON | WS_TABSTOP, 16, 318, 150, 30, MOD_EDIT);
-    add(window, L"BUTTON", L"Close", BS_DEFPUSHBUTTON | WS_TABSTOP, 364, 318, 100, 30, IDCANCEL);
+    add(window, L"STATIC", 0, SS_NOPREFIX, 18, 386, 446, 66, MOD_NOTE);
+    add(window, L"BUTTON", L"&Edit texts...", BS_PUSHBUTTON | WS_TABSTOP, 16, 458, 150, 30, MOD_EDIT);
+    add(window, L"BUTTON", L"Close", BS_DEFPUSHBUTTON | WS_TABSTOP, 364, 458, 100, 30, IDCANCEL);
     filling = 0;
     ListView_SetItemState(list, 0, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
     SetFocus(list);
@@ -269,7 +291,7 @@ static void open_mods(HWND owner) {
                     .hbrBackground = GetSysColorBrush(COLOR_BTNFACE), .lpszClassName = L"ff4tay-mods"};
   RegisterClassW(&kind);  // Fails harmlessly the second time.
   DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
-  RECT size = {0, 0, at(480), at(364)}, over;
+  RECT size = {0, 0, at(480), at(504)}, over;
   AdjustWindowRect(&size, style, FALSE);
   GetWindowRect(owner, &over);
   EnableWindow(owner, FALSE);

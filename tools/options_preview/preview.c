@@ -23,7 +23,7 @@ static uint8_t*tga(const char*n,int w,int b){FILE*i=fopen(n,"rb");uint8_t*r=mall
 int main(int c,char**a){(void)c;uint8_t*o=tga(a[1],512,4),*h=tga(a[2],2048,1),*m=tga(a[3],36,4);
  options_screen_see(o,0,512,512,h,2048,2048);options_screen_see(m,9,36,36,0,0,0);
  OptionsPicture p;int W=1440,H=1080;options_screen_picture(W,H,&p);printf("ready %d\n",options_screen_ready());
- if((memory=fopen(a[6],"rb"))){bestiary_load(0,0x91afcc40u,577,0x91a57d40u,byte_of);int some[]={0,0,0,2,3,4,40,40,35,120,85,147,190,191};for(int i=0;i<14;i++)bestiary_beaten((uint32_t)some[i]);}
+ if((memory=fopen(a[6],"rb"))){bestiary_load(0,0x91afcc40u,577,0x91a57d40u,byte_of);int some[]={0,0,0,2,3,4,40,40,35,120,85,147,190,191,200,202,421,450};for(int i=0;i<18;i++)bestiary_beaten((uint32_t)some[i]);}
  options_screen_open(0);
  for(const char*k=a[4];*k;k++)if(*k=='W')options_screen_key('W');else if(*k=='1')options_screen_key(290);else if(*k=='S')options_screen_pad(PAD_R);else options_screen_press(*k=='u'?BUTTON_UP:*k=='d'?BUTTON_DOWN:*k=='l'?BUTTON_LEFT:*k=='r'?BUTTON_RIGHT:*k=='a'?BUTTON_A:BUTTON_B,0);
  printf("shown %d restart %d\n",options_screen_shown(),options_screen_restart_wanted()*10+options_screen_exit_wanted());
@@ -31,6 +31,7 @@ int main(int c,char**a){(void)c;uint8_t*o=tga(a[1],512,4),*h=tga(a[2],2048,1),*m
  if(*ini){char e[200];int l=controllers_load_text(ini,e,200);printf("reload %d %s  W->",l,l?e:"ok");KeyControl q[8];int n=controllers_controls_for('W',q,8);for(int i=0;i<n;i++)printf("%s ",controllers_control_name(q[i]));printf(" R->%x A->%x\n",controllers_pad_buttons(PAD_R),controllers_pad_buttons(PAD_A));}
  {char e[200];printf("default %d\n",*ini?0:controllers_load_text(controllers_default_text(),e,200));}
  if(!options_screen_picture(W,H,&p))return 1;
+ {char n[32],q[600];int k;while((k=bestiary_picture_wanted(n,32))>=0){for(char*z=n;*z;z++)if(*z=='/')*z='_';snprintf(q,600,"%s/%s",a[7],n);FILE*i=fopen(q,"rb");static uint8_t d[1<<20];size_t l=i?fread(d,1,sizeof d,i):0;if(i)fclose(i);printf("picture %s %d\n",n,(int)l);bestiary_picture_give(k,l?d:0,l);options_screen_picture(W,H,&p);}}
  uint32_t*s=calloc(W*H,4);for(int i=0;i<W*H;i++)s[i]=0xff304030;
  for(int r=0;r<2;r++)for(int y=p.rows[r][0];y<p.rows[r][1];y++)memcpy(s+(p.y+y)*W+p.x,p.pixels+y*p.width,p.width*4);
  FILE*f=fopen(a[5],"wb");fprintf(f,"P6\n%d %d\n255\n",W,H);for(int i=0;i<W*H;i++)fwrite(s+i,1,3,f);fclose(f);return 0;}

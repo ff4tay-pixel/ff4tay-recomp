@@ -57,10 +57,10 @@ index 3c5e6c9..6b6afcb 100644
  // it was full, how often the DMA's clock let time go, and the least and most it held
 diff --git a/recomp/runtime/bestiary.c b/recomp/runtime/bestiary.c
 new file mode 100644
-index 0000000..579aa14
+index 0000000..eec6501
 --- /dev/null
 +++ b/recomp/runtime/bestiary.c
-@@ -0,0 +1,191 @@
+@@ -0,0 +1,322 @@
 +// The bestiary: see bestiary.h. What's been beaten is kept in bestiary.txt, beside the options' file, a line for each
 +// enemy: the tale, the enemy's number and how many times. It's apart from the saved games, and the same for all of them.
 +#include <pthread.h>
@@ -165,6 +165,7 @@ index 0000000..579aa14
 +      enemy->hits = number(byte, at + 0x30, 2), enemy->attack = number(byte, at + 0x32, 2), enemy->defense = number(byte, at + 0x38, 2), enemy->magic_defense = number(byte, at + 0x3e, 2);
 +      enemy->slowest = number(byte, at + 0x42, 2), enemy->fastest = number(byte, at + 0x44, 2), enemy->magic = number(byte, at + 0x46, 2);
 +      enemy->boss = (number(byte, at + 0x48, 1) & 6) != 0, enemy->races = number(byte, at + 0x49, 1), enemy->resists = number(byte, at + 0x4a, 1), enemy->weak = number(byte, at + 0x4b, 1);
++      enemy->picture = number(byte, at + 0x5a, 2), enemy->palette = number(byte, at + 0x5c, 2);
 +      enemy->drop_chance = (int8_t)number(byte, at + 0x50, 1);
 +      for (int d = 0; d < BESTIARY_DROPS; d++) {
 +        int item = number(byte, at + 0x52 + 2 * (uint32_t)d, 2);
@@ -252,21 +253,153 @@ index 0000000..579aa14
 +  pthread_mutex_unlock(&lock);
 +  return found;
 +}
++
++// --- The pictures ---
++// A file is a list of offsets: first a TPL of 8-bit pixels with 256 colors, compressed, and then other palettes, of 16 red, green
++// and blue, that take the place of the first 16 colors. From 200 on they're the characters, in a sheet of poses.
++enum { PICTURES = 256, CHARACTERS_FROM = 200, COLORS = 256, SPARE_COLORS = 16, MOST_SPARES = 32, POSE_LEFT = 1, POSE_TOP = 1, POSE_WIDTH = 16, POSE_HEIGHT = 24 };
++typedef struct { uint8_t *pixels; int width, height, spares, tried; uint32_t colors[COLORS], spare[MOST_SPARES][SPARE_COLORS]; } Picture;
++static Picture pictures[PICTURES];
++static int picture_wanted = BESTIARY_NO_PICTURE;
++static unsigned given_count;
++
++static uint32_t big(const uint8_t *at, int bytes) {
++  uint32_t value = 0;
++  while (bytes--) value = value << 8 | *at++;
++  return value;
++}
++
++// Nintendo's LZ, types 0x10 and 0x11. Returns what it unpacks to, or 0 if it's not right.
++static uint8_t *unpack(const uint8_t *from, size_t size, size_t *out_size) {
++  enum { MOST = 1 << 20 };
++  if (size < 4 || (*from != 0x10 && *from != 0x11)) return 0;
++  int kind = *from;
++  size_t wanted = (size_t)from[1] | (size_t)from[2] << 8 | (size_t)from[3] << 16, at = 4, used = 0;
++  uint8_t *out = wanted && wanted <= MOST ? malloc(wanted) : 0;
++  while (out && used < wanted) {
++    if (at >= size) break;
++    int flags = from[at++];
++    for (int bit = 0x80; bit && used < wanted; bit >>= 1) {
++      if (at + 4 > size && (at >= size || (flags & bit && at + 2 > size))) { free(out); return 0; }
++      if (!(flags & bit)) { out[used++] = from[at++]; continue; }
++      size_t length = from[at] >> 4;
++      if (kind == 0x10) length += 3;
++      else if (length > 1) length++;
++      else {
++        if (at + (length ? 4 : 3) > size) { free(out); return 0; }
++        if (!length) length = ((size_t)(from[at] & 15) << 4 | from[at + 1] >> 4) + 0x11, at++;
++        else length = ((size_t)(from[at] & 15) << 12 | (size_t)from[at + 1] << 4 | from[at + 2] >> 4) + 0x111, at += 2;
++      }
++      size_t back = ((size_t)(from[at] & 15) << 8 | from[at + 1]) + 1;
++      at += 2;
++      if (back > used) { free(out); return 0; }
++      for (; length && used < wanted; length--, used++) out[used] = out[used - back];
++    }
++  }
++  if (out && used < wanted) { free(out); return 0; }
++  *out_size = wanted;
++  return out;
++}
++
++static uint32_t color_of(uint32_t v) {  // RGB5A3.
++  if (v & 0x8000) return 0xff000000u | (v & 31) * 255 / 31 << 16 | (v >> 5 & 31) * 255 / 31 << 8 | (v >> 10 & 31) * 255 / 31;
++  return (v >> 12 & 7) * 255 / 7 << 24 | (v & 15) * 17 << 16 | (v >> 4 & 15) * 17 << 8 | (v >> 8 & 15) * 17;
++}
++
++static void decode(Picture *picture, const uint8_t *file, size_t size) {
++  enum { CI8 = 9, RGB5A3 = 2, BLOCK_WIDTH = 8, BLOCK_HEIGHT = 4, TPL_HEAD = 20 };
++  size_t tpl_size = 0, first = size >= 4 ? big(file, 4) : 0;
++  if (first < 4 || first >= size) return;
++  uint8_t *tpl = unpack(file + first, size - first, &tpl_size);
++  if (!tpl) return;
++  size_t image = tpl_size >= TPL_HEAD ? big(tpl + 12, 4) : tpl_size, palette = tpl_size >= TPL_HEAD ? big(tpl + 16, 4) : tpl_size;
++  if (image + 12 <= tpl_size && palette + 12 <= tpl_size && palette) {
++    size_t height = big(tpl + image, 2), width = big(tpl + image + 2, 2), at = big(tpl + image + 8, 4), count = big(tpl + palette, 2), colors = big(tpl + palette + 8, 4);
++    size_t across = (width + BLOCK_WIDTH - 1) / BLOCK_WIDTH * BLOCK_WIDTH, down = (height + BLOCK_HEIGHT - 1) / BLOCK_HEIGHT * BLOCK_HEIGHT;
++    int right = width && height && width <= BESTIARY_PICTURE_SIDE && height <= BESTIARY_PICTURE_SIDE && big(tpl + image + 4, 4) == CI8 && big(tpl + palette + 4, 4) == RGB5A3
++                && count <= COLORS && colors <= tpl_size && 2 * count <= tpl_size - colors && at <= tpl_size && across * down <= tpl_size - at;
++    if (right && (picture->pixels = malloc(width * height))) {
++      for (size_t y = 0; y < height; y++) for (size_t x = 0; x < width; x++) {
++        picture->pixels[y * width + x] = tpl[at + y / BLOCK_HEIGHT * across * BLOCK_HEIGHT + x / BLOCK_WIDTH * BLOCK_WIDTH * BLOCK_HEIGHT + y % BLOCK_HEIGHT * BLOCK_WIDTH + x % BLOCK_WIDTH];
++      }
++      for (size_t i = 0; i < count; i++) picture->colors[i] = color_of(big(tpl + colors + 2 * i, 2));
++      picture->width = (int)width, picture->height = (int)height;
++      for (size_t i = 1; i < first / 4 && i <= MOST_SPARES; i++) {
++        size_t spare = big(file + 4 * i, 4);
++        if (spare > size || size - spare < SPARE_COLORS * 3) break;
++        for (size_t c = 0; c < SPARE_COLORS; c++) picture->spare[i - 1][c] = (uint32_t)file[spare + 3 * c + 2] << 16 | (uint32_t)file[spare + 3 * c + 1] << 8 | file[spare + 3 * c];
++        picture->spares = (int)i;
++      }
++    }
++  }
++  free(tpl);
++}
++
++int bestiary_picture(const BestiaryEnemy *enemy, uint32_t *pixels, int *width, int *height) {
++  if (enemy->picture < 0 || enemy->picture >= PICTURES) return 0;
++  pthread_mutex_lock(&lock);
++  const Picture *picture = &pictures[enemy->picture];
++  int pose = enemy->picture >= CHARACTERS_FROM, left = pose ? POSE_LEFT : 0, top = pose ? POSE_TOP : 0;
++  int ready = picture->pixels && (!pose || (picture->width >= left + POSE_WIDTH && picture->height >= top + POSE_HEIGHT));
++  if (!picture->tried) picture_wanted = enemy->picture;
++  if (ready) {
++    *width = pose ? POSE_WIDTH : picture->width, *height = pose ? POSE_HEIGHT : picture->height;
++    for (int y = 0; y < *height; y++) for (int x = 0; x < *width; x++) {
++      int index = picture->pixels[(top + y) * picture->width + left + x];
++      uint32_t color = picture->colors[index];
++      if (enemy->palette > 0 && enemy->palette <= picture->spares && index < SPARE_COLORS) color = (color & 0xff000000u) | picture->spare[enemy->palette - 1][index];
++      pixels[y * *width + x] = color;
++    }
++  }
++  pthread_mutex_unlock(&lock);
++  return ready;
++}
++
++unsigned bestiary_pictures_given(void) {
++  pthread_mutex_lock(&lock);
++  unsigned count = given_count;
++  pthread_mutex_unlock(&lock);
++  return count;
++}
++
++int bestiary_picture_wanted(char *name, size_t size) {
++  pthread_mutex_lock(&lock);
++  int wanted = picture_wanted;
++  if (wanted >= CHARACTERS_FROM) snprintf(name, size, "ply/btlply_%d", wanted - CHARACTERS_FROM);
++  else if (wanted >= 0) snprintf(name, size, "ene/ene_%d", wanted);
++  pthread_mutex_unlock(&lock);
++  return wanted;
++}
++
++void bestiary_picture_give(int picture, const uint8_t *file, size_t size) {
++  if (picture < 0 || picture >= PICTURES) return;
++  pthread_mutex_lock(&lock);
++  if (!pictures[picture].tried) {
++    pictures[picture].tried = 1;
++    if (file) decode(&pictures[picture], file, size);
++    if (!pictures[picture].pixels) fprintf(stderr, "bestiary: picture %d can't be read\n", picture);
++  }
++  if (picture_wanted == picture) picture_wanted = BESTIARY_NO_PICTURE;
++  given_count++;
++  pthread_mutex_unlock(&lock);
++}
 diff --git a/recomp/runtime/bestiary.h b/recomp/runtime/bestiary.h
 new file mode 100644
-index 0000000..2fe1765
+index 0000000..fcaf8c7
 --- /dev/null
 +++ b/recomp/runtime/bestiary.h
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,34 @@
 +// The enemies of the tale being played, for the options: those beaten show what the game's own records say of them.
 +// The game's thread fills it; the window's and the drawing thread ask.
 +#pragma once
++#include <stddef.h>
 +#include <stdint.h>
 +enum { BESTIARY_NAME = 48, BESTIARY_DROPS = 4 };
 +typedef struct {
 +  char name[BESTIARY_NAME], drops[BESTIARY_DROPS][BESTIARY_NAME];  // Drops from the usual one to the rarest; the first is also what's stolen.
 +  int level, hp, exp, gil, hits, attack, defense, magic, magic_defense, slowest, fastest;
 +  int boss, races, resists, weak, drop_chance;  // Bits as in the game's records (see options_screen.c). Chance: of 100.
++  int picture, palette;  // Its file, and which of the colors there.
 +  int times;  // Beaten, in this tale.
 +} BestiaryEnemy;
 +
@@ -282,6 +415,14 @@ index 0000000..2fe1765
 +int bestiary_first(int row);  // The first with that row's name.
 +int bestiary_known(void);
 +int bestiary_enemy(int known, BestiaryEnemy *out);  // Returns its row.
++
++// The pictures are in the game's files, and the game reads them: asked for one it hasn't given yet, bestiary_picture
++// returns 0 and leaves it wanted, for the game's thread to give the file at its next frame.
++enum { BESTIARY_NO_PICTURE = -1, BESTIARY_PICTURE_SIDE = 256 };
++int bestiary_picture(const BestiaryEnemy *enemy, uint32_t *pixels, int *width, int *height);  // Pixels 0xAABBGGRR, up to 256 by 256.
++unsigned bestiary_pictures_given(void);  // Goes up with each, to draw again.
++int bestiary_picture_wanted(char *name, size_t size);  // Its number, and the name of its file, or BESTIARY_NO_PICTURE.
++void bestiary_picture_give(int picture, const uint8_t *file, size_t size);  // With no bytes, there's no such file.
 diff --git a/recomp/runtime/bestiary_lists.h b/recomp/runtime/bestiary_lists.h
 new file mode 100644
 index 0000000..e11e0be
@@ -1121,10 +1262,10 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..6e70719
+index 0000000..7df4927
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,599 @@
+@@ -0,0 +1,616 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -1709,6 +1850,23 @@ index 0000000..6e70719
 +void mods_monsters_loaded(uint32_t context) {
 +  bestiary_load(rd32(TALE), rd32(context + MONSTERS), rd32(context + MONSTER_COUNT), rd32(context + ITEMS), byte_of_game);
 +}
++
++// The game reads the pictures the bestiary wants, at the start of a frame: name is where to write that of the file, in its memory.
++int mods_picture_wanted(uint32_t name) {
++  char file[32];
++  int picture = bestiary_picture_wanted(file, sizeof file);
++  if (picture >= 0) for (uint32_t i = 0; i < sizeof file; i++) { wr8(name + i, (uint8_t)file[i]); if (!file[i]) break; }
++  return picture;
++}
++
++void mods_picture_read(int picture, uint32_t from, uint32_t size) {
++  enum { MOST = 1 << 20 };
++  uint8_t *file = from && size && size <= MOST ? malloc(size) : 0;
++  if (file) for (uint32_t i = 0; i < size; i++) file[i] = (uint8_t)rd8(from + i);
++  bestiary_picture_give(picture, file, file ? size : 0);
++  free(file);
++}
++
 +void mods_monster_beaten(uint32_t monster) { bestiary_beaten(monster); }
 +
 +void mods_commands_loaded(uint32_t context) {
@@ -1726,10 +1884,10 @@ index 0000000..6e70719
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..f1330a3
+index 0000000..7556852
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,40 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -1755,6 +1913,8 @@ index 0000000..f1330a3
 +void mods_game_loaded(uint32_t loader);  // After it fills them from a saved game.
 +void mods_monsters_loaded(uint32_t context);  // After it fills its records of enemies. Those of items come before.
 +void mods_monster_beaten(uint32_t monster);  // As its experience is added.
++int mods_picture_wanted(uint32_t name);  // For the bestiary: a picture to read, and the name of its file, or less than 0.
++void mods_picture_read(int picture, uint32_t from, uint32_t size);  // Its file, as the game read it, or 0.
 +uint32_t mods_party_screen(void);  // The screen the menu opens at.
 +uint32_t mods_party_stays(uint32_t flags, uint32_t context, uint32_t character);  // The flags that say who can't leave (record+0x23C).
 +uint32_t mods_step(uint32_t speed);  // How fast the player's character takes a step: an index of the game's table.
@@ -1817,10 +1977,10 @@ index 0000000..65d9767
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..ce2e66f
+index 0000000..97dbb51
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,683 @@
+@@ -0,0 +1,713 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and blue.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -2267,7 +2427,7 @@ index 0000000..ce2e66f
 +enum { NAME_X = 28, VALUE_X = 120, BAR_X = 160, MOD_VALUE_X = 205, GROUP_VALUE_X = 160, MOD_WAITS_X = 235, NOTE_X = 10 };
 +
 +static int heads(void) { return asks() || page == PAGE_CONTROLS || page == PAGE_MODS || page == PAGE_BESTIARY || page == PAGE_ENEMY; }  // A line over the rows: the question, or names.
-+enum { ENEMY_LINES = 10 };
++enum { ENEMY_LINES = 11 };
 +static int rows_seen(void) { return page == PAGE_ENEMY ? ENEMY_LINES : page_rows() < most_seen() ? page_rows() : most_seen(); }
 +static int rows_height(void) { return (rows_seen() + heads()) * ROW + 2 * PADDING; }
 +static int note_height(void) { return (page == PAGE_MODS ? MOD_NOTE_LINES : 1) * LINE + 13; }
@@ -2395,7 +2555,8 @@ index 0000000..ce2e66f
 +static const char *const elements[] = {"Fire", "Ice", "Lightning", "Dark", "Holy", "Projectiles"};
 +static const char *const races[] = {"Dragon", "Machine", "Demon", "Ghost", "Giant", "Slime", "Mage", "Undead"};
 +enum { ELEMENTS = 6, RACES = 8, ABSORBS = 0x40, STRONGLY = 0x80 };
-+enum { LEFT_X = 14, LEFT_VALUE_X = 62, RIGHT_X = 160, RIGHT_VALUE_X = 222, LONG_VALUE_X = 78, LIST_LEVEL_X = 190, LIST_HP_X = 230 };
++enum { PICTURE_X = 196, PICTURE_WIDTH = 104, PICTURE_HEIGHT = 6 * ROW };
++enum { LEFT_X = 14, LEFT_VALUE_X = 50, RIGHT_X = 106, RIGHT_VALUE_X = 152, LONG_VALUE_X = 78, LIST_LEVEL_X = 190, LIST_HP_X = 230 };
 +
 +static const char *listed(char *out, size_t size, const char *const *names, int count, int bits) {
 +  size_t used = 0;
@@ -2430,6 +2591,33 @@ index 0000000..ce2e66f
 +  text_at(c, value_x, y, value, WHITE);
 +}
 +
++// In the middle of its place, twice as large as in the game if it fits, or as it is, or as small as it takes.
++static void picture_at(Canvas *c, float x, float y, float width, float height, const BestiaryEnemy *one) {
++  enum { SAMPLES = 3 };
++  static uint32_t pixels[BESTIARY_PICTURE_SIDE * BESTIARY_PICTURE_SIDE];
++  int across, down;
++  if (!bestiary_picture(one, pixels, &across, &down)) return;
++  float fits = width / (float)across < height / (float)down ? width / (float)across : height / (float)down, size = fits >= 2 ? 2 : fits >= 1 ? 1 : fits;
++  x += (width - (float)across * size) / 2, y += (height - (float)down * size) / 2;
++  for (int py = at_y(c, y); py < at_y(c, y + (float)down * size) && py < c->height; py++) {
++    for (int px = at_x(c, x); px < at_x(c, x + (float)across * size) && px < c->width; px++) {
++      float sum[3] = {0}, cover = 0;
++      for (int i = 0; i < SAMPLES * SAMPLES; i++) {
++        int u = (int)((((float)px + ((float)(i % SAMPLES) + 0.5f) / SAMPLES) / c->across - x) / size), v = (int)((((float)py + ((float)(i / SAMPLES) + 0.5f) / SAMPLES) / c->down - y) / size);
++        if (u < 0 || v < 0 || u >= across || v >= down) continue;
++        uint32_t color = pixels[v * across + u];
++        float part = (float)(color >> 24) / 255.0f;
++        for (int k = 0; k < 3; k++) sum[k] += (float)(color >> 8 * k & 255) * part;
++        cover += part;
++      }
++      if (cover <= 0) continue;
++      uint32_t color = 0xff000000u;
++      for (int k = 0; k < 3; k++) color |= (uint32_t)(sum[k] / cover + 0.5f) << 8 * k;
++      c->pixels[py * c->width + px] = blend(c->pixels[py * c->width + px], color, cover / (SAMPLES * SAMPLES));
++    }
++  }
++}
++
 +static const char *draw_enemy(Canvas *c) {
 +  static char note[64];
 +  char text[128], other[BESTIARY_NAME * 2 + 8];
@@ -2447,18 +2635,19 @@ index 0000000..ce2e66f
 +  NUMBER(3, LEFT_X, LEFT_VALUE_X, "Magic", "%d", one.magic);
 +  NUMBER(3, RIGHT_X, RIGHT_VALUE_X, "Magic Def.", "%d", one.magic_defense);
 +  NUMBER(4, LEFT_X, LEFT_VALUE_X, "Speed", one.fastest > one.slowest ? "%d - %d" : "%d", one.slowest, one.fastest);
-+  fact(c, 4, RIGHT_X, RIGHT_VALUE_X, "Race", listed(text, sizeof text, races, RACES, one.races));
-+  fact(c, 5, LEFT_X, LONG_VALUE_X, one.weak & STRONGLY ? "Very weak to" : "Weak to", listed(text, sizeof text, elements, ELEMENTS, one.weak));
-+  fact(c, 6, LEFT_X, LONG_VALUE_X, one.resists & ABSORBS ? "Absorbs" : one.resists & STRONGLY ? "Immune to" : "Resists", listed(text, sizeof text, elements, ELEMENTS, one.resists));
-+  fact(c, 7, LEFT_X, LONG_VALUE_X, "Steal", *one.drops[0] ? one.drops[0] : "-");
++  picture_at(c, PICTURE_X, PADDING + ROW, PICTURE_WIDTH, PICTURE_HEIGHT, &one);
++  fact(c, 5, LEFT_X, LEFT_VALUE_X, "Race", listed(text, sizeof text, races, RACES, one.races));
++  fact(c, 6, LEFT_X, LONG_VALUE_X, one.weak & STRONGLY ? "Very weak to" : "Weak to", listed(text, sizeof text, elements, ELEMENTS, one.weak));
++  fact(c, 7, LEFT_X, LONG_VALUE_X, one.resists & ABSORBS ? "Absorbs" : one.resists & STRONGLY ? "Immune to" : "Resists", listed(text, sizeof text, elements, ELEMENTS, one.resists));
++  fact(c, 8, LEFT_X, LONG_VALUE_X, "Steal", *one.drops[0] ? one.drops[0] : "-");
 +  if (one.drop_chance > 0) snprintf(text, sizeof text, "Drops (%d %%)", one.drop_chance);
 +  else snprintf(text, sizeof text, "Drops");
 +  if (one.drop_chance > 0 && *one.drops[0]) {
 +    snprintf(other, sizeof other, "%s%s%s", one.drops[0], *one.drops[1] ? ", " : "", one.drops[1]);
-+    fact(c, 8, LEFT_X, LONG_VALUE_X, text, other);
++    fact(c, 9, LEFT_X, LONG_VALUE_X, text, other);
 +    snprintf(other, sizeof other, "%s%s%s", one.drops[2], *one.drops[3] ? ", " : "", one.drops[3]);
-+    fact(c, 9, LEFT_X, LONG_VALUE_X, "Rarer", *other ? other : "-");
-+  } else fact(c, 8, LEFT_X, LONG_VALUE_X, text, "-");
++    fact(c, 10, LEFT_X, LONG_VALUE_X, "Rarer", *other ? other : "-");
++  } else fact(c, 9, LEFT_X, LONG_VALUE_X, text, "-");
 +  snprintf(note, sizeof note, "Beaten: %d. Left and right: others.", one.times);
 +  return note;
 +}
@@ -2485,9 +2674,10 @@ index 0000000..ce2e66f
 +
 +int options_screen_picture(int width, int height, OptionsPicture *out) {
 +  static Canvas c;
-+  static unsigned made;
++  static unsigned made, given_before;
 +  pthread_mutex_lock(&lock);
 +  drawable = 1;
++  if (given_before != bestiary_pictures_given()) given_before = bestiary_pictures_given(), version++;  // A picture that was waited for.
 +  if (!shown || !sheet || width < ACROSS || height < DOWN) { pthread_mutex_unlock(&lock); return 0; }
 +  float across = (float)width / ACROSS, down = (float)height / DOWN;
 +  if (made != version || c.across != across || c.down != down) {

@@ -140,6 +140,23 @@ for function in (0x800302B8, 0x8003079C):
 # 0x8008EFEC: an enemy (r31) has been beaten, and its experience and gil are added.
 CALL = 'cpu.lr = 0x8008eff0u; f_8003e3c4();'
 PATCHES[0x8008EF1C] = (CALL, CALL + ' mods_monster_beaten(rd32(cpu.r[31] + 8));', 'void mods_monster_beaten(uint32_t);')
+# The same place in the main loop, for the bestiary: 0x80045CD4 (context, name, 0) reads a file into memory of its own and returns
+# the pair where, bytes; 0x800118B0 (where the pair is) gives it back. The name and the pair go on the stack, below what's used.
+CALL = 'cpu.lr = 0x80031678u; if (mods_frame_moves()) f_80031944();'
+PATCHES[0x80031658] += (CALL, '''{
+  uint32_t kept[32], room = cpu.r[1] - 0x80;
+  int picture = mods_picture_wanted(room + 0x40);
+  if (picture >= 0) {
+    for (int i = 0; i < 32; i++) kept[i] = cpu.r[i];
+    cpu.r[1] = room, cpu.r[4] = room + 0x40, cpu.r[5] = 0;
+    cpu.lr = 0x80031678u; f_80045cd4();
+    wr32(room + 0x20, cpu.r[3]), wr32(room + 0x24, cpu.r[4]);
+    mods_picture_read(picture, cpu.r[3], cpu.r[4]);
+    if (cpu.r[3]) { cpu.r[3] = room + 0x20; cpu.lr = 0x80031678u; f_800118b0(); }
+    for (int i = 0; i < 32; i++) cpu.r[i] = kept[i];
+  }
+ }
+ ''' + CALL, 'int mods_picture_wanted(uint32_t); void mods_picture_read(int, uint32_t, uint32_t); void f_80045cd4(void); void f_800118b0(void);')
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):

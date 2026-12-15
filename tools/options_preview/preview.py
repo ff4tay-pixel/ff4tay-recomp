@@ -30,8 +30,20 @@ program, picture = os.path.join(work, 'preview.exe'), os.path.join(work, 'menu.p
 subprocess.run([os.path.join(CLANG, 'clang.exe'), '-O2', '-Dsetenv(a,b,c)=((void)0)', '-I' + RUNTIME, os.path.join(HERE, 'preview.c')]
                + [os.path.join(RUNTIME, n) for n in ('options_screen.c', 'controllers.c', 'settings_file.c', 'bestiary.c')] + ['-o', program, '-lpthread'], check=True, env=env)
 dump = os.path.join(ROOT, 'build', 'textures_dump')
+sys.path.insert(0, os.path.dirname(HERE))
+sys.dont_write_bytecode = True
+import portraits  # noqa: E402  It knows the game's files.
+res = portraits.from_archive('00010001/57463445/content/0000000d.app', 'res.bin')
+index = portraits.lz(res, struct.unpack('>I', res[12:16])[0])
+blocks = {}
+for i in range(int.from_bytes(index[:4], 'little') if 'a' in keys else 0):  # The pictures of the bestiary.
+    at, length, block, _, start, size = struct.unpack('<6I', index[4 + 24 * i:28 + 24 * i])
+    name = index[at:at + length].decode('latin1')
+    if name.startswith(('ene/ene_', 'ply/btlply_')):
+        blocks[block] = blocks.get(block) or portraits.lz(res, block)
+        open(os.path.join(work, name.replace('/', '_')), 'wb').write(blocks[block][start:start + size])
 subprocess.run([program, os.path.join(dump, LETTERS), os.path.join(ROOT, 'textures', 'text', LETTERS), os.path.join(dump, HAND), keys, picture,
-                os.path.join(os.path.dirname(ROOT), 'ff4tay-disassembly', 'ramdump', 'mem2.raw')], check=True, env=env)
+                os.path.join(os.path.dirname(ROOT), 'ff4tay-disassembly', 'ramdump', 'mem2.raw'), work], check=True, env=env)
 data = open(picture, 'rb').read()
 w, h = (int(x) for x in data.split(None, 4)[1:3])
 pixels = data[-w * h * 3:]

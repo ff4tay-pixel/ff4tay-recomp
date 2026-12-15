@@ -1,0 +1,405 @@
+# What each Band really does, for the list of Bands in the options (F1). The menus of the game use bands.txt, which is shorter.
+#
+# How to use it: the exact name of the Band in brackets and, below it, its text.
+#   - Six lines at most, as they show on the screen. A longer line is broken in two.
+#   - If two Bands have the same name, add # and the number: [Twincast #61].
+#   - Lines that start with # don't count. A Band that isn't here shows its text of bands.txt.
+# Save the file and start the game again.
+#
+# Words used:
+#   Attack at 150%         1.5 times the damage of that character's normal attack
+#   Magic at 75%           0.75 times a direct magic attack, with Intellect or Spirit as it says
+#   full damage, any row   no damage lost for the back row, the attacker's or the enemy's
+#   never misses           every hit connects
+#   ignores defense        the enemy's defense isn't subtracted
+#   Up to 99,999           the damage limit of each hit, instead of 9999
+# "Casts" is the spell itself, with the stats of who casts it. The enemy can resist it as usual.
+# The data comes from the game's scripts (ff4tay-disassembly, docs/band_abilities.md).
+
+[Holy Blade]
+Cecil: holy attack at 175%.
+Rosa: holy magic at 88%, with her Intellect.
+Both do 1.5 times the damage to the undead.
+
+[Vibra Edge]
+Biggs and Wedge: attack at 75% each, on all enemies.
+Never misses.
+
+[Cross Slash]
+Hooded Man: attack at 163%. Never misses, full damage, any row.
+Ceodore: attack at 150%.
+
+[Machine Break]
+Cecil: attack at 175%. Cid: attack at 88%.
+Never misses. 1.5 times the damage to machines.
+
+[Lightning Brain Buster]
+Luca: attack at 188%, lightning and projectile. Full damage, any row.
+Rydia: lightning magic at 75%, with her Intellect.
+
+[Calca and Brina]
+One of these happens, at random:
+20%: both hit an enemy at 188%, ignoring defense and rows.
+20%: heals the party 18% of max HP, and both cast Cura.
+59%: both cast Fira, Thundara or Blizzara on all enemies, and hit them at 50% with the same element.
+2%: both give all their HP as damage to all enemies, and fall.
+
+[Go! Calcabrina!]
+Luca: attack at 175%. Full damage, any row.
+Calca: magic at 125% with Intellect, and casts Fira.
+Brina: magic at 125% with Spirit, and casts Thundara.
+The magic is fire and lightning. All on every enemy.
+
+[Twin Wing Frenzy]
+Yang and Ursula: attack at 138% each.
+Never misses. Full damage, any row.
+
+[Five Star Crimson Palm]
+Yang: attack at 75%. Ignores defense.
+Ursula: attack at 113%. Never misses, ignores defense and rows.
+Then Slow is cast 60% of the times, and Death 50%, each one on its own.
+
+[A Little Black Magic]
+Leonora casts one spell on all enemies, at random.
+Element: fire, ice or lightning, the same chance for each.
+Strength: 30% a faulty one (Fire?, Blizzard? or Thunder?), 30% basic (Fire), 30% stronger (Fira), 10% the best (Firaga).
+
+[Particle Bomb]
+Palom casts B Flare, with his Intellect.
+Leonora casts F Flare, with her Spirit.
+Damage without element.
+
+[Blazing Moon Ring]
+Edge: fire magic at 125%, with his Intellect.
+Gekkou: attack at 150%, fire and projectile. Full damage, any row.
+
+[Frozen Moon Dance]
+Izayoi: ice magic at 138%, with her Intellect.
+Edge: ice attack at 144%. Full damage, any row.
+
+[Gale Twin Break]
+Edge, and then Zangetsu, each hit twice:
+First, a random enemy at 81%. Full damage, any row.
+Then, all enemies at 13%.
+
+[Wild Moon]
+Edge and Tsukinowa: attack at 69% each, on all enemies.
+Full damage, any row.
+
+[Phantom Lightflies]
+Gekkou and Izayoi each heal the whole party by 25% of the HP they have lost themselves. The more hurt they are, the more they heal.
+Cures Berserk, Poison and Paralysis.
+
+[Gale Rush]
+Tsukinowa casts Minor Haste on the whole party: half the effect of Haste.
+
+[Wheel of Elements]
+All four do the same to all enemies:
+Magic at 138%, with their Intellect. It's fire, ice, lightning and projectile at once, so being weak to one is enough.
+Plus damage equal to 10% of the HP they have left.
+
+[Ultimate Art: Advent of Phoenix]
+All five do the same to all enemies:
+Fire magic at 125%, with their Intellect.
+Plus damage equal to the HP they have lost: the more hurt, the stronger.
+Up to 99,999.
+
+[Feast of the Land]
+Heals the whole party by 22.5 times Edward's level.
+Cures all ailments, except KO, Stone and gradual Stone.
+
+[Twincast #20]
+One of these on all enemies, at random:
+50%: Fireburst. 50%: Comet.
+Whoever starts the Band casts it, with their own Intellect.
+
+[Cross Slash Prime]
+Kain: attack at 175%. Ceodore: attack at 163%.
+Never misses. Full damage, any row.
+
+[X Chaser]
+Rosa: projectile attack at 200%. Never misses, ignores defense and rows. 75% of the times she also casts Death.
+Cid: attack at 50%.
+
+[Saint Dive]
+Kain: holy attack at 125%. Never misses. Full damage, any row.
+Rosa: holy magic at 100%, with her Spirit.
+Both on all enemies, 1.5 times the damage to the undead.
+
+[Divine Heal]
+Heals the whole party. It depends on the moon:
+New: Cura, Curaga and Esuna.
+Waxing: Curaga three times.
+Full: Curaga twice, and Shell twice.
+Waning: Curaga twice, and Protect twice.
+
+[Rocket Launcher]
+Ceodore: fire attack at 175%. Full damage, any row.
+Cid: attack at 75%.
+
+[Double Black Magic]
+Both cast the same spell on all enemies, at random:
+30%: Firaga. 30%: Thundaga. 30%: Blizzaga.
+10%: Meteor.
+
+[Broken Heart]
+Edge: attack at 175%. Rydia: attack at 75%.
+Both on all enemies. Full damage, any row.
+
+[Flare Tornado]
+Rydia, Luca and Edge each cast Firaga on all enemies, with their own Intellect.
+
+[Inferno]
+Rydia and Edge each cast Inferno on all enemies, with their own Intellect. It's fire, and all the enemies take the whole damage.
+
+[Thunder Wave]
+Ceodore: attack at 100%. Full damage, any row.
+Rydia: lightning magic at 75%, with her Intellect.
+Both on all enemies, and never miss.
+
+[Double Tomahawk]
+Cid: attack at 163%. Never misses. Full damage, any row.
+Luca: attack at 150%.
+
+[Frost Wave]
+Leonora casts Blizzaga, plus ice magic at 44%.
+Izayoi uses Frost, plus ice magic at 50%.
+All on every enemy, with their Intellect.
+
+[Mecha-kite]
+Zangetsu: projectile attack at 163%. Never misses.
+Luca: attack at 81%.
+Both on all enemies. Full damage, any row.
+
+[Delta Evolution]
+Ceodore: attack at 175%.
+Luca and Ursula: attack at 125% each.
+Full damage, any row.
+
+[Pure White Magic]
+Heals the whole party: Curaja from Rosa, and Curaga from Porom and from Leonora.
+Then Porom casts Esuna, Blink, Protect, Shell, Haste and Float on everyone.
+
+[Vibra Plus]
+Cecil and Ceodore hit 9 times each. Each time, both hit the same enemy, at random.
+The first 8 are at 25%, and the last one at 75%.
+Never misses.
+
+[Twin Rush]
+Ceodore: attack at 163%. Never misses. Full damage, any row.
+Ursula: attack at 150%.
+
+[Thunderstorm]
+Rydia casts Thundara and Palom casts Blizzara on a random enemy, plus magic at 6% each that never misses.
+It can go on, with a new enemy each time, up to 4 times:
+65% to have a second, then 40% for a third and 20% for a fourth.
+
+[Call Me Queen]
+Rydia, Leonora, Harley and Izayoi: attack at 100% each.
+Never misses. Full damage, any row.
+Then Izayoi casts Pig, which only fails if the enemy resists it.
+
+[Sword and Fist]
+Cecil and Yang: attack at 175% each.
+Ceodore and Ursula: attack at 138% each.
+Never misses. Full damage, any row. Up to 99,999.
+
+[Mystic Waltz]
+One of these on all enemies, at random:
+50%: Calca casts Confuse. Hold, Silence, Berserk and Sleep may follow, with a 50% chance for each.
+50%: each of the three does damage equal to the HP they have left, plus an attack at 50%.
+
+[Sky Grinder]
+Cecil and Kain: attack at 163% each.
+Never misses. Full damage, any row. Up to 99,999.
+
+[Double Pressure]
+Cecil casts Slow on all enemies. It only fails if they resist it.
+30% of the times he also casts Hold.
+
+[Ultima Spark]
+Cecil casts F Flare twice, plus magic at 100%. With his Spirit.
+Golbez casts Flare, plus magic at 100%. With his Intellect.
+All on every enemy, without element. Up to 99,999.
+
+[Blizzara Storm]
+Palom and Tsukinowa each cast Blizzara, plus ice magic at 75%.
+All on every enemy, with their Intellect.
+
+[Iron Flash]
+Cecil: attack at 125%. Full damage, any row.
+Rydia: magic at 63%, with her Intellect, without element. 40% of the times she also casts Death.
+All on every enemy.
+
+[Mirage Dive]
+Kain: projectile attack at 188%. Never misses. Full damage, any row.
+Edge: attack at 163%. Never misses, ignores defense and rows.
+Then Edge gets Blink.
+
+[Holy Burst]
+Rosa casts Holy, with her Spirit.
+Rydia casts Flare, with her Intellect.
+Both on all enemies.
+
+[Holy Ray]
+Rosa and Porom each cast Holy on all enemies, with their own Spirit.
+
+[Flame Zapper]
+Cecil: fire attack at 175%.
+Palom: fire magic at 88%, with his Intellect.
+Both do 1.5 times the damage to the undead.
+
+[Aiming Trust]
+Kain and Cid: attack at 125% each.
+Never misses. Full damage, any row.
+Then Cid always casts Death, which can fail.
+
+[Final Calcabrina]
+Luca and Cid: attack at 175% each. Full damage, any row.
+Calca: magic at 125% with Intellect, and casts Fira.
+Brina: magic at 125% with Spirit, and casts Thundara.
+The magic is fire and lightning. All on every enemy.
+
+[Wild Whip]
+Rydia, Harley and Izayoi: attack at 138% each.
+Never misses. Full damage, any row.
+
+[Holy Cross]
+Cecil and Ceodore: holy attack at 125% each.
+Rosa: holy magic at 88%, with her Spirit.
+All on every enemy, 1.5 times the damage to the undead.
+
+[Effect Form]
+Rosa casts Curaja, Protect, Shell and Haste on the three who take part: Cecil, Rosa and Kain.
+
+[Palom in the Sky]
+Palom and Leonora each cast Thundaga, with their Intellect.
+Luca: attack at 150%. Never misses. Full damage, any row.
+All on every enemy. Then Palom casts Curaja on himself.
+
+[Makeshift Cannon]
+Ceodore, Ursula and Luca: attack at 175% each. Full damage, any row.
+Palom: magic at 88%, with his Intellect.
+Porom: magic at 88%, with her Spirit.
+All on every enemy, and never miss. Up to 99,999.
+
+[Final Fantasy]
+Cecil, Kain and Edge: attack at 150% each. Never misses, ignores defense and rows.
+Rydia casts Flare on the enemy.
+Rosa casts Curaga, Protect and Shell on the whole party.
+Up to 99,999.
+
+[Ice Crush]
+Palom and Leonora each cast Blizzaga, with their Intellect.
+Luca: attack at 150%. Never misses. Full damage, any row.
+All on every enemy.
+50% of the times, Palom loses half of the HP he has left.
+
+[Oboro Strike]
+Edge and Yang: attack at 150% each.
+Never misses, ignores defense and rows.
+
+[Twincast #61]
+One of these on all enemies, at random, 25% each:
+Both cast Firaga.
+Both cast Thundaga.
+Both cast Blizzaga.
+Palom casts Flare, and Porom casts Holy.
+
+[Infinity]
+Rosa, Porom and Leonora each cast Holy, with their Spirit.
+Rydia and Palom each cast Flare, with their Intellect.
+All on every enemy. Up to 99,999.
+
+[Tri-disaster]
+Rydia casts Thundaga, Palom casts Blizzaga and Leonora casts Firaga.
+All on every enemy, with their own Intellect.
+
+[Mirage Song]
+Rydia casts Blink on the whole party.
+
+[Sprite Bred]
+Porom and Leonora each cast Holy on the same enemy, with their own Spirit.
+
+[Kings' Quad]
+Cecil and Yang: attack at 163% each. Full damage, any row.
+Edge: attack at 150%. Ignores defense.
+Edward: damage equal to 50% of the HP he has left. Then he heals the whole party by 25% of it.
+Up to 99,999.
+
+[Explosive Kick]
+Yang: attack at 175%. Never misses. Full damage, any row.
+Gekkou: fire magic at 88%, with his Intellect. 1.5 times the damage to the undead.
+Both on all enemies.
+
+[Trinity Crusade]
+Cecil and Kain: attack at 150% each. Never misses, ignores defense and rows.
+Rosa casts Holy, with her Spirit.
+Up to 99,999.
+
+[Break Breaker]
+Cecil: attack at 75%. Full damage, any row.
+Palom: magic at 100%, with his Intellect.
+Porom: magic at 100%, with her Spirit.
+All on every enemy, and never miss. Then Porom tries Break 3 times, with a 50% chance to cast it each time on a random enemy.
+
+[Spiral Blow]
+Kain and Golbez: attack at 163% each.
+Never misses. Full damage, any row.
+
+[Twin Drive]
+Cecil and Yang: attack at 144% each.
+Never misses. Full damage, any row.
+
+[Sylph Protection]
+Yang gets Curaga twice, Haste, Protect and Shell.
+They use his own Spirit, not Rydia's.
+
+[Sword Dance]
+Cecil: attack at 150%. Never misses. Full damage, any row.
+Edward: magic at 150%, with his Spirit, without element.
+
+[Fist Dance]
+Yang: attack at 150%. Never misses. Full damage, any row.
+Edward: magic at 150%, with his Spirit, without element.
+
+[Healing Wind]
+Porom casts Curaja twice, and then Esuna, on the whole party.
+
+[Advanced Blade]
+Cecil: attack at 188%. Ceodore: attack at 175%.
+Both never miss. Full damage, any row.
+Golbez: magic at 150%, with his Intellect, without element.
+Up to 99,999.
+
+[Rapid Fire]
+Ceodore and Tsukinowa: attack at 138% each. Never misses. Full damage, any row.
+Palom: fire magic at 150%, with his Intellect.
+
+[Petal Whirlwind]
+Porom casts Holy at 75% of its damage, with her Spirit.
+Ursula: attack at 125%. Never misses, ignores defense and rows.
+Leonora casts Flare at 75% of its damage, with her Intellect.
+Luca does no damage, but has to take part. Up to 99,999.
+
+[Vibra Prime]
+Cecil, Kain, Cid and Ceodore: attack at 138% each.
+Rosa: attack at 88%. Ignores defense.
+All on every enemy. Never misses. Full damage, any row.
+Up to 99,999.
+
+[Temptation]
+Rosa, Rydia, Izayoi and Harley do the same:
+Magic at 75%, with their Intellect, without element.
+Plus damage equal to 20% of the HP they have left.
+Then Harley casts Confuse, which only fails if the enemy resists it.
+
+[Weapon In Progress]
+One of these, at random:
+50%: all enemies take 1000 damage, an attack at 88% from Cid and another from Luca, and damage equal to 35% of the HP that Edward and Harley have left.
+50%: heals the party by 200 HP, plus 50% of the HP that Edward and Harley have left.
+
+[Double Jump]
+Kain: projectile attack at 188%.
+Ceodore: projectile attack at 175%.
+Never misses, ignores defense and rows. Up to 99,999.

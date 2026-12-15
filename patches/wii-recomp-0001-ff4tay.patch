@@ -57,10 +57,10 @@ index 3c5e6c9..6b6afcb 100644
  // it was full, how often the DMA's clock let time go, and the least and most it held
 diff --git a/recomp/runtime/band_list.c b/recomp/runtime/band_list.c
 new file mode 100644
-index 0000000..35719d4
+index 0000000..2af9a9a
 --- /dev/null
 +++ b/recomp/runtime/band_list.c
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,169 @@
 +// The list of Bands: see band_list.h. Those learned are kept in bands_learned.txt, beside the options' file, a line for each:
 +// its number and its name. It's apart from the saved games, and the same for all of them.
 +#include <pthread.h>
@@ -162,8 +162,7 @@ index 0000000..35719d4
 +  pthread_mutex_lock(&lock);
 +  for (int i = 0; i < band_count; i++) {
 +    if (strcmp(bands[i].name, name) || (number >= 0 && number != i)) continue;
-+    snprintf(bands[i].effect, BAND_TEXT, "%s", effect);
-+    for (char *at = bands[i].effect; *at; at++) if ((unsigned char)*at < ' ') *at = ' ';
++    snprintf(bands[i].effect, BAND_EFFECT, "%s", effect);
 +  }
 +  pthread_mutex_unlock(&lock);
 +}
@@ -233,7 +232,7 @@ index 0000000..35719d4
 +}
 diff --git a/recomp/runtime/band_list.h b/recomp/runtime/band_list.h
 new file mode 100644
-index 0000000..79347c4
+index 0000000..eb0a4d3
 --- /dev/null
 +++ b/recomp/runtime/band_list.h
 @@ -0,0 +1,24 @@
@@ -242,11 +241,11 @@ index 0000000..79347c4
 +#pragma once
 +#include <stddef.h>
 +#include <stdint.h>
-+enum { BAND_NAME = 64, BAND_TEXT = 128, BAND_MEMBERS = 5, BAND_COMMAND = 48 };
++enum { BAND_NAME = 64, BAND_TEXT = 128, BAND_EFFECT = 512, BAND_MEMBERS = 5, BAND_COMMAND = 48 };
 +enum { BAND_FROM_STORY = 1, BAND_ULTIMATE = 0x20 };
 +enum { BAND_ALLIES = 2, BAND_ENEMY = 4, BAND_ENEMIES = 8 };
 +typedef struct {
-+  char name[BAND_NAME], text[BAND_TEXT], effect[BAND_TEXT];  // Text: the game's. Effect: what it really does, or nothing.
++  char name[BAND_NAME], text[BAND_TEXT], effect[BAND_EFFECT];  // Text: the game's. Effect: what it really does, or nothing.
 +  int mp, charge, flags, targets, members;  // MP: of each member. Charge: in sixteenths.
 +  struct { const char *name; char command[BAND_COMMAND]; int picture, palette; } member[BAND_MEMBERS];  // Picture: for bestiary_picture.
 +} Band;
@@ -1518,10 +1517,10 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..a254f6a
+index 0000000..51319bc
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,673 @@
+@@ -0,0 +1,705 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -1684,11 +1683,43 @@ index 0000000..a254f6a
 +}
 +
 +static uint32_t byte_of_game(uint32_t at) { return rd8(at); }
++// The longer texts of the list, from bands_catalog.txt: like the others, but with more lines, which are kept as they are.
++static void read_catalog(void) {
++  const char *folder = getenv("WII_RECOMP_MODS");
++  char path[1024], line[1024], name[NAME_BYTES] = "", text[BAND_EFFECT] = "";
++  int number = -1;
++  if (!folder || !*folder) return;
++  snprintf(path, sizeof path, "%s/bands_catalog.txt", folder);
++  FILE *file = fopen(path, "rb");
++  for (int more = file != 0; more;) {
++    more = fgets(line, sizeof line, file) != 0;
++    size_t length = more ? strcspn(line, "\r\n") : 0;
++    while (length && line[length - 1] == ' ') length--;
++    line[length] = 0;
++    if (more && (!length || *line == '#')) continue;
++    to_game_letters(line);
++    int head = *line == '[' && line[strlen(line) - 1] == ']';
++    if (more && !head) {
++      size_t used = strlen(text);
++      snprintf(text + used, sizeof text - used, "%s%s", used ? "\n" : "", line);
++      continue;
++    }
++    if (*name && *text) band_list_effect(name, number, text);
++    *text = 0, number = -1;
++    if (!more) break;
++    snprintf(name, sizeof name, "%.*s", (int)strlen(line) - 2, line + 1);
++    char *mark = strstr(name, " #");
++    if (mark) number = atoi(mark + 2), *mark = 0;
++  }
++  if (file) fclose(file);
++}
++
 +void mods_bands_loaded(uint32_t context) {
 +  // The list of the options has both descriptions, the game's and that of the file, whether the mod is on or not.
 +  band_list_load(rd32(context + bands.records), rd32(context + bands.count), rd32(context + commands.records), rd32(context + commands.count), byte_of_game);
 +  if (!bands.read) read_texts(&bands);
 +  for (int i = 0; i < bands.text_count; i++) if (bands.texts[i].lines) band_list_effect(bands.texts[i].name, bands.texts[i].number, bands.texts[i].text);
++  read_catalog();
 +  change_texts(&bands, context);
 +}
 +
@@ -2301,10 +2332,10 @@ index 0000000..65d9767
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..2715eba
+index 0000000..9da653d
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,818 @@
+@@ -0,0 +1,824 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and blue.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -2781,11 +2812,12 @@ index 0000000..2715eba
 +enum { NAME_X = 28, VALUE_X = 120, BAR_X = 160, MOD_VALUE_X = 205, GROUP_VALUE_X = 160, MOD_WAITS_X = 235, NOTE_X = 10 };
 +
 +static int heads(void) { return asks() || page == PAGE_CONTROLS || page == PAGE_MODS || page == PAGE_TALES || page == PAGE_BESTIARY || page == PAGE_ENEMY || page == PAGE_BANDS || page == PAGE_BAND; }  // A line over the rows: the question, or names.
-+enum { ENEMY_LINES = 11, BAND_LINES = 11 };
++enum { ENEMY_LINES = 11, BAND_LINES = 11, BAND_NOTE_LINES = 2 };
 +static int rows_seen(void) { return page == PAGE_ENEMY ? ENEMY_LINES : page == PAGE_BAND ? BAND_LINES : page_rows() < most_seen() ? page_rows() : most_seen(); }
 +static int row_height(void) { return page == PAGE_OPTIONS ? CLOSER_ROW : ROW; }  // The options are many.
 +static int rows_height(void) { return (rows_seen() + heads()) * row_height() + 2 * PADDING; }
-+static int note_height(void) { return (page == PAGE_MODS ? MOD_NOTE_LINES : 1) * LINE + 13; }
++static int note_lines(void) { return page == PAGE_MODS ? MOD_NOTE_LINES : page == PAGE_BAND ? BAND_NOTE_LINES : 1; }
++static int note_height(void) { return note_lines() * LINE + 13; }
 +
 +// Breaks the text at its spaces to fit the width, in at most this many lines.
 +static float note_at(Canvas *c, float x, float y, float width, int lines, const char *text, uint32_t color) {  // Returns where it ends.
@@ -3050,7 +3082,8 @@ index 0000000..2715eba
 +
 +// Who takes part, side by side, with the command each one has to choose.
 +static const char *draw_band(Canvas *c) {
-+  enum { MEMBERS_WIDTH = WIDTH - 2 * NOTE_X, MEMBER_WIDTH = MEMBERS_WIDTH / BAND_MEMBERS, MEMBER_HEIGHT = 48, CHARGE_X = 84, CHARGE_VALUE_X = 124, TARGET_X = 176, TARGET_VALUE_X = 214, COMMAND_LINES = 2, TEXT_LINES = 2, EFFECT_LINES = 3 };
++  enum { MEMBERS_WIDTH = WIDTH - 2 * NOTE_X, MEMBER_WIDTH = MEMBERS_WIDTH / BAND_MEMBERS, MEMBER_HEIGHT = 48, CHARGE_X = 84, CHARGE_VALUE_X = 124, TARGET_X = 176, TARGET_VALUE_X = 214, COMMAND_LINES = 2 };
++  static char note[BAND_TEXT];
 +  char text[32];
 +  Band one = {0};
 +  band_list_row(band, &one);
@@ -3060,7 +3093,7 @@ index 0000000..2715eba
 +  NUMBER(0, LEFT_X, LEFT_X + 20, "MP", "%d each", one.mp);
 +  NUMBER(0, CHARGE_X, CHARGE_VALUE_X, "Charge", one.charge ? "%.3g" : "None", one.charge / 16.0);
 +  fact(c, 0, TARGET_X, TARGET_VALUE_X, "Target", one.targets & BAND_ALLIES ? "All allies" : one.targets & BAND_ENEMY ? "One enemy" : one.targets & BAND_ENEMIES ? "All enemies" : "Automatic");
-+  float top = PADDING + 2 * ROW + 3;
++  float top = PADDING + 2 * ROW + 1;
 +  int command_lines = 1;
 +  for (int i = 0; i < one.members; i++) {
 +    float middle = NOTE_X + (float)MEMBERS_WIDTH / 2 + ((float)i - (float)(one.members - 1) / 2) * MEMBER_WIDTH;
@@ -3075,10 +3108,14 @@ index 0000000..2715eba
 +    text_at(c, middle - text_width(words) / 2, top + MEMBER_HEIGHT + 2 + LINE, words, WHITE);
 +    if (second) text_at(c, middle - text_width(second) / 2, top + MEMBER_HEIGHT + 2 + COMMAND_LINES * LINE, second, WHITE);
 +  }
-+  // The game's description, and below it what the Band really does.
-+  float y = note_at(c, NOTE_X, top + MEMBER_HEIGHT + 4 + (1 + command_lines) * LINE, WIDTH - 2 * NOTE_X, TEXT_LINES, one.text, *one.effect ? GRAY(0xb0) : WHITE);
-+  note_at(c, NOTE_X, y + 2, WIDTH - 2 * NOTE_X, EFFECT_LINES, one.effect, WHITE);
-+  return "Left and right: others.";
++  // What the Band really does, line by line, above the game's description.
++  float y = top + MEMBER_HEIGHT + 4 + (float)(1 + command_lines) * LINE, bottom = PADDING + (BAND_LINES + 1) * ROW + 4;
++  for (char *line = one.effect, *next; line && *line; line = next) {
++    if ((next = strchr(line, '\n'))) *next++ = 0;
++    y = note_at(c, NOTE_X, y, WIDTH - 2 * NOTE_X, (int)((bottom - y) / LINE), line, WHITE);
++  }
++  snprintf(note, sizeof note, "%s", one.text);
++  return note;
 +}
 +
 +static const char *draw_question(Canvas *c) {
@@ -3094,7 +3131,7 @@ index 0000000..2715eba
 +  window_at(c, 0, (float)rows_height());
 +  window_at(c, under, (float)note_height());
 +  const char *note = page == PAGE_OPTIONS ? draw_options(c) : page == PAGE_GROUPS ? draw_groups(c) : page == PAGE_MODS ? draw_mods(c) : page == PAGE_CONTROLS ? draw_controls(c) : page == PAGE_TALES ? draw_tales(c) : page == PAGE_BESTIARY ? draw_bestiary(c) : page == PAGE_ENEMY ? draw_enemy(c) : page == PAGE_BANDS ? draw_bands(c) : page == PAGE_BAND ? draw_band(c) : draw_question(c);
-+  note_at(c, NOTE_X, under + 7, WIDTH - 2 * NOTE_X - 45, page == PAGE_MODS ? MOD_NOTE_LINES : 1, note, WHITE);
++  note_at(c, NOTE_X, under + 7, WIDTH - 2 * NOTE_X - 45, note_lines(), note, page == PAGE_BAND ? GRAY(0xc0) : WHITE);
 +  text_at(c, WIDTH - NOTE_X - text_width(back), under + (float)note_height() - 17, back, YELLOW);
 +  if (page == PAGE_ENEMY || page == PAGE_BAND) return;
 +  float hand_x = page != PAGE_CONTROLS ? 10 : on_pad && row != CONTROLS_BACK ? PAD_X - 18 : KEY_X - 18;

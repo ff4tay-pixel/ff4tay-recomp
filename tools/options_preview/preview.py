@@ -43,7 +43,7 @@ for i in range(int.from_bytes(index[:4], 'little') if 'a' in keys else 0):  # Th
         blocks[block] = blocks.get(block) or portraits.lz(res, block)
         open(os.path.join(work, name.replace('/', '_')), 'wb').write(blocks[block][start:start + size])
 subprocess.run([program, os.path.join(dump, LETTERS), os.path.join(ROOT, 'textures', 'text', LETTERS), os.path.join(dump, HAND), keys, picture,
-                os.path.join(os.path.dirname(ROOT), 'ff4tay-disassembly', 'ramdump', 'mem2.raw'), work, os.path.join(ROOT, 'mods', 'bands.txt')], check=True, env=env)
+                os.path.join(os.path.dirname(ROOT), 'ff4tay-disassembly', 'ramdump', 'mem2.raw'), work, os.path.join(ROOT, 'mods', 'bands_catalog.txt')], check=True, env=env)
 data = open(picture, 'rb').read()
 w, h = (int(x) for x in data.split(None, 4)[1:3])
 pixels = data[-w * h * 3:]

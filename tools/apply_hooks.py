@@ -179,6 +179,12 @@ PATCHES[0x80045CD4] = ('L_80046118:;', '''L_80046118:; {
     cpu.r[3] = from, cpu.r[4] = bytes;
   }
  }''', 'uint32_t mods_texts_bytes(uint32_t, uint32_t, uint32_t); void mods_texts_write(uint32_t); void f_80011770(void); void f_800118b0(void);')
+# 0x80020518: a step has ended on a map, and a random battle comes up if the number drawn is lower than this, the map's. 0x80024F4C
+# and 0x80027280 set it. It's the same for the dungeons and the world map.
+for function in (0x800202C4, 0x80020380):
+    PATCHES[function] = ('cpu.r[0] = rd32((cpu.r[24] + 680));', 'cpu.r[0] = mods_encounter_rate(rd32((cpu.r[24] + 680)));', 'uint32_t mods_encounter_rate(uint32_t);')
+# 0x800A7598: the game looks for the Band (r10) that the members have put together, leaving out those only learned in the story.
+PATCHES[0x800A7534] = ('cpu.r[0] = rd8((cpu.r[31] + 195));', 'cpu.r[0] = mods_band_flags(rd8((cpu.r[31] + 195)), cpu.r[10]);', 'uint32_t mods_band_flags(uint32_t, uint32_t);')
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):

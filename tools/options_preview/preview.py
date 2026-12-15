@@ -28,7 +28,7 @@ env['WII_RECOMP_MODS_LIST'] = '\n'.join('|'.join((m[2], m[3], '1', '1' if m[6] e
 work = tempfile.mkdtemp()
 program, picture = os.path.join(work, 'preview.exe'), os.path.join(work, 'menu.ppm')
 subprocess.run([os.path.join(CLANG, 'clang.exe'), '-O2', '-Dsetenv(a,b,c)=((void)0)', '-I' + RUNTIME, os.path.join(HERE, 'preview.c')]
-               + [os.path.join(RUNTIME, n) for n in ('options_screen.c', 'controllers.c', 'settings_file.c', 'bestiary.c')] + ['-o', program, '-lpthread'], check=True, env=env)
+               + [os.path.join(RUNTIME, n) for n in ('options_screen.c', 'controllers.c', 'settings_file.c', 'bestiary.c', 'band_list.c')] + ['-o', program, '-lpthread'], check=True, env=env)
 dump = os.path.join(ROOT, 'build', 'textures_dump')
 sys.path.insert(0, os.path.dirname(HERE))
 sys.dont_write_bytecode = True

@@ -28,6 +28,9 @@ static const Choice scales[] = {
 
 // Spanish goes where the game has its French texts (mods\spanish).
 static const Choice languages[] = {{L"english", 0, L"English", 0}, {L"french", 0, L"Français", 0}, {L"spanish", 0, L"Español", 0}};
+// How often random battles come up. It's changed in the game's options (F1).
+static const Choice encounters[] = {{L"none", 0, 0, 0}, {L"normal", 0, 0, 0}, {L"high", 0, 0, 0}};
+enum { ENCOUNTER_COUNT = sizeof encounters / sizeof *encounters, NORMAL_ENCOUNTERS = 1 };
 enum { LANGUAGE_COUNT = sizeof languages / sizeof *languages };
 
 // The mods. A new one is a line here: its key in settings.ini, its name in WII_RECOMP_MODS_ON, and the file it's edited in;
@@ -52,6 +55,8 @@ static const Mod mods[] = {
    L"Keep moving the cursor past the enemies to choose all of them. Each one has its own chance. Changes the game's balance.", .live = 1},
   {L"Commands", L"mod_illusions", L"illusions", 0, L"Illusions on one or all enemies",
    L"Keep moving the cursor past the enemies to choose all of them. Changes the game's balance.", .live = 1},
+  {L"Commands", L"mod_hidden_bands", L"hidden_bands", 0, L"Hidden Bands can be learned",
+   L"Blizzara Storm (Palom: Black Magic, Tsukinowa: Ninjutsu) and Flame Zapper (Cecil: Attack, Palom: Black Magic) are learned in battle, like the others.", .live = 1},
   {L"Commands", L"mod_payback_wave", L"payback_wave", 0, L"Payback Wave works on bosses",
    L"The lower the HP of the caster, the higher its damage. Changes the game's balance.", .live = 1},
   {L"Menus and exploration", L"mod_remove_all", L"remove_all", 0, L"Optimize takes everything off",
@@ -144,6 +149,7 @@ static int play_once(HWND owner, int again) {
   SetEnvironmentVariableW(L"WII_RECOMP_MODS_LIST", list);
   SetEnvironmentVariableW(L"WII_RECOMP_FRONT", again ? L"1" : 0);
   SetEnvironmentVariableW(L"WII_RECOMP_LANGUAGE", languages[read_language()].word);
+  SetEnvironmentVariableW(L"WII_RECOMP_ENCOUNTERS", encounters[read_choice(L"encounters", encounters, ENCOUNTER_COUNT, NORMAL_ENCOUNTERS)].word);
   SetEnvironmentVariableW(L"WII_RECOMP_SAVES", L"saves");
   SetEnvironmentVariableW(L"WII_RECOMP_CONTROLLERS", L"controllers.ini");
   SetEnvironmentVariableW(L"WII_RECOMP_OPTIONS", L"settings.ini");

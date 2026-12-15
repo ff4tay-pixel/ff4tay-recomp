@@ -7,6 +7,7 @@
 #include "controllers.h"
 #include "pad_map.h"
 #include "bestiary.h"
+#include "band_list.h"
 static FILE*memory;static uint32_t byte_of(uint32_t a){fseek(memory,(long)(a-0x90000000u),SEEK_SET);return(uint32_t)fgetc(memory);}
 static char ini[9000];
 void options_keep_control(const char*a,const char*b,const char*c){char l[99];snprintf(l,99,"[%s]\n%s=%s\n",a,b,c);strcat(ini,l);printf("%s.%s=%s ",a,b,c);}
@@ -14,6 +15,7 @@ const char *pads_button_label(uint32_t b){static const char*n[]={"B","A","Y","X"
 const char*input_attachment_name(Attachment a){(void)a;return "";} int input_attachment_named(const char*n,Attachment*o){(void)n;*o=ATTACHMENT_CLASSIC;return 1;}
 void input_board_enable(int e){(void)e;} void input_connect(int p,int c){(void)p;(void)c;} void input_attach(int p,Attachment a){(void)p;(void)a;} void input_attach_motionplus(int p,int a){(void)p;(void)a;}
 void mods_play(int e){printf("sound %d\n",e);}
+int mods_hidden_bands(void){return 1;} static int often=1; int mods_encounters(void){return often;} void mods_choose_encounters(int h){often=h;}
 void mods_set(const char*m,int o){printf("live %s %d\n",m,o);}
 int gx_scale_numerator=3, gx_scale_denominator=1; static int f=5,s=120,v=50;
 int gx_pixel_filter(void){return f;} void gx_choose_pixel_filter(int x){f=x;} int gx_saturation(void){return s;} void gx_choose_saturation(int x){s=x;}
@@ -23,7 +25,8 @@ static uint8_t*tga(const char*n,int w,int b){FILE*i=fopen(n,"rb");uint8_t*r=mall
 int main(int c,char**a){(void)c;uint8_t*o=tga(a[1],512,4),*h=tga(a[2],2048,1),*m=tga(a[3],36,4);
  options_screen_see(o,0,512,512,h,2048,2048);options_screen_see(m,9,36,36,0,0,0);
  OptionsPicture p;int W=1440,H=1080;options_screen_picture(W,H,&p);printf("ready %d\n",options_screen_ready());
- if((memory=fopen(a[6],"rb"))){bestiary_load(0,0x91afcc40u,577,0x91a57d40u,byte_of);int some[]={0,0,0,2,3,4,40,40,35,120,85,147,190,191,200,202,421,450};for(int i=0;i<18;i++)bestiary_beaten((uint32_t)some[i]);bestiary_load(6,0x91afcc40u,577,0x91a57d40u,byte_of);bestiary_beaten(404);bestiary_beaten(0);}
+ if((memory=fopen(a[6],"rb"))){bestiary_load(0,0x91afcc40u,577,0x91a57d40u,byte_of);int some[]={0,0,0,2,3,4,40,40,35,120,85,147,190,191,200,202,421,450};for(int i=0;i<18;i++)bestiary_beaten((uint32_t)some[i]);bestiary_load(6,0x91afcc40u,577,0x91a57d40u,byte_of);bestiary_beaten(404);bestiary_beaten(0);
+  band_list_load(0x91c8b0c0u,83,0x91a1b4a0u,56,byte_of);uint8_t learned[83]={0};int those[]={0,1,2,5,18,20,23,39,57,58,82};for(int i=0;i<11;i++)learned[those[i]]=1;band_list_learned(learned,83);}
  options_screen_open(0);
  for(const char*k=a[4];*k;k++)if(*k=='W')options_screen_key('W');else if(*k=='1')options_screen_key(290);else if(*k=='S')options_screen_pad(PAD_R);else options_screen_press(*k=='u'?BUTTON_UP:*k=='d'?BUTTON_DOWN:*k=='l'?BUTTON_LEFT:*k=='r'?BUTTON_RIGHT:*k=='a'?BUTTON_A:BUTTON_B,0);
  printf("shown %d restart %d\n",options_screen_shown(),options_screen_restart_wanted()*10+options_screen_exit_wanted());

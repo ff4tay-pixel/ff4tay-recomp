@@ -1937,16 +1937,22 @@ index 0000000..19007f4
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..e97c41c
+index 0000000..153f731
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,54 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
 +void mods_set(const char *mod, int on);  // While the game runs, for those that look each time. Any one thread.
 +void mods_bands_loaded(uint32_t context);  // After the game fills its Band records.
 +uint32_t mods_new_bands(void);  // How many more the game has to make room for. See new_bands.c.
++enum { CAST_AS_USUAL, DO_NOTHING, SHOW_AN_ATTACK, CHOOSE_ALLIES_AND_FALLEN, CAST_AND_TELL };
++int new_bands_order(uint32_t context, uint32_t actor);  // What to do as a Band casts a spell, which may be an order of the new ones.
++void new_bands_cast(void);  // After CAST_AND_TELL.
++void new_bands_chosen(uint32_t context);  // After CHOOSE_ALLIES_AND_FALLEN.
++void new_bands_start(void);  // As the script of a Band starts.
++void new_bands_over(uint32_t context, uint32_t member, uint32_t ticks);  // As it ends, for each member. Ticks: *(r13-0x7FF0).
 +void new_bands_add(uint32_t context, int on);  // Writes them after its own; if not on, they can't be learned.
 +uint8_t *new_bands_scripts(const uint8_t *from, uint32_t size, uint32_t *made);  // btl/action_script with theirs, to free, or 0.
 +void mods_commands_loaded(uint32_t context);  // After it fills its command definitions.
@@ -1991,10 +1997,10 @@ index 0000000..e97c41c
 +uint32_t mods_scan_boss(uint32_t boss);  // Whether Libra and Bestiary do, to hide its HP.
 diff --git a/recomp/runtime/new_bands.c b/recomp/runtime/new_bands.c
 new file mode 100644
-index 0000000..2d0ebde
+index 0000000..a1e25af
 --- /dev/null
 +++ b/recomp/runtime/new_bands.c
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,279 @@
 +// Bands the game doesn't have, after its own 83. Each one is a line of `added`, and plays as a Band of the game with other
 +// people: its script in btl/action_script is copied, with each character changed for another. It can also keep only how that
 +// one starts, and go on with orders of its own (the orders: ff4tay-disassembly, docs/band_abilities.md).
@@ -2009,10 +2015,11 @@ index 0000000..2d0ebde
 +
 +enum { GAME_BANDS = 83, GAME_SCRIPTS = 84, RECORD_BYTES = 0x274, MOST_PEOPLE = 5, NAME_BYTES = 0x40, TEXT_BYTES = 0x80 };
 +enum { COUNT = 0x2bc, RECORDS = 0x2c0 };  // In the battle context.
-+enum { LEARNED_BY_EVENT = 1, ALL_ALLIES = 2 };
-+enum { CALCA = 24, BRINA = 25, HARLEY = 16, ROSA = 2, POROM = 8, LEONORA = 15 };
-+enum { PIERCING_SIGHT = 0x28, JIVE = 0x2e, DANCE = 0x30 };
-+enum { CASTS = 15, ATTACKS = 1 };  // Poses.
++enum { LEARNED_BY_EVENT = 1, ALL_ALLIES = 2, ALL_ENEMIES = 8 };
++enum { ROSA = 2, EDWARD = 5, POROM = 8, LEONORA = 15, HARLEY = 16, IZAYOI = 19, CALCA = 24, BRINA = 25 };
++enum { WHITE_MAGIC = 2, BARDSONG = 0x0e, GIL_TOSS = 0x27, BLESSING = 0x1d, PIERCING_SIGHT = 0x28, ILLUSIONS = 0x2d, JIVE = 0x2e, DANCE = 0x30 };
++enum { HARP = 0x8000 };  // A kind of weapon.
++enum { CASTS = 15, ATTACKS = 1, BLESSES = 11 };  // Poses.
 +
 +typedef struct {
 +  uint8_t who, command, pose;
@@ -2022,7 +2029,7 @@ index 0000000..2d0ebde
 +} Person;
 +typedef struct {
 +  const char *name, *text, *spanish_name, *spanish_text;  // In Windows-1252.
-+  int script;  // The one to copy: +0xC0 of the record of a Band of the game.
++  int script;  // The one to copy: +0xC0 of the record of a Band of the game. Or NONE, if all of it is its own.
 +  uint32_t kept;  // How many bytes of it, or 0 for all.
 +  const uint8_t *own;  // What follows those kept, with the characters of this Band.
 +  uint32_t own_bytes;
@@ -2033,7 +2040,7 @@ index 0000000..2d0ebde
 +
 +// Pure White Magic until its first 07: all the allies chosen, and the three step forward and start to cast.
 +enum { WHITE_MAGIC_SCRIPT = 36, WHITE_MAGIC_START = 58 };
-+enum { PROTECT = 5, SHELL = 6, FLOAT = 24, MINOR_HASTE = 239 };  // Spells. Protect and Shell add up; the last is half of Haste.
++enum { PROTECT = 5, SHELL = 6, CURAGA = 16, RAISE = 19, FLOAT = 24, MINOR_HASTE = 239 };  // Spells. Protect and Shell add up; the last is half of Haste.
 +static const uint8_t mighty_guard[] = {
 +    2, 0, CALCA, 0x0c, 0, PROTECT, 2, 0, BRINA, 0x0c, 0, PROTECT,
 +    0x69, 0x0a, 6, 2, 0, 6, 1, 7, 0x67,  // The color on the allies, the picture on each, wait, and the color off.
@@ -2043,15 +2050,121 @@ index 0000000..2d0ebde
 +    2, 0, HARLEY, 0x0c, 0, MINOR_HASTE, 6, 2, 0, 7, 0, 7,
 +    0xff,
 +};
++
++// Order 0c casts a spell. With these in the high byte of its number, it does what none of the game's orders can. See new_bands_order.
++enum {
++  SHOW_ATTACK = 0x7e,  // Who acts is seen to attack all the targets with the weapon they hold, as the command Attack shows it.
++  START_BLESS = 0x7d,  // Who acts starts the command Bless, once the Band is over.
++  ALLIES_AND_FALLEN = 0x7c,  // The targets are all the allies, with the fallen.
++  CAST_ON_RAISED = 0x7b,  // The low byte is a spell, which also works on the fallen who are being raised.
++};
++static const uint8_t royal_requiem[] = {
++    3, 3,  // All the enemies. Each one hits them, and adds the HP they have lost themselves, 3 % more or less.
++    2, 0, EDWARD, 9, 0x10, 0, 0, 5, 0x0e, 0, 0, 4, 0, 100, 3,  // An attack (x1) that never misses, from any row.
++    0x0c, SHOW_ATTACK, 0, 7,
++    2, 0, ROSA, 0x0b, 0x10, 0, 0, 0, 0x0e, 0, 0, 4, 0, 100, 3,  // A magic attack (Spirit, x1).
++    0x50, 0x0b, 4, 0, 0, ROSA, 5, 0, 0, 22, 0, 7,  // She casts.
++    0xc8, 1, 0, 0x80, 8, 0, 0xcb, 0x69, 1, 6, 2, 0, 57, 0, 7, 0x67, 0xc9, 0xcb, 0xca,  // Death on each enemy, and the screen dark.
++    0xff,
++};
++static const uint8_t shadow_market[] = {
++    3, 3,  // Each one: an attack (x1) that never misses, from any row. Then Slow (the spell 260, "100% Slow").
++    2, 0, HARLEY, 9, 0x10, 0, 0, 5, 2, 0, IZAYOI, 9, 0x10, 0, 0, 5, 0x0c, 1, 4,
++    0xc8, 1, 0, 0x80, 8, 0, 0xcb,  // The screen goes dark.
++    2, 0, HARLEY, 0x50, 8, 4, 0, 0, HARLEY, 6, 2, 0, 0x6b, 0,  // As in Gil Toss: her pose, and the coins on each enemy.
++    4, 0, 0, IZAYOI, 5, 0, 0, 23, 0, 7,  // She casts.
++    0x69, 2, 8, 10, 0x67, 6, 2, 0, 8, 0, 7,
++    0x1e, 0x64, 1, 0, 50, 0, 15, 0x0c, 1, 0, 6, 2, 0, 5, 0, 7,  // Half of the times, Confuse (256) too.
++    0xc9, 0xcb, 0xca, 0xff,
++};
++static const uint8_t angel_whisper[] = {
++    3, 2, 2, 0, ROSA, 0x0c, ALLIES_AND_FALLEN, 0,
++    0x50, 0x0b, 4, 0, 0, ROSA, 5, 0, 0, 22, 0, 4, 0, 0, EDWARD, 5, 3, 0, 62, 0, 7,  // She casts, and he plays as in Feast of the Land.
++    0x0c, 0, RAISE, 6, 2, 0, 25, 0, 7,
++    2, 0, EDWARD, 0x0c, CAST_ON_RAISED, CURAGA, 0x69, 8, 6, 2, 0, 23, 0, 7, 0x67,
++    2, 0, HARLEY, 0x0c, START_BLESS, 0, 4, 0, 0, HARLEY, 5, 0, 0, 22, 0, 7,
++    0xff,
++};
++enum { NONE = -1 };
 +static const Band added[] = {
 +    {"Mighty Guard", "Calca, Brina: Protect and Shell each (they add up).\nHarley: Float and Minor Haste. Whole party.",
 +     "Gran guardia", "La fuerza de tres luchadores protege a todo el grupo,\nlo hace levitar y lo acelera un poco.", WHITE_MAGIC_SCRIPT,
 +     WHITE_MAGIC_START, mighty_guard, sizeof mighty_guard, 36, 28, 0, ALL_ALLIES, 3,
 +     {{CALCA, JIVE, CASTS, 0x3cf8, 0, ROSA}, {BRINA, DANCE, CASTS, 0x3cf8, 0, POROM}, {HARLEY, PIERCING_SIGHT, ATTACKS, 0x3cf8, 0, LEONORA}}},
++    {"Royal Requiem", "Edward: 100% attack, any row, never misses. Rosa: Spirit\nmagic. Each adds the HP they have lost. All enemies.",
++     "R\xe9quiem real", "Da\xf1" "a a todos los enemigos, m\xe1s cuantos m\xe1s PV hayan\nperdido Edward y Rosa.", NONE, 0,
++     royal_requiem, sizeof royal_requiem, 25, 16, 0, ALL_ENEMIES, 2,
++     {{EDWARD, BARDSONG, ATTACKS, 0x3cdc, HARP}, {ROSA, WHITE_MAGIC, CASTS, 0x3cec}}},
++    {"Shadow Market", "Harley, Izayoi: 100% attack each on all enemies, any row,\nnever miss. Slow, and 50% chance of Confuse.",
++     "Mercado de sombras", "Dos golpes a todos los enemigos, que adem\xe1s los\nralentizan y a veces los confunden.", NONE, 0,
++     shadow_market, sizeof shadow_market, 15, 12, 0, ALL_ENEMIES, 2,
++     {{HARLEY, GIL_TOSS, ATTACKS, 0x3cf8}, {IZAYOI, ILLUSIONS, CASTS, 0x3cfc}}},
++    {"Angel Whisper", "Rosa: Raise. Edward: Curaga, also on those raised.\nHarley: Bless, for 3 turns. All on the whole party.",
++     "Susurro de \xe1ngel", "Rosa revive a los ca\xed" "dos, Edward cura a todo el grupo\ny Harley lo bendice durante 3 turnos.", NONE, 0,
++     angel_whisper, sizeof angel_whisper, 40, 24, 0, ALL_ALLIES, 3,
++     {{EDWARD, BARDSONG, ATTACKS, 0x3cdc, HARP}, {ROSA, BLESSING, BLESSES, 0x3cec}, {HARLEY, PIERCING_SIGHT, ATTACKS, 0x3cf8}}},
 +};
 +enum { ADDED = sizeof added / sizeof *added };
 +
 +uint32_t mods_new_bands(void) { return ADDED; }
++
++// What they know of those in battle, from where the game keeps them.
++enum { TURN_SPEED = 0x44, STATUSES = 0x98, FLAGS = 0x9c, ROUND_FLAGS = 0xa0, STATUSES_CURED = 0xc4, SPELL = 0x374 };
++enum { FALLEN = 0x80, TARGET_COUNT = 0x3f7c, HIT_COUNT = 0x3fb4, TARGET_BYTES = 0x38, MOST_TARGETS = 13 };
++static uint32_t raised[MOST_TARGETS], raised_count;
++static uint32_t blesses;  // Who starts Bless as the Band ends, or 0.
++
++void new_bands_start(void) { blesses = 0; }
++
++// Before the game casts a spell for a script, on its targets: what to do instead, if it isn't a spell but an order above.
++int new_bands_order(uint32_t context, uint32_t actor) {
++  enum { CURA = 15, TOAD_OR_MINI = 0x30, ATTACKS_MADE = 0xec, HELD = 0xf0, KINDS = 0xf8, HAND = 0x100, WEAPON = 0x104 };
++  uint32_t spell = actor ? rd32(actor + SPELL) : 0, order = spell >> 8;
++  if (order < CAST_ON_RAISED || order > SHOW_ATTACK) return CAST_AS_USUAL;
++  wr32(actor + SPELL, order == CAST_ON_RAISED ? spell & 0xff : CURA);  // What comes later may look for its record.
++  if (order == ALLIES_AND_FALLEN) return CHOOSE_ALLIES_AND_FALLEN;
++  if (order == START_BLESS) { blesses = actor; return DO_NOTHING; }
++  if (order == CAST_ON_RAISED) {
++    // The game casts nothing on the fallen but what raises them, so they aren't until it's cast. Then it adds the HP
++    // recovered before it raises them.
++    for (uint32_t i = 0; i < MOST_TARGETS && i < rd32(context + HIT_COUNT); i++) {
++      uint32_t target = rd32(context + HIT_COUNT + 4 + 4 * i), statuses = rd32(target + STATUSES);
++      if (statuses & rd32(target + STATUSES_CURED) & FALLEN) wr32(target + STATUSES, statuses & ~(uint32_t)FALLEN), raised[raised_count++] = target;
++    }
++    return CAST_AND_TELL;
++  }
++  // What shows an attack looks at the hand and its weapon: they are set as the command Attack does.
++  uint32_t made = rd32(actor + ATTACKS_MADE), hand = made & 1;  // The other one, if this one is empty.
++  if (!rd32(actor + KINDS + 4 * hand)) hand ^= 1;
++  int armed = rd32(actor + KINDS + 4 * hand) && !(rd32(actor + STATUSES) & TOAD_OR_MINI);
++  wr32(actor + HAND, hand);
++  wr32(actor + WEAPON, armed ? rd32(actor + HELD + 4 * hand) : 0);
++  return SHOW_AN_ATTACK;
++}
++
++void new_bands_cast(void) {
++  while (raised_count) raised_count--, wr32(raised[raised_count] + STATUSES, rd32(raised[raised_count] + STATUSES) | FALLEN);
++}
++
++// The game has chosen the targets a spell reaches: the pictures are shown on another list, which is the same.
++void new_bands_chosen(uint32_t context) {
++  for (uint32_t n = 0; n < TARGET_BYTES; n += 4) wr32(context + TARGET_COUNT + n, rd32(context + HIT_COUNT + n));
++}
++
++// A Band is over for one of its members, whose next turn has been set: the last step of Bless (0x800A2B0C), for who starts it.
++void new_bands_over(uint32_t context, uint32_t member, uint32_t ticks) {
++  enum { BLESSING_NOW = 0x40, TURNS = 0x160, TURN_TICKS = 0x164, POSE = 0x548, BLESS_POSE = 15, CANT_BLESS = 0x3cf8 };
++  enum { WAITING = 0x20000, CHARGING = 0x40000, USUAL_SPEED = 0x3f74, BATTLE_SPEED = 0x3eb4 };
++  if (!blesses || member != blesses) return;
++  blesses = 0;
++  if (rd32(member + STATUSES) & CANT_BLESS) return;
++  int32_t speed = (int32_t)rd32(member + TURN_SPEED), wait = (int32_t)(rd32(context + USUAL_SPEED) * rd32(context + BATTLE_SPEED)) / (speed < 1 ? 1 : speed);
++  wr32(member + FLAGS, rd32(member + FLAGS) | BLESSING_NOW);
++  wr32(member + ROUND_FLAGS, (rd32(member + ROUND_FLAGS) & ~(uint32_t)CHARGING) | WAITING);
++  wr32(member + TURNS, 3);
++  wr32(member + TURN_TICKS, (uint32_t)(wait < 1 ? 1 : wait) * 16 * ticks * 2 / 3);
++  wr32(member + POSE, BLESS_POSE);
++}
 +
 +static void write_text(uint32_t to, const char *text, uint32_t room) {
 +  size_t length = strlen(text);
@@ -2136,9 +2249,11 @@ index 0000000..2d0ebde
 +  uint32_t last = read3(offsets + 3 * GAME_SCRIPTS), grown = more;
 +  if (last < table || start + last > end) return 0;
 +  for (int i = 0; i < ADDED; i++) {
++    grown += added[i].own_bytes;
++    if (added[i].script < 0) continue;
 +    uint32_t begins = read3(offsets + 3 * added[i].script), ends = read3(offsets + 3 * added[i].script + 3);
 +    if (begins < table || ends < begins || ends > last || added[i].kept > ends - begins) return 0;
-+    grown += (added[i].kept ? added[i].kept : ends - begins) + added[i].own_bytes;
++    grown += added[i].kept ? added[i].kept : ends - begins;
 +  }
 +  uint8_t *to = malloc(size + grown);
 +  if (!to) return 0;
@@ -2150,11 +2265,13 @@ index 0000000..2d0ebde
 +  memcpy(new_part + table + more, part + table, last - table);
 +  uint32_t at = last + more;
 +  for (int i = 0; i < ADDED; i++) {
-+    uint32_t begins = read3(offsets + 3 * added[i].script), bytes = read3(offsets + 3 * added[i].script + 3) - begins;
-+    if (added[i].kept) bytes = added[i].kept;
-+    memcpy(new_part + at, part + begins, bytes);
-+    if (!change_people(new_part + at, bytes, &added[i])) { free(to); return 0; }
-+    at += bytes;
++    if (added[i].script >= 0) {
++      uint32_t begins = read3(offsets + 3 * added[i].script), bytes = read3(offsets + 3 * added[i].script + 3) - begins;
++      if (added[i].kept) bytes = added[i].kept;
++      memcpy(new_part + at, part + begins, bytes);
++      if (!change_people(new_part + at, bytes, &added[i])) { free(to); return 0; }
++      at += bytes;
++    }
 +    if (added[i].own_bytes) memcpy(new_part + at, added[i].own, added[i].own_bytes);
 +    at += added[i].own_bytes;
 +    write3(new_offsets + 3 * (GAME_SCRIPTS + i + 1), at);

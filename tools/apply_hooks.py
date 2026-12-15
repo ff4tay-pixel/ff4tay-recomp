@@ -181,6 +181,32 @@ PATCHES[0x80045CD4] = ('L_80046118:;', '''L_80046118:; {
  }''', 'uint32_t mods_texts_bytes(uint32_t, uint32_t, uint32_t); void mods_texts_write(uint32_t); void f_80011770(void); void f_800118b0(void);')
 # 0x8007AED4: the room for the Band records, with that of the new ones (runtime/new_bands.c).
 PATCHES[0x8007AE34] = ('cpu.r[3] = cpu.r[0] * (uint32_t)(628);', 'cpu.r[3] = (cpu.r[0] + mods_new_bands()) * (uint32_t)(628);', 'uint32_t mods_new_bands(void);')
+# 0x800949A0: a Band casts a spell on its targets (r3 = battle context, r4 = who casts it), or it's an order of the new ones
+# (the numbers are those of mods.h). 0x800974B8 shows who attacks, and 0x80097658 what reaches each target. 0x800905AC chooses the
+# targets a spell reaches: 1 = all the allies, 4 = with the fallen.
+HEAD = 'f_800949a0(void) { POLL();'
+PATCHES[0x800949A0] = (HEAD, HEAD + ''' {
+  uint32_t context = cpu.r[3], actor = cpu.r[4], back = cpu.lr;
+  int order = new_bands_order(context, actor);
+  if (order == 2) {
+    f_800974b8();
+    cpu.r[3] = context, cpu.r[4] = actor, cpu.lr = back;
+    f_80097658();
+  } else if (order == 3) {
+    cpu.r[4] = 1, cpu.r[5] = 0, cpu.r[6] = 4;
+    f_800905ac();
+    new_bands_chosen(context);
+  } else if (order == 4) {
+    f_800949a0();
+    new_bands_cast();
+  }
+  if (order) { cpu.lr = back; return; }
+ }''', '''int new_bands_order(uint32_t, uint32_t); void new_bands_chosen(uint32_t); void new_bands_cast(void);
+void f_800974b8(void); void f_80097658(void); void f_800905ac(void);''')
+# The command Band. 0x800A8020: its script starts. 0x800A83C0: it's over for a member (r26), about to take their usual pose.
+CALL = 'cpu.lr = 0x800a8024u; f_800459ec();'
+PATCHES[0x800A7668] += (CALL, CALL + ' new_bands_start();', 'void new_bands_start(void);',
+                       'L_800a83c0:;', 'L_800a83c0:; new_bands_over(cpu.r[31], cpu.r[26], rd32(cpu.r[13] - 0x7ff0));', 'void new_bands_over(uint32_t, uint32_t, uint32_t);')
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):

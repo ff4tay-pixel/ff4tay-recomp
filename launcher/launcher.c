@@ -43,7 +43,7 @@ static const Mod mods[] = {
   {L"Battle", L"mod_full_exp", L"full_exp", 0, L"Full EXP for everyone",
    L"Each character still standing gets all the experience of the battle, instead of a share. Levels go up faster.", .live = 1},
   {L"Battle", L"mod_new_bands", L"new_bands", 0, L"New Bands",
-   L"Mighty Guard: Calca (Jive), Brina (Dance) and Harley (Piercing Sight), 36 MP each. Learned in battle, like the others. If you turn this off, those who know it keep it."},
+   L"Mighty Guard (Calca, Brina, Harley), Royal Requiem (Edward, Rosa), Shadow Market (Harley, Izayoi), Angel Whisper (Edward, Rosa, Harley). Learned in battle. If turned off, those learned stay."},
   {L"Commands", L"mod_piercing_sight", L"piercing_sight", 0, L"Piercing Sight works on bosses",
    L"Both its Dispel and its elemental weakness can work on bosses, with the usual chances. The Dispel spell works on them too. Changes the game's balance.", .live = 1},
   {L"Commands", L"mod_analyze", L"analyze", 0, L"Analyze works on bosses",

@@ -827,10 +827,10 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..3c46b6f
+index 0000000..cfa2033
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,417 @@
+@@ -0,0 +1,508 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -1065,7 +1065,7 @@ index 0000000..3c46b6f
 +enum { MAIN_MENU = 0, PARTY_SETUP = 14, REFUSED = 0x7d, NOBODY = 0xffffffff };
 +enum { MAP = 0x6c994, EVENT = 0x2c4, EVENT_LINE = 0x2c8, EVENT_AFTER = 0x2bc, LINE_AFTER = 0x2c0 };  // The last four, in the map.
 +enum { CAN_JOIN = 0x1b3c8, CHARACTERS = 40, LIST = 0x57c, STAYS = 0x80 };  // In the context of the game.
-+static int party_press, party_opens;
++static int party_press, party_opens, on_falcon;  // Falcon: the map is one of its two, changed (see below).
 +
 +static void party_button(void) {  // Once a frame.
 +  static int before;
@@ -1106,7 +1106,7 @@ index 0000000..3c46b6f
 +void mods_party_before(uint32_t n, uint32_t met) { met_before[n] = met != 0; }
 +
 +uint32_t mods_party_same(uint32_t map, uint32_t n, uint32_t met) {
-+  if (rd32(map + EVENT_AFTER) != NOBODY) return 0;  // An event of the game opened the screen.
++  if (rd32(map + EVENT_AFTER) != NOBODY) return on_falcon && !mods_party_condition(map, n);  // An event opened the screen.
 +  return !mods_party_condition(map, n) || met_before[n] == (met != 0);
 +}
 +
@@ -1174,14 +1174,105 @@ index 0000000..3c46b6f
 +  return print;
 +}
 +
++// The party on the Falcon, in The Crystals Part 1. Its crew wait on the deck (1502) and in the cabin (1550), and only speak.
++// This adds to what they say what the crew of the Lunar Whale do in Part 2: say who can join, go dark and open the party setup.
++// A line of an event is its number, the size of the rest and the rest. IF goes to a line when its condition is met.
++enum { DECK_BYTES = 2966, CABIN_BYTES = 3022, MAP_WIDTH = 0x25, MAP_HEIGHT = 0x26, MAP_SHEET_2 = 0x22, MAP_FLAGS = 0x34, EVENT_LINES = 0x22 };
++enum { IF = 0x3d, GO_TO = 0x3f, END = 0x57, JOINS = 0x15, SETUP_LINES = 22, SETUP_BYTES = 121 };
++enum { HARLEY = 16, HARLEY_ABOARD = 0xe3, IF_FLAG = 1, IF_JOB = 8, IS_SET = 0x80, PARTY = 0x1b2ec, PARTY_BYTES = 0x30, PARTY_SIZE = 5 };
++static const uint8_t always_there[] = {3, 14, 9, 30};  // Rydia, Luca, Edge and the Man in Black: the party of this part.
++static const uint8_t may_be_there[] = {24, 25, 20, 19, 18, 21};  // Calca, Brina, Zangetsu, Izayoi, Gekkou, Tsukinowa: job 0 if not.
++static const uint8_t opens_setup[] = {0x32, 1, 5, 0x2a, 6, 0, 0, 0, 0, 0, 6, 0x16, 0, 0x2a, 6, 1, 0, 0, 0, 0, 6};
++
++static int falcon_map(uint32_t map, uint32_t bytes) {
++  if (bytes == DECK_BYTES) return map_print(map, bytes) == 0xde69e256u;
++  return bytes == CABIN_BYTES && map_print(map, bytes) == 0xd20db19au;
++}
++
++static int falcon_crew(uint32_t bytes, uint32_t id) {
++  return bytes == DECK_BYTES ? id == 4 || id == 5 : (id >= 6 && id <= 9) || id == 0x10;
++}
++
++static uint32_t setup_lines(uint32_t to, uint32_t line) {  // Returns where they end. Line: the number of the first.
++  for (uint32_t i = 0; i < sizeof always_there; i++, line++) wr8(to++, JOINS), wr8(to++, 2), wr8(to++, always_there[i]), wr8(to++, 1);
++  for (uint32_t i = 0; i <= sizeof may_be_there; i++, line += 2) {
++    int harley = i == sizeof may_be_there;
++    uint32_t who = harley ? HARLEY : may_be_there[i];
++    const uint8_t skip[] = {IF, 6, harley ? IF_FLAG : IF_JOB, (uint8_t)((line + 2) >> 8), (uint8_t)(line + 2), 0, harley ? HARLEY_ABOARD : (uint8_t)who, harley};
++    for (uint32_t n = 0; n < sizeof skip; n++) wr8(to++, skip[n]);
++    wr8(to++, JOINS), wr8(to++, 2), wr8(to++, (uint8_t)who), wr8(to++, 1);
++  }
++  for (uint32_t n = 0; n < sizeof opens_setup; n++) wr8(to++, opens_setup[n]);
++  return to;
++}
++
++// Copies the map with the lines added before each end of what the crew say. With to at 0 it only counts the bytes.
++static uint32_t falcon_change(uint32_t to, uint32_t map, uint32_t bytes) {
++  uint32_t tiles = rd8(map + MAP_WIDTH) * rd8(map + MAP_HEIGHT), flags = rd8(map + MAP_FLAGS), layers = (flags & 1) + (flags >> 1 & 1);
++  if (rd8(map + MAP_SHEET_2) != 0xff) layers = (flags & 3) == 3 ? 3 : 2;
++  uint32_t from = MAP_TILES + tiles * (layers + 1 + (flags >> 3 & 1)), out = 0, events = rd8(map + MAP_EVENTS);
++  from += 1 + 4 * rd8(map + from);
++  if (to) for (uint32_t i = 0; i < from; i++) wr8(to + i, rd8(map + i));
++  out = from;
++  for (uint32_t e = 0; e < events && from + EVENT_BYTES <= bytes; e++) {
++    uint32_t lines = rd8(map + from + EVENT_LINES) << 8 | rd8(map + from + EVENT_LINES + 1), head = out, added = 0;
++    int crew = falcon_crew(bytes, rd8(map + from));
++    uint32_t first = from + EVENT_BYTES, at = first, last = 0;
++    if (to) for (uint32_t i = 0; i < EVENT_BYTES; i++) wr8(to + out + i, rd8(map + from + i));
++    out += EVENT_BYTES;
++    for (uint32_t line = 0; line < lines; line++) {
++      uint32_t size = 2 + rd8(map + at + 1);
++      last = rd8(map + at);
++      if (crew && last == END) {
++        if (to) setup_lines(to + out, line + added);
++        out += SETUP_BYTES, added += SETUP_LINES;
++      }
++      if (to) for (uint32_t i = 0; i < size; i++) wr8(to + out + i, rd8(map + at + i));
++      if (crew && to && (last == IF || last == GO_TO)) {  // The line it goes to has moved by those added before it.
++        uint32_t place = last == IF ? 3 : 2, goes = rd8(map + at + place) << 8 | rd8(map + at + place + 1), more = 0, look = first;
++        for (uint32_t n = 0; n < goes; n++) { if (rd8(map + look) == END) more += SETUP_LINES; look += 2 + rd8(map + look + 1); }
++        wr8(to + out + place, (uint8_t)((goes + more) >> 8)), wr8(to + out + place + 1, (uint8_t)(goes + more));
++      }
++      out += size, at += size;
++    }
++    if (crew && last != END) {
++      if (to) setup_lines(to + out, lines + added);
++      out += SETUP_BYTES, added += SETUP_LINES;
++    }
++    if (to) wr8(to + head + EVENT_LINES, (uint8_t)((lines + added) >> 8)), wr8(to + head + EVENT_LINES + 1, (uint8_t)(lines + added));
++    from = at;
++  }
++  if (to) for (uint32_t i = 0; from + i < bytes; i++) wr8(to + out + i, rd8(map + from + i));
++  return out + bytes - from;
++}
++
++// Whoever is in the party isn't also seen on the Falcon. The game asks if a condition is met; those of the crew are that
++// they have a job or, for Harley, a flag, and each can be asked the other way round.
++uint32_t mods_condition(uint32_t map, uint32_t kind, uint32_t value, uint32_t wanted, uint32_t met) {
++  if (!on_falcon || (kind != IF_JOB && !(kind == IF_FLAG && value == HARLEY_ABOARD))) return met;
++  uint32_t who = kind == IF_JOB ? value & 0xff : HARLEY;
++  for (uint32_t i = 0; i < PARTY_SIZE; i++) {
++    if (rd32(rd32(map) + PARTY + i * PARTY_BYTES) == who) return kind == IF_JOB ? !wanted : !(wanted & IS_SET);
++  }
++  return met;
++}
++
 +uint32_t mods_map_bytes(uint32_t map, uint32_t bytes) {
-+  if (!map || !getenv("WII_RECOMP_MODS") || !is_on("ceodore_dungeon")) return 0;
++  on_falcon = 0;
++  if (!map || !getenv("WII_RECOMP_MODS")) return 0;
++  if (is_on("falcon_party") && falcon_map(map, bytes)) { on_falcon = 1; return falcon_change(0, map, bytes); }
++  if (!is_on("ceodore_dungeon")) return 0;
 +  if (bytes == MIST_CAVE_BYTES && map_print(map, bytes) == 0xfa2cbcf7u) return bytes + sizeof door;
 +  if (bytes == ROOM_BYTES && map_print(map, bytes) == 0xe1200f6du) return bytes - sizeof if_flag + sizeof always;
 +  return 0;
 +}
 +
 +void mods_map_change(uint32_t to, uint32_t map, uint32_t bytes) {
++  if (on_falcon) {
++    falcon_change(to, map, bytes);
++    fprintf(stderr, "mods: falcon_party: the crew open the party setup\n");
++    return;
++  }
 +  if (bytes == MIST_CAVE_BYTES) {
 +    uint32_t tile = DOOR_Y * CAVE_SIDE + DOOR_X, above = tile - CAVE_SIDE;
 +    for (uint32_t i = 0; i < bytes; i++) wr8(to + i, rd8(map + i));
@@ -1250,10 +1341,10 @@ index 0000000..3c46b6f
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..48a3217
+index 0000000..187c2f7
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,34 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -1274,6 +1365,7 @@ index 0000000..48a3217
 +uint32_t mods_party_condition(uint32_t map, uint32_t n);  // A person of the map who is seen only on a condition, or 0.
 +void mods_party_before(uint32_t n, uint32_t met);  // Whether it was met as the party setup opened.
 +uint32_t mods_party_same(uint32_t map, uint32_t n, uint32_t met);  // Whether to leave that person as they are, once it closes.
++uint32_t mods_condition(uint32_t map, uint32_t kind, uint32_t value, uint32_t wanted, uint32_t met);  // Whether a condition of a map is met.
 +uint32_t mods_party_screen(void);  // The screen the menu opens at.
 +uint32_t mods_party_stays(uint32_t flags, uint32_t context, uint32_t character);  // The flags that say who can't leave (record+0x23C).
 +uint32_t mods_step(uint32_t speed);  // How fast the player's character takes a step: an index of the game's table.

@@ -54,6 +54,8 @@ static const Mod mods[] = {
    L"Optimize, in the Equip menu, puts all the character's equipment back in the bag, and doesn't put on the best.", .live = 1},
   {L"Menus and exploration", L"mod_party_setup", L"party_setup", 0, L"Party setup with Minus",
    L"Minus opens the party setup in towns and dungeons, but not on the world map, if someone else can join. Some scenes may expect a certain party.", .live = 1},
+  {L"Menus and exploration", L"mod_falcon_party", L"falcon_party", 0, L"Change the party on the Falcon",
+   L"In The Crystals Part 1, talk to Calca, Brina, Harley or Edge's ninjas on the Falcon to change the party. They can join it too.", .live = 1},
   {L"Menus and exploration", L"mod_quicksave", L"quicksave", 0, L"Permanent Quicksave",
    L"The quicksave doesn't disappear after loading a game: it stays until you make another one.", .live = 1},
   {L"Menus and exploration", L"mod_walk_speed", L"walk_speed", 0, L"Faster walking",

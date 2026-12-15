@@ -1312,10 +1312,10 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..7df4927
+index 0000000..19007f4
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,616 @@
+@@ -0,0 +1,619 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -1475,7 +1475,10 @@ index 0000000..7df4927
 +  for (int m = 0; m < table->text_count; m++) if (!table->texts[m].used) fprintf(stderr, "mods: %s.txt: the game has no [%s]\n", table->mod, table->texts[m].name);
 +}
 +
-+void mods_bands_loaded(uint32_t context) { change_texts(&bands, context); }
++void mods_bands_loaded(uint32_t context) {
++  new_bands_add(context, getenv("WII_RECOMP_MODS") && is_on("new_bands"));
++  change_texts(&bands, context);
++}
 +
 +// Commands that do more. First, what some don't do to bosses. Piercing Sight: Dispel, which it casts, gets the flag of the spells that affect
 +// them, and the elemental weakness doesn't look at whether the target is one. Analyze: the same for Libra, which it
@@ -1934,15 +1937,18 @@ index 0000000..7df4927
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..dd9b747
+index 0000000..e97c41c
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,48 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
 +void mods_set(const char *mod, int on);  // While the game runs, for those that look each time. Any one thread.
 +void mods_bands_loaded(uint32_t context);  // After the game fills its Band records.
++uint32_t mods_new_bands(void);  // How many more the game has to make room for. See new_bands.c.
++void new_bands_add(uint32_t context, int on);  // Writes them after its own; if not on, they can't be learned.
++uint8_t *new_bands_scripts(const uint8_t *from, uint32_t size, uint32_t *made);  // btl/action_script with theirs, to free, or 0.
 +void mods_commands_loaded(uint32_t context);  // After it fills its command definitions.
 +void mods_spells_loaded(uint32_t context);  // After it fills its spell records.
 +uint32_t mods_spell_flags(uint32_t flags, uint32_t spell);  // The flags of a spell cast on a boss (record+0xB8).
@@ -1983,6 +1989,180 @@ index 0000000..dd9b747
 +uint32_t mods_texts_bytes(uint32_t name, uint32_t from, uint32_t size);  // The size of a file once translated, or 0 to leave it.
 +void mods_texts_write(uint32_t to);  // Writes it there.
 +uint32_t mods_scan_boss(uint32_t boss);  // Whether Libra and Bestiary do, to hide its HP.
+diff --git a/recomp/runtime/new_bands.c b/recomp/runtime/new_bands.c
+new file mode 100644
+index 0000000..2d0ebde
+--- /dev/null
++++ b/recomp/runtime/new_bands.c
+@@ -0,0 +1,168 @@
++// Bands the game doesn't have, after its own 83. Each one is a line of `added`, and plays as a Band of the game with other
++// people: its script in btl/action_script is copied, with each character changed for another. It can also keep only how that
++// one starts, and go on with orders of its own (the orders: ff4tay-disassembly, docs/band_abilities.md).
++// They are there even with the mod off, as a saved game keeps the number of each Band learned; but then they can't be learned.
++// For the same reason, new ones go at the end, and none is ever taken out.
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "cpu.h"
++#include "mods.h"
++
++enum { GAME_BANDS = 83, GAME_SCRIPTS = 84, RECORD_BYTES = 0x274, MOST_PEOPLE = 5, NAME_BYTES = 0x40, TEXT_BYTES = 0x80 };
++enum { COUNT = 0x2bc, RECORDS = 0x2c0 };  // In the battle context.
++enum { LEARNED_BY_EVENT = 1, ALL_ALLIES = 2 };
++enum { CALCA = 24, BRINA = 25, HARLEY = 16, ROSA = 2, POROM = 8, LEONORA = 15 };
++enum { PIERCING_SIGHT = 0x28, JIVE = 0x2e, DANCE = 0x30 };
++enum { CASTS = 15, ATTACKS = 1 };  // Poses.
++
++typedef struct {
++  uint8_t who, command, pose;
++  uint16_t stopped_by;  // The statuses they can't have.
++  uint32_t weapons;  // The kinds they need, or 0.
++  uint8_t instead_of;  // Who does their part in the script that is copied.
++} Person;
++typedef struct {
++  const char *name, *text, *spanish_name, *spanish_text;  // In Windows-1252.
++  int script;  // The one to copy: +0xC0 of the record of a Band of the game.
++  uint32_t kept;  // How many bytes of it, or 0 for all.
++  const uint8_t *own;  // What follows those kept, with the characters of this Band.
++  uint32_t own_bytes;
++  uint8_t mp, charge, flags, targets;  // MP: of each one. Charge: in sixteenths of a second.
++  int count;
++  Person people[MOST_PEOPLE];
++} Band;
++
++// Pure White Magic until its first 07: all the allies chosen, and the three step forward and start to cast.
++enum { WHITE_MAGIC_SCRIPT = 36, WHITE_MAGIC_START = 58 };
++enum { PROTECT = 5, SHELL = 6, FLOAT = 24, MINOR_HASTE = 239 };  // Spells. Protect and Shell add up; the last is half of Haste.
++static const uint8_t mighty_guard[] = {
++    2, 0, CALCA, 0x0c, 0, PROTECT, 2, 0, BRINA, 0x0c, 0, PROTECT,
++    0x69, 0x0a, 6, 2, 0, 6, 1, 7, 0x67,  // The color on the allies, the picture on each, wait, and the color off.
++    2, 0, CALCA, 0x0c, 0, SHELL, 2, 0, BRINA, 0x0c, 0, SHELL,
++    0x69, 4, 6, 2, 0, 6, 2, 7, 0x67,
++    2, 0, HARLEY, 0x0c, 0, FLOAT, 6, 2, 0, 0x1a, 0, 7,
++    2, 0, HARLEY, 0x0c, 0, MINOR_HASTE, 6, 2, 0, 7, 0, 7,
++    0xff,
++};
++static const Band added[] = {
++    {"Mighty Guard", "Calca, Brina: Protect and Shell each (they add up).\nHarley: Float and Minor Haste. Whole party.",
++     "Gran guardia", "La fuerza de tres luchadores protege a todo el grupo,\nlo hace levitar y lo acelera un poco.", WHITE_MAGIC_SCRIPT,
++     WHITE_MAGIC_START, mighty_guard, sizeof mighty_guard, 36, 28, 0, ALL_ALLIES, 3,
++     {{CALCA, JIVE, CASTS, 0x3cf8, 0, ROSA}, {BRINA, DANCE, CASTS, 0x3cf8, 0, POROM}, {HARLEY, PIERCING_SIGHT, ATTACKS, 0x3cf8, 0, LEONORA}}},
++};
++enum { ADDED = sizeof added / sizeof *added };
++
++uint32_t mods_new_bands(void) { return ADDED; }
++
++static void write_text(uint32_t to, const char *text, uint32_t room) {
++  size_t length = strlen(text);
++  for (uint32_t n = 0; n < room; n++) wr8(to + n, n < length && n + 1 < room ? (uint8_t)text[n] : 0);
++}
++
++void new_bands_add(uint32_t context, int on) {
++  uint32_t records = rd32(context + RECORDS), count = rd32(context + COUNT);
++  if (!records || count != GAME_BANDS) return;
++  for (uint32_t i = 0; i < ADDED; i++) {
++    const Band *band = &added[i];
++    uint32_t record = records + (count + i) * RECORD_BYTES;
++    for (uint32_t n = 0; n < RECORD_BYTES; n++) wr8(record + n, 0);
++    write_text(record, band->name, NAME_BYTES);  // Japanese.
++    write_text(record + 0x40, band->text, TEXT_BYTES);
++    write_text(record + 0xf4, band->name, NAME_BYTES);
++    write_text(record + 0x134, band->text, TEXT_BYTES);
++    write_text(record + 0x1b4, mods_in_spanish() ? band->spanish_name : band->name, NAME_BYTES);  // French.
++    write_text(record + 0x1f4, mods_in_spanish() ? band->spanish_text : band->text, TEXT_BYTES);
++    wr8(record + 0xc0, (uint8_t)(GAME_SCRIPTS + i));
++    wr8(record + 0xc1, band->mp);
++    wr8(record + 0xc2, band->charge);
++    wr8(record + 0xc3, on ? band->flags : band->flags | LEARNED_BY_EVENT);
++    wr8(record + 0xc4, band->targets);
++    wr8(record + 0xc5, (uint8_t)band->count);
++    for (uint32_t p = 0; p < (uint32_t)band->count; p++) {
++      const Person *person = &band->people[p];
++      wr8(record + 0xc6 + p, person->who);
++      wr8(record + 0xcb + p, person->command);
++      wr8(record + 0xd0 + p, person->pose);
++      wr16(record + 0xd6 + 2 * p, person->stopped_by);
++      wr32(record + 0xe0 + 4 * p, person->weapons);
++    }
++  }
++  wr32(context + COUNT, count + ADDED);
++  fprintf(stderr, "mods: %d new Bands%s\n", ADDED, on ? "" : ", which can't be learned");
++}
++
++// btl/action_script: a count, 3, and where its three parts start and the last ends, in 3 bytes each. The second part is that of
++// the Bands: the count of scripts, and where each one starts and the last ends, from the start of the part.
++enum { PARTS = 3, BANDS_PART = 1 };
++static uint32_t read3(const uint8_t *at) { return (uint32_t)at[0] << 16 | (uint32_t)at[1] << 8 | at[2]; }
++static void write3(uint8_t *at, uint32_t value) { at[0] = (uint8_t)(value >> 16), at[1] = (uint8_t)(value >> 8), at[2] = (uint8_t)value; }
++
++// The bytes that follow each order of a script, or -1.
++static int operands(uint8_t order) {
++  static const int8_t first[] = {-1, 2, 2, 1, 3, 4, 4, 0, 1, 4, 4, 4, 2, 2, 6, 1, 3, 3};
++  if (order < sizeof first) return first[order];
++  switch (order) {
++    case 0x1e: return 6;
++    case 0x1f: return 4;
++    case 0x32: case 0xc8: return 5;
++    case 0x35: return 3;
++    case 0x51: case 0x98: return 2;
++    case 0x33: case 0x34: case 0x50: case 0x65: case 0x66: case 0x68: case 0x69: case 0xf0: case 0xf1: case 0xf2: case 0xf3: return 1;
++    case 0x36: case 0x64: case 0x67: case 0x6a: case 0x6b: case 0x97: case 0x9b: case 0xa1: case 0xc9: case 0xca: case 0xcb:
++    case 0xe6: case 0xe7: case 0xe8: case 0xe9: case 0xff: return 0;
++  }
++  return -1;
++}
++
++// Two orders name a character: 02 00 <who>, who acts, and 04 <register> 00 <who>.
++static int change_people(uint8_t *script, uint32_t size, const Band *band) {
++  for (uint32_t at = 0; at < size;) {
++    uint8_t order = script[at];
++    int bytes = operands(order);
++    if (bytes < 0 || at + 1 + (uint32_t)bytes > size) return 0;
++    uint8_t *who = order == 2 && !script[at + 1] ? script + at + 2 : order == 4 && !script[at + 2] ? script + at + 3 : 0;
++    for (int p = 0; who && p < band->count; p++) if (*who == band->people[p].instead_of) { *who = band->people[p].who; break; }
++    at += 1 + (uint32_t)bytes;
++  }
++  return 1;
++}
++
++uint8_t *new_bands_scripts(const uint8_t *from, uint32_t size, uint32_t *made) {
++  uint32_t starts[PARTS + 1];
++  if (size < 2 + sizeof starts || (from[0] << 8 | from[1]) != PARTS) return 0;
++  for (int i = 0; i <= PARTS; i++) starts[i] = read3(from + 2 + 3 * i);
++  uint32_t start = starts[BANDS_PART], end = starts[BANDS_PART + 1], table = 2 + 3 * (GAME_SCRIPTS + 1), more = 3 * ADDED;
++  if (end > size || start + table > end || (from[start] << 8 | from[start + 1]) != GAME_SCRIPTS) return 0;
++  const uint8_t *part = from + start, *offsets = part + 2;
++  uint32_t last = read3(offsets + 3 * GAME_SCRIPTS), grown = more;
++  if (last < table || start + last > end) return 0;
++  for (int i = 0; i < ADDED; i++) {
++    uint32_t begins = read3(offsets + 3 * added[i].script), ends = read3(offsets + 3 * added[i].script + 3);
++    if (begins < table || ends < begins || ends > last || added[i].kept > ends - begins) return 0;
++    grown += (added[i].kept ? added[i].kept : ends - begins) + added[i].own_bytes;
++  }
++  uint8_t *to = malloc(size + grown);
++  if (!to) return 0;
++  memcpy(to, from, start + table);
++  for (int i = BANDS_PART + 1; i <= PARTS; i++) write3(to + 2 + 3 * i, starts[i] + grown);
++  uint8_t *new_part = to + start, *new_offsets = new_part + 2;
++  new_part[0] = (GAME_SCRIPTS + ADDED) >> 8, new_part[1] = (uint8_t)(GAME_SCRIPTS + ADDED);
++  for (int i = 0; i <= GAME_SCRIPTS; i++) write3(new_offsets + 3 * i, read3(offsets + 3 * i) + more);
++  memcpy(new_part + table + more, part + table, last - table);
++  uint32_t at = last + more;
++  for (int i = 0; i < ADDED; i++) {
++    uint32_t begins = read3(offsets + 3 * added[i].script), bytes = read3(offsets + 3 * added[i].script + 3) - begins;
++    if (added[i].kept) bytes = added[i].kept;
++    memcpy(new_part + at, part + begins, bytes);
++    if (!change_people(new_part + at, bytes, &added[i])) { free(to); return 0; }
++    at += bytes;
++    if (added[i].own_bytes) memcpy(new_part + at, added[i].own, added[i].own_bytes);
++    at += added[i].own_bytes;
++    write3(new_offsets + 3 * (GAME_SCRIPTS + i + 1), at);
++  }
++  memcpy(new_part + at, part + last, size - start - last);
++  *made = size + grown;
++  return to;
++}
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
 new file mode 100644
 index 0000000..65d9767
@@ -2983,10 +3163,10 @@ index ed3e855..d519930 100644
    if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
 diff --git a/recomp/runtime/spanish.c b/recomp/runtime/spanish.c
 new file mode 100644
-index 0000000..f88b2b2
+index 0000000..890e46b
 --- /dev/null
 +++ b/recomp/runtime/spanish.c
-@@ -0,0 +1,223 @@
+@@ -0,0 +1,239 @@
 +// Final Fantasy IV: The After Years in Spanish. The game has its texts in Japanese, English and French, one after the
 +// other in each file. As the game reads a file, the French texts are changed for the Spanish ones of the folder
 +// WII_RECOMP_MODS/spanish, and the game is started in French. What has no translation is shown in English.
@@ -3188,11 +3368,27 @@ index 0000000..f88b2b2
 +  return add(from + at, size - at);
 +}
 +
++// Not a text, but it's made again the same way: what the Bands do, with the new ones (new_bands.c).
++static uint32_t scripts_bytes(uint32_t from, uint32_t size) {
++  uint8_t *copy = malloc(size), *scripts = 0;
++  uint32_t bytes = 0;
++  if (!copy) return 0;
++  for (uint32_t n = 0; n < size; n++) copy[n] = rd8(from + n);
++  scripts = new_bands_scripts(copy, size, &bytes);
++  made.used = 0;
++  if (!scripts || !add(scripts, bytes)) { fprintf(stderr, "mods: the new Bands have no scripts\n"); bytes = 0; }
++  free(scripts);
++  free(copy);
++  return bytes;
++}
++
 +uint32_t mods_texts_bytes(uint32_t name, uint32_t from, uint32_t size) {
 +  char wanted[NAME_BYTES];
-+  if (!mods_in_spanish() || !from || size < 2 || size > 0x400000) return 0;
++  if (!from || size < 2 || size > 0x400000) return 0;
 +  for (int i = 0; i < NAME_BYTES; i++) if (!(wanted[i] = (char)rd8(name + (uint32_t)i))) break;
 +  wanted[NAME_BYTES - 1] = 0;
++  if (!strcmp(wanted, "btl/action_script")) return scripts_bytes(from, size);
++  if (!mods_in_spanish()) return 0;
 +  for (int i = 0; i < FILE_COUNT; i++) {
 +    if (strcmp(files[i].name, wanted)) continue;
 +    uint8_t *copy = malloc(size);

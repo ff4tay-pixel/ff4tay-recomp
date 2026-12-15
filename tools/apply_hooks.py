@@ -179,6 +179,8 @@ PATCHES[0x80045CD4] = ('L_80046118:;', '''L_80046118:; {
     cpu.r[3] = from, cpu.r[4] = bytes;
   }
  }''', 'uint32_t mods_texts_bytes(uint32_t, uint32_t, uint32_t); void mods_texts_write(uint32_t); void f_80011770(void); void f_800118b0(void);')
+# 0x8007AED4: the room for the Band records, with that of the new ones (runtime/new_bands.c).
+PATCHES[0x8007AE34] = ('cpu.r[3] = cpu.r[0] * (uint32_t)(628);', 'cpu.r[3] = (cpu.r[0] + mods_new_bands()) * (uint32_t)(628);', 'uint32_t mods_new_bands(void);')
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):
@@ -198,7 +200,8 @@ for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.jo
         print('hooked %s in %s' % (name, os.path.basename(path)))
     for address, parts in PATCHES.items():
         for before, after, declared in zip(parts[0::3], parts[1::3], parts[2::3]):
-            start = re.search(r'^void f_%08x\(void\) \{' % address, new, re.M)
+            start = (re.search(r'^void f_%08x_original\(void\) \{' % address, new, re.M)  # It may be hooked too.
+                     or re.search(r'^void f_%08x\(void\) \{' % address, new, re.M))
             if not start:
                 continue
             if '\r\n' in new:

@@ -52,6 +52,8 @@ static const Mod mods[] = {
    L"The lower the HP of the caster, the higher its damage. Changes the game's balance.", .live = 1},
   {L"Menus and exploration", L"mod_remove_all", L"remove_all", 0, L"Optimize takes everything off",
    L"Optimize, in the Equip menu, puts all the character's equipment back in the bag, and doesn't put on the best.", .live = 1},
+  {L"Menus and exploration", L"mod_party_setup", L"party_setup", 0, L"Party setup with Minus",
+   L"Minus opens the party setup in towns and dungeons, but not on the world map, if someone else can join. Some scenes may expect a certain party.", .live = 1},
   {L"Menus and exploration", L"mod_quicksave", L"quicksave", 0, L"Permanent Quicksave",
    L"The quicksave doesn't disappear after loading a game: it stays until you make another one.", .live = 1},
   {L"Menus and exploration", L"mod_walk_speed", L"walk_speed", 0, L"Faster walking",
@@ -64,6 +66,8 @@ static const Mod mods[] = {
    L"The 83 Band descriptions say what each character does: damage, elements, spells and chances. Text only, the game plays the same."},
   {L"Descriptions", L"mod_commands", L"commands", L"mods\\commands.txt", L"Command descriptions",
    L"43 command descriptions (Status menu, Abilities page) say what they really do. Text only, the game plays the same."},
+  {L"Descriptions", L"mod_spells", L"spells", L"mods\\spells.txt", L"Magic descriptions",
+   L"86 spells, summons and Ninjutsu (Magic menu) say their power, targets, chance and casting time. Text only, the game plays the same."},
 };
 enum { MOD_COUNT = sizeof mods / sizeof *mods };
 

@@ -827,10 +827,10 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..d9a815b
+index 0000000..da7a42e
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,312 @@
+@@ -0,0 +1,398 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -851,11 +851,13 @@ index 0000000..d9a815b
 +typedef struct {
 +  const char *mod;  // Its name in WII_RECOMP_MODS_ON, and its file's without .txt.
 +  uint32_t count, records, record_bytes, name, name_bytes, text;
++  uint32_t narrow;  // The same description for a narrow window, or 0.
 +  Text *texts;
 +  int read, text_count;
 +} Table;
-+static Table bands = {"bands", 0x2bc, 0x2c0, 0x274, 0xf4, 0x40, 0x134, 0, 0, 0};
-+static Table commands = {"commands", 0x2b4, 0x2b8, 0x224, 0xc2, 0x30, 0xf2, 0, 0, 0};
++static Table bands = {"bands", 0x2bc, 0x2c0, 0x274, 0xf4, 0x40, 0x134, 0, 0, 0, 0};
++static Table commands = {"commands", 0x2b4, 0x2b8, 0x224, 0xc2, 0x30, 0xf2, 0, 0, 0, 0};
++static Table spells = {"spells", 0x1d5e4, 0x1d5e0, 0x346, 0xe6, 0x30, 0x116, 0x196, 0, 0, 0};
 +
 +// The file is UTF-8 and the game's letters are Windows-1252. The two agree on everything up to U+00FF that has a letter.
 +static void to_game_letters(char *line) {
@@ -940,6 +942,34 @@ index 0000000..d9a815b
 +  }
 +}
 +
++// The narrow window is the one of the Magic menu to choose who to cast a spell on: only those used out of battle get there.
++enum { NARROW_LETTERS = 18, NARROW_LINES = 6, SPELL_FLAGS = 0xb8, OUT_OF_BATTLE = 1 };
++
++static void write_text(const Table *table, uint32_t record, const char *text) {
++  char split[TEXT_BYTES] = "";
++  int lines = 1, used = 0;
++  for (uint32_t n = 0, ended = 0; n < TEXT_BYTES; n++) {
++    if (n == TEXT_BYTES - 1 || !text[n]) ended = 1;
++    wr8(record + table->text + n, ended ? 0 : (uint8_t)text[n]);
++  }
++  if (!table->narrow) return;
++  size_t at = 0;
++  for (const char *from = text; *(from += strspn(from, " \n"));) {
++    int length = (int)strcspn(from, " \n");
++    if (at + (size_t)length + 2 > TEXT_BYTES) break;
++    if (used && used + 1 + length > NARROW_LETTERS) {
++      if (lines++ == NARROW_LINES) {
++        if (rd8(record + SPELL_FLAGS) & OUT_OF_BATTLE) fprintf(stderr, "mods: %s.txt: cut in the narrow window: %.40s...\n", table->mod, text);
++        break;
++      }
++      split[at++] = '\n', used = 0;
++    } else if (used) split[at++] = ' ', used++;
++    memcpy(split + at, from, (size_t)length);
++    at += (size_t)length, used += length, from += length;
++  }
++  for (uint32_t n = 0; n < TEXT_BYTES; n++) wr8(record + table->narrow + n, n < at ? (uint8_t)split[n] : 0);
++}
++
 +static void change_texts(Table *table, uint32_t context) {
 +  if (!table->read) read_texts(table);
 +  uint32_t records = rd32(context + table->records), count = rd32(context + table->count), changed = 0;
@@ -951,7 +981,7 @@ index 0000000..d9a815b
 +    for (int m = 0; m < table->text_count; m++) {
 +      Text *text = &table->texts[m];
 +      if (!text->lines || strcmp(text->name, name) || (text->number >= 0 && (uint32_t)text->number != i)) continue;
-+      for (uint32_t n = 0; n < TEXT_BYTES; n++) wr8(record + table->text + n, (uint8_t)text->text[n]);
++      write_text(table, record, text->text);
 +      text->used = 1, changed++;
 +    }
 +  }
@@ -1027,7 +1057,55 @@ index 0000000..d9a815b
 +
 +void mods_play(int effect) { atomic_store(&effect_wanted, effect); }
 +
++// Party setup with Minus, in towns and dungeons. The game has the screen for its events, which make the list of those who
++// can join and open it. This opens it the same way, where the game would open its menu, so never in the middle of an event.
++// The button is read as the controller gives it, as the game sees Minus, ZL, ZR and the right stick of a Classic
++// Controller as one. A press waits a few frames for the step being taken to end.
++enum { REMOTE = 0x801fb498, REMOTE_KIND = 0x5c, CLASSIC = 2, CLASSIC_BUTTONS = 0x60, MINUS = 0x1000, PRESS_FRAMES = 12 };
++enum { MAIN_MENU = 0, PARTY_SETUP = 14, REFUSED = 0x7d, NOBODY = 0xffffffff };
++enum { MAP = 0x6c994, EVENT = 0x2c4, EVENT_LINE = 0x2c8, EVENT_AFTER = 0x2bc, LINE_AFTER = 0x2c0 };  // The last four, in the map.
++enum { CAN_JOIN = 0x1b3c8, CHARACTERS = 40, LIST = 0x57c, STAYS = 0x80 };  // In the context of the game.
++static int party_press, party_opens;
++
++static void party_button(void) {  // Once a frame.
++  static int before;
++  uint32_t at = rd8(REMOTE + REMOTE_KIND) == CLASSIC ? REMOTE + CLASSIC_BUTTONS : REMOTE;
++  int held = (rd32(at) & MINUS) != 0;
++  if (held && !before) party_press = PRESS_FRAMES;
++  else if (party_press) party_press--;
++  before = held;
++}
++
++uint32_t mods_party_asked(void) {
++  if (!party_press || !getenv("WII_RECOMP_MODS") || !is_on("party_setup")) return 0;
++  party_press = 0;
++  return 1;
++}
++
++// The list ends with "remove", which is nobody. With only that there's no one to bring in, so the screen stays closed.
++uint32_t mods_party_opens(uint32_t map, uint32_t listed) {
++  if ((int32_t)listed <= 0 || rd32(rd32(map) + LIST) == NOBODY) { mods_play(REFUSED); return 0; }
++  wr32(map + EVENT_AFTER, NOBODY);  // Closing it goes on with this event: none, instead of the last one that used it.
++  wr32(map + LINE_AFTER, rd32(map + EVENT_LINE));
++  party_opens = 1;
++  return 1;
++}
++
++uint32_t mods_party_screen(void) {
++  int screen = party_opens ? PARTY_SETUP : MAIN_MENU;
++  party_opens = 0;
++  return (uint32_t)screen;
++}
++
++// The game marks those who can't leave the party. Here that's also anyone missing from the list of who can join, as
++// once out there would be no way to bring them back.
++uint32_t mods_party_stays(uint32_t flags, uint32_t context, uint32_t character) {
++  if (character >= CHARACTERS || rd32(context + MAP + EVENT_AFTER) != NOBODY) return flags;
++  return rd8(context + CAN_JOIN + character / 8) >> character % 8 & 1 ? flags : flags | STAYS;
++}
++
 +void mods_sounds_played(uint32_t sounds) {
++  party_button();
 +  if (atomic_load_explicit(&effect_wanted, memory_order_relaxed) < 0 || rd32(sounds + EFFECT_WANTED) != NO_EFFECT) return;
 +  wr32(sounds + EFFECT_WANTED, (uint32_t)atomic_exchange(&effect_wanted, -1));
 +}
@@ -1108,15 +1186,15 @@ index 0000000..d9a815b
 +  }
 +}
 +
-+static void change_text(const Change *change, uint32_t context) {
-+  uint32_t records = rd32(context + commands.records), text = records + change->command * commands.record_bytes + commands.text;
++static void change_text(const Change *change, const Table *table, uint32_t number, const char *before, const char *after, uint32_t context) {
++  uint32_t records = rd32(context + table->records), record = records + number * table->record_bytes;
 +  char now[TEXT_BYTES + 1] = "", new[2 * TEXT_BYTES] = "";
-+  if (!works(change) || !records || rd32(context + commands.count) <= change->command) return;
-+  for (uint32_t n = 0; n < TEXT_BYTES; n++) now[n] = (char)rd8(text + n);
-+  char *at = strstr(now, change->before);
++  if (!works(change) || !records || rd32(context + table->count) <= number) return;
++  for (uint32_t n = 0; n < TEXT_BYTES; n++) now[n] = (char)rd8(record + table->text + n);
++  char *at = strstr(now, before);
 +  if (!at) return;
-+  snprintf(new, sizeof new, "%.*s%s%s", (int)(at - now), now, change->after, at + strlen(change->before));
-+  for (uint32_t n = 0; n < TEXT_BYTES; n++) wr8(text + n, n < TEXT_BYTES - 1 ? (uint8_t)new[n] : 0);
++  snprintf(new, sizeof new, "%.*s%s%s", (int)(at - now), now, after, at + strlen(before));
++  write_text(table, record, new);
 +}
 +
 +// The screens before the title: the Wii's warning about the strap, then the logos of Square Enix and Matrix. Each part keeps
@@ -1141,20 +1219,29 @@ index 0000000..d9a815b
 +void mods_commands_loaded(uint32_t context) {
 +  change_texts(&commands, context);
 +  const Change *const changes[] = {&sight, &analyze, &bluff, &pressure, &illusions};
-+  for (size_t i = 0; i < sizeof changes / sizeof *changes; i++) change_text(changes[i], context);
++  for (size_t i = 0; i < sizeof changes / sizeof *changes; i++) change_text(changes[i], &commands, changes[i]->command, changes[i]->before, changes[i]->after, context);
++}
++
++// What spells.txt says of the spells that those mods change.
++void mods_spells_loaded(uint32_t context) {
++  change_texts(&spells, context);
++  change_text(&sight, &spells, DISPEL, " (not bosses)", "", context);
++  change_text(&analyze, &spells, LIBRA, "Bosses only show ?\?\?\?/?\?\?\?.", "Works on bosses too.", context);
++  change_text(&payback, &spells, PAYBACK_WAVE, " Not bosses.", "", context);
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..a0edaf2
+index 0000000..64337e0
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,30 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
 +void mods_set(const char *mod, int on);  // While the game runs, for those that look each time. Any one thread.
 +void mods_bands_loaded(uint32_t context);  // After the game fills its Band records.
 +void mods_commands_loaded(uint32_t context);  // After it fills its command definitions.
++void mods_spells_loaded(uint32_t context);  // After it fills its spell records.
 +uint32_t mods_spell_flags(uint32_t flags, uint32_t spell);  // The flags of a spell cast on a boss (record+0xB8).
 +uint32_t mods_sight_boss(uint32_t boss);  // Whether Piercing Sight sees a target as a boss.
 +uint32_t mods_map_bytes(uint32_t map, uint32_t bytes);  // The size of a map once changed, or 0 to leave it as it is.
@@ -1163,6 +1250,10 @@ index 0000000..a0edaf2
 +uint32_t mods_frame_moves(void);  // Whether the game goes on this frame, or waits for the options to be closed.
 +void mods_play(int effect);  // One of the game's sound effects, at its next frame. From any thread.
 +void mods_sounds_played(uint32_t sounds);  // After the game plays those it asked for.
++uint32_t mods_party_asked(void);  // Whether the player asks for the party setup, on a map where the menu could open.
++uint32_t mods_party_opens(uint32_t map, uint32_t listed);  // Gets it ready, once the game has listed who can join; 0 if no one can.
++uint32_t mods_party_screen(void);  // The screen the menu opens at.
++uint32_t mods_party_stays(uint32_t flags, uint32_t context, uint32_t character);  // The flags that say who can't leave (record+0x23C).
 +uint32_t mods_step(uint32_t speed);  // How fast the player's character takes a step: an index of the game's table.
 +uint32_t mods_turn_speed(uint32_t speed, uint32_t more);  // The speed that sets how long a turn takes to come.
 +uint32_t mods_gauge(uint32_t context, uint32_t more);  // How much a gauge of the battle fills in this step.

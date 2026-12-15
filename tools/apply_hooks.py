@@ -15,6 +15,7 @@ GENERATED = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, '..', 'reco
 HOOKS = {
     0x8007AE34: 'mods_bands_loaded',  # Loads the Band records: r3 = battle context, records at +0x2C0, count at +0x2BC.
     0x8007A920: 'mods_commands_loaded',  # Loads the command definitions: r3 = battle context, records at +0x2B8, count at +0x2B4.
+    0x8003E484: 'mods_spells_loaded',  # Loads the spell records: r3 = context of the game, records at +0x1D5E0, count at +0x1D5E4.
     # Plays the sounds the game has asked for, from its main loop: r3 = the sounds, with the effect asked for at +4.
     0x80066980: 'mods_sounds_played',
 }
@@ -100,6 +101,23 @@ CALL = 'cpu.lr = 0x8001be48u; f_800bcf40();'
 PATCHES[0x8001BE28] = (CALL, CALL + ' mods_warning(cpu.r[13]);', 'void mods_warning(uint32_t);')
 PATCHES[0x80031DEC] = ('cpu.r[0] = (uint32_t)(1);\nwr32((cpu.r[3] + 1256), cpu.r[0]);', 'cpu.r[0] = mods_first_step(cpu.r[3]);\nwr32((cpu.r[3] + 1256), cpu.r[0]);',
                        'uint32_t mods_first_step(uint32_t);')
+# Party setup. 0x8001F50C: on a map, is the button of the menu pressed? If not, Minus opens it too, at the party setup: the game
+# lists who can join (0x800397CC), as its events do. 0x8001F550: the menu opens, at a screen.
+CALL, MENU = 'cpu.lr = 0x8001f510u; f_80045bb8();', 'cpu.lr = 0x8001f554u; f_8004c2d4();'
+PATCHES[0x8001F240] = (
+    CALL, CALL + ''' if (!cpu.r[3] && cpu.r[27] && mods_party_asked()) {
+  cpu.r[3] = rd32(cpu.r[28]);
+  f_800397cc();
+  cpu.r[3] = mods_party_opens(cpu.r[28], cpu.r[3]);
+ }''', 'uint32_t mods_party_asked(void); uint32_t mods_party_opens(uint32_t, uint32_t);',
+    MENU, 'cpu.r[4] = mods_party_screen(); ' + MENU, 'uint32_t mods_party_screen(void);')
+# 0x800523C8 and 0x800524B0: in the party setup, does this character have to stay?
+PATCHES[0x80052340] = ()
+FLAGS = 'rd8((cpu.r[4] + 6784))'
+for after in ('800523e8', '800524d0'):
+    rest = ';\ncpu.r[0] = rotl(cpu.r[0], 0) & 0x80u;cpu.cr[0] = cr_compare((int32_t)cpu.r[0], 0);\n if (cr_bit(2)) { goto L_%s; }' % after
+    PATCHES[0x80052340] += ('cpu.r[0] = ' + FLAGS + rest, 'cpu.r[0] = mods_party_stays(%s, rd32(cpu.r[27]), cpu.r[26])' % FLAGS + rest,
+                            'uint32_t mods_party_stays(uint32_t, uint32_t, uint32_t);')
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):

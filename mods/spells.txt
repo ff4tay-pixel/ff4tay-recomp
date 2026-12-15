@@ -1,0 +1,445 @@
+# Magic descriptions, as the game shows them in the Magic menu: White Magic, Black Magic, Summon and Ninjutsu.
+#
+# Edited like bands.txt, but here:
+#   - The first line has room for about 50 letters. The second, for about 40, as the MP cost is on its right.
+#   - The screen to choose who to cast it on has a narrow window. The text is split there by itself, in lines of 18 letters
+#     and 6 lines at most, so keep short those that can be used out of battle (Cure, Esuna, Float...).
+#   - Don't use ; or _ or ~.
+#   - If two spells have the same name, the number says which: [Flare #48].
+#
+# Words used:
+#   power 64                  compares spells: 64 does four times the damage (or healing) of 16, before the enemy's magic defense.
+#                             White magic grows with Spirit, and the rest with Intellect.
+#   shared                    on several targets, the damage or healing is divided among them. Not shared: each one takes all of it.
+#   Chance: 60% + Intellect/2 with 40 of Intellect, 80%. The enemy can still evade it or be immune, and the moon changes it a little.
+#   Cast: 1/2 turn            the wait before the spell comes out, against the usual wait for a turn.
+#   Not bosses                it has no effect on them.
+# The data comes from the game's code and its table of spells (ff4tay-disassembly, docs/commands.md).
+
+# 1. Original: Cause Paralyze
+[Hold]
+Paralyzes one enemy. Not bosses.
+Chance: 85% + Spirit/2. Cast: 1/4 turn.
+
+# 2. Original: Cause Silence
+[Silence]
+Silences one or all enemies. Not bosses.
+Chance: 90% + Spirit/2. Cast: 1/2 turn.
+
+# 3. Original: Cause Confuse
+[Confuse]
+Confuses one enemy. Not bosses.
+Chance: 65% + Spirit/2. Cast: 1/4 turn.
+
+# 4. Original: Create illusory doubles to trick foes
+[Blink]
+One ally dodges the next 2 physical attacks.
+Instant.
+
+# 5. Original: Create a magic curtain that raises defense
+[Protect]
+-11% physical damage, up to -33% with 4 casts.
+One ally or all. Instant.
+
+# 6. Original: Create a magic curtain that raises magic defense
+[Shell]
+-11% magic damage, up to -33% with 4 casts.
+One ally or all. Instant.
+
+# 7. Original: Slow down the passage of time
+[Slow]
+Turns and casting take twice as long.
+One or all enemies. Cast: 1/4 turn.
+
+# 8. Original: Speed up the passage of time
+[Haste]
+The turn and cast gauges fill 50% faster.
+One ally. It doesn't add up. Cast: 1/4 turn.
+
+# 9. Original: Cause Berserk
+[Berserk]
+One ally attacks on their own: x1.5 physical damage.
+Cast: 1/4 turn.
+
+# 10. Original: Create a barrier that reflects magic
+[Reflect]
+Sends most magic back. Not summons, Ninjutsu,
+Meteor or Quake. One ally. Instant.
+
+# 11. Original: Attack with holy power
+[Holy]
+Holy damage, power 85. One enemy.
+Cast: 3/4 turn.
+
+# 12. Original: Remove black magic spell effects
+[Dispel]
+Takes off Protect, Shell, Haste, Slow, Blink, Reflect
+and Berserk (not bosses). Cast: 1/4 turn.
+
+# 13. Original: Identify enemy HP and weak point
+[Libra]
+Shows an enemy's HP and then its weaknesses.
+Bosses only show ????/????. Instant.
+
+# 14. Original: Restore small amount of HP
+[Cure]
+Heals HP, power 4. One ally or all (shared).
+Damages the undead. Cast: 1/4 turn.
+
+# 15. Original: Restore moderate amount of HP
+[Cura]
+Heals HP, power 12. One ally or all (shared).
+Damages the undead. Cast: 1/4 turn.
+
+# 16. Original: Restore large amount of HP
+[Curaga]
+Heals HP, power 36. One ally or all (shared).
+Damages the undead. Cast: 1/4 turn.
+
+# 17. Original: Restore very large amount of HP
+[Curaja]
+Heals HP, power 72. One ally or all (shared).
+In battle, on one: all the HP. Cast: 1/4 turn.
+
+# 18. Original: Cure all status ailments except KO
+[Esuna]
+Cures all the statuses of one ally, except KO,
+Float and Stop. Cast: 1/2 turn.
+
+# 19. Original: Cure KO
+[Raise]
+Revives one ally.
+Instant.
+
+# 20. Original: Cure KO and restore full HP
+[Arise]
+Revives one ally with full HP.
+Cast: 1/2 turn.
+
+# 21. Original: Cause or reverse Mini
+[Mini]
+Causes or cures Mini. One or all. Not bosses.
+Chance: 50% + Spirit/2. Cast: 1 turn.
+
+# 22. Original: Escape from a dungeon or from battle
+[Teleport]
+Leaves the dungeon, or escapes from the battle.
+Instant.
+
+# 23. Original: View the mini-map
+[Sight]
+Shows the mini-map. Not for battle.
+
+# 24. Original: Start floating in the air
+[Float]
+One ally or all float: Quake and other ground
+attacks miss them. Cast: 1/4 turn.
+
+# 25. Original: Cause or reverse Toad
+[Toad]
+Causes or cures Toad. One or all. Not bosses.
+Chance: 50% + Intellect/2. Cast: 3/4 turn.
+
+# 26. Original: Cause or reverse Pig
+[Pig]
+Causes or cures Pig. One or all. Not bosses.
+Chance: 10% + Intellect/2. Cast: 1 1/2 turns.
+
+# 27. Original: Go back one floor
+[Warp]
+Goes back one floor. Not for battle.
+
+# 28. Original: Cause Poison
+[Poison]
+Poisons one or all enemies. Not bosses.
+Cast: 1/4 turn.
+
+# 29. Original: Attack with fire
+[Fire]
+Fire damage, power 4.
+One or all enemies (shared). Cast: 1/4 turn.
+
+# 30. Original: Attack with powerful fire
+[Fira]
+Fire damage, power 16.
+One or all enemies (shared). Cast: 3/4 turn.
+
+# 31. Original: Attack with devastating fire
+[Firaga]
+Fire damage, power 64.
+One or all enemies (shared). Cast: 1 turn.
+
+# 32. Original: Attack with cold
+[Blizzard]
+Ice damage, power 4.
+One or all enemies (shared). Cast: 1/4 turn.
+
+# 33. Original: Attack with powerful cold
+[Blizzara]
+Ice damage, power 16.
+One or all enemies (shared). Cast: 3/4 turn.
+
+# 34. Original: Attack with devastating cold
+[Blizzaga]
+Ice damage, power 64.
+One or all enemies (shared). Cast: 1 turn.
+
+# 35. Original: Attack with lightning
+[Thunder]
+Lightning damage, power 4.
+One or all enemies (shared). Cast: 1/4 turn.
+
+# 36. Original: Attack with powerful lightning
+[Thundara]
+Lightning damage, power 16.
+One or all enemies (shared). Cast: 3/4 turn.
+
+# 37. Original: Attack with devastating lightning
+[Thundaga]
+Lightning damage, power 64.
+One or all enemies (shared). Cast: 1 turn.
+
+# 38. Original: Attack with bacteria
+[Bio]
+Damage, power 32, and then Sap: 2 HP, 20 times.
+One or all enemies (shared). Instant.
+
+# 39. Original: Create a tornado and cause near-fatal damage
+[Tornado #39]
+Leaves one enemy with 10 HP or less. Not bosses.
+Chance: 75% + Intellect/2. Cast: 1/2 turn.
+
+# 40. Original: Start an earthquake and cause damage
+[Quake]
+Damage to all enemies, power 50, not shared.
+Misses those who float. Cast: 1/2 turn.
+
+# 41. Original: Cause Sleep
+[Sleep]
+Puts one or all enemies to sleep. Not bosses.
+Chance: 50% + Intellect/2. Cast: 3/4 turn.
+
+# 42. Original: Cause Petrify
+[Break]
+Petrifies one or all enemies. Not bosses.
+Chance: 30% + Intellect/2. Cast: 1/2 turn.
+
+# 43. Original: Instantly KO targets
+[Death]
+Kills one enemy. Not bosses.
+Chance: 60% + Intellect/2. Cast: 1 1/4 turns.
+
+# 44. Original: Stop time and prevent target from moving
+[Stop]
+Stops the time of one enemy. Not bosses.
+Chance: 80% + Intellect/2. Cast: 1/2 turn.
+
+# 45. Original: Absorb HP
+[Drain #45]
+Steals HP from one enemy, power 5.
+The undead steal yours. Cast: 3/4 turn.
+
+# 46. Original: Absorb MP
+[Osmose #46]
+Steals MP from one enemy, power 4.
+Cast: 1 1/4 turns.
+
+# 47. Original: Summon meteors to cause damage
+[Meteor #47]
+Damage to all enemies, power 150, not shared.
+Ignores Reflect. Cast: 2 1/2 turns.
+
+# 48. Original: Attack with thermal energy
+[Flare #48]
+Damage to one enemy, power 100.
+No element. Cast: 1/2 turn.
+
+# 49. Original: Summon a goblin
+[Goblin]
+Goblin Punch: damage to one enemy, power 2.
+Instant.
+
+# 50. Original: Summon a bomb
+[Bomb]
+Self-Destruct: fire damage to one enemy,
+power 40. Instant.
+
+# 51. Original: Summon a cockatrice
+[Cockatrice]
+Petrify Beak: petrifies one enemy. Not bosses.
+Cast: 1/2 turn.
+
+# 52. Original: Summon a mindflayer
+[Mindflayer]
+Mind Blast: damage to one enemy, power 24,
+and Paralyze. Not bosses. Instant.
+
+# 53. Original: Summon a chocobo
+[Chocobo]
+Chocobo Kick: damage to one enemy, power 10.
+Cast: 3/4 turn.
+
+# 54. Original: Summon Shiva
+[Shiva]
+Diamond Dust: ice damage to all enemies,
+power 20, not shared. Cast: 1 turn.
+
+# 55. Original: Summon Ramuh
+[Ramuh]
+Judgment Bolt: lightning damage to all enemies,
+power 20, not shared. Cast: 1 turn.
+
+# 56. Original: Summon Ifrit
+[Ifrit]
+Hellfire: fire damage to all enemies,
+power 20, not shared. Cast: 1 turn.
+
+# 57. Original: Summon Titan
+[Titan]
+Gaia's Wrath: damage to all enemies, power 40,
+not shared. Floating: no effect. Cast: 1 turn.
+
+# 58. Original: Summon Dragon
+[Dragon]
+Radiant Breath: holy damage to all enemies,
+power 30, not shared. Cast: 1 turn.
+
+# 59. Original: Summon Sylph
+[Sylph]
+Whispering Wind: damage to one enemy, power 30,
+that heals the party (shared). Cast: 1/4 turn.
+
+# 60. Original: Summon Odin
+[Odin]
+Zantetsuken: kills all enemies (not bosses). Chance:
+32%, or up to 80% by level. Cast: 1/2 turn.
+
+# 61. Original: Summon Leviathan
+[Leviathan]
+Tidal Wave: damage to all enemies, power 90,
+not shared. No element. Cast: 3/4 turn.
+
+# 62. Original: Summon Asura
+[Asura]
+Asura's Boon, for all allies. One of the three:
+heal (40), Protect or Raise. Cast: 1/4 turn.
+
+# 63. Original: Summon Bahamut
+[Bahamut]
+Megaflare: damage to all enemies, power 120,
+not shared. No element. Cast: 1 1/4 turns.
+
+# 64. Original: A lower powered version of Meteor
+[Comet]
+Damage to all enemies, power 20, not shared.
+Instant.
+
+# 65. Original: A lower powered version of Flare
+[Fireburst]
+Damage to all enemies, power 30, not shared.
+Instant.
+
+# 66. Original: Create destructive fire to attack multiple enemies
+[Blast]
+Fire damage to all enemies, power 48, not shared.
+Cast: 1/2 turn.
+
+# 67. Original: Create destructive ice
+[Frost]
+Ice damage to all enemies, power 48, not shared.
+Cast: 1/2 turn.
+
+# 68. Original: Create destructive lightning to attack multiple enemies
+[Blitz]
+Lightning damage to all enemies, power 48, not shared.
+Cast: 1/2 turn.
+
+# 69. Original: Escape from battle under the cover of smoke
+[Smoke]
+Escapes from the battle.
+Instant.
+
+# 70. Original: Stop a target from moving
+[Shadowbind]
+Paralyzes one enemy. Not bosses.
+Chance: 75% + Intellect/2. Instant.
+
+# 71. Original: Create illusory doubles to trick foes
+[Mirage]
+You dodge the next 2 physical attacks.
+Instant.
+
+# 220. Original: Attack? with fire
+[Fire?]
+Fire damage, power 2.
+One or all enemies (shared). Cast: 1/4 turn.
+
+# 221. Original: Attack? with cold
+[Blizzard?]
+Ice damage, power 2.
+One or all enemies (shared). Cast: 1/4 turn.
+
+# 222. Original: Attack? with lightning
+[Thunder?]
+Lightning damage, power 2.
+One or all enemies (shared). Cast: 1/4 turn.
+
+# 223. Original: Create fire to attack an enemy
+[Flame]
+Fire damage, power 12.
+One or all enemies (shared). Cast: 1/4 turn.
+
+# 224. Original: Create a tsunami
+[Flood]
+Ice damage to all enemies, power 6, not shared.
+Cast: 1/4 turn.
+
+# 225. Original: Create lightning to attack an enemy
+[Shock]
+Lightning damage, power 12.
+One or all enemies (shared). Cast: 1/4 turn.
+
+# 226. Original: Create a gale
+[Gale]
+Wind damage, power 12.
+One or all enemies (shared). Cast: 1/4 turn.
+
+# 227. Original: Restore a small amount of HP
+[Heal Pill]
+Heals the HP of one ally, power 24.
+Depends on Intellect. Cast: 1/2 turn.
+
+# 228. Original: Restore a moderate amount of HP
+[Heal Salve]
+Heals the HP of one ally, power 54.
+Depends on Intellect. Cast: 1/4 turn.
+
+# 229. Original: Cure certain status ailments
+[Restore Weed]
+One ally: cures Paralyze, Sleep, Confuse,
+Blind and Poison. Cast: 1/2 turn.
+
+# 230. Original: Cure KO
+[Smelling Salts]
+Revives one ally.
+Cast: 1/4 turn.
+
+# 235. Original: Start an earthquake
+[Tremor]
+Damage to all enemies, power 48, not shared.
+Misses those who float. Cast: 1/2 turn.
+
+# 236. Original: Cause Blind
+[Flash]
+Blinds one or all enemies. Not bosses.
+Chance: 50% + Intellect/2. Cast: 1/4 turn.
+
+# 237. Original: Cause fatal damage with a single blow
+[Stealth Kill]
+Kills one enemy. Not bosses.
+Chance: 50% + Intellect/2. Cast: 3/4 turn.
+
+# 238. Original: The lower the HP of the caster, the higher the damage
+[Payback Wave]
+Damage to one enemy: about the HP that you
+have lost. Not bosses. Cast: 1/4 turn.

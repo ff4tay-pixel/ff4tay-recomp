@@ -15,6 +15,7 @@ const char *pads_button_label(uint32_t b){static const char*n[]={"B","A","Y","X"
 const char*input_attachment_name(Attachment a){(void)a;return "";} int input_attachment_named(const char*n,Attachment*o){(void)n;*o=ATTACHMENT_CLASSIC;return 1;}
 void input_board_enable(int e){(void)e;} void input_connect(int p,int c){(void)p;(void)c;} void input_attach(int p,Attachment a){(void)p;(void)a;} void input_attach_motionplus(int p,int a){(void)p;(void)a;}
 void mods_play(int e){printf("sound %d\n",e);}
+static int track=3; void mods_music(int t){track=t==-2?3:t;printf("music %d\n",t);} int mods_music_playing(void){return track;}
 int mods_hidden_bands(void){return 1;} static int often=1; int mods_encounters(void){return often;} void mods_choose_encounters(int h){often=h;}
 void mods_set(const char*m,int o){printf("live %s %d\n",m,o);}
 int gx_scale_numerator=3, gx_scale_denominator=1; static int f=5,s=120,v=50;

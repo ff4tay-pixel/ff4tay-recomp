@@ -1517,10 +1517,10 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..7426202
+index 0000000..9b20127
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,752 @@
+@@ -0,0 +1,779 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -1831,10 +1831,11 @@ index 0000000..7426202
 +// With the options open the game waits. It draws nothing then, so the picture from before stays on the screen: the frame
 +// says so in the stream of graphics commands itself, as those are drawn later and by another thread. The first frames
 +// after the options open, or after a change that shows in the picture, still go on, and the last of them is kept.
++static int music_busy(void);
 +uint32_t mods_frame_moves(void) {
 +  enum { PIPE = 0xcc008000, LOAD_BP = 0x61, LIVE_FRAMES = 2 };
 +  static int live, before, filter, saturation;
-+  int open = options_screen_shown(), still = GX_PICTURE_NEW;
++  int open = options_screen_shown() || music_busy(), still = GX_PICTURE_NEW;
 +  if (open) {
 +    if (!before || filter != gx_pixel_filter() || saturation != gx_saturation()) live = LIVE_FRAMES;
 +    filter = gx_pixel_filter(), saturation = gx_saturation();
@@ -1855,6 +1856,31 @@ index 0000000..7426202
 +static atomic_int effect_wanted = -1;
 +
 +void mods_play(int effect) { atomic_store(&effect_wanted, effect); }
++
++// The music of the options' player. It's asked for as the game does: the number of a track, of the 66 in its table
++// 0x801CC5B8, or -1 for silence. What the game had on is kept, and starts again when the player is left. The game waits
++// until then (mods_frame_moves), so it never sees another number where it looks for its own.
++enum { MUSIC_WANTED = 0xc, MUSIC_ON = 0x20, NOTHING_ASKED = -3 };
++static atomic_int music_asked = NOTHING_ASKED, music_on = MUSIC_NONE, music_changed;
++
++void mods_music(int track) { atomic_store(&music_asked, track); }
++int mods_music_playing(void) { return atomic_load(&music_on); }
++
++static int music_busy(void) { return atomic_load(&music_asked) != NOTHING_ASKED || atomic_load(&music_changed); }
++
++static void play_music(uint32_t sounds) {  // Once a frame, after the game has played what was asked for.
++  static uint32_t of_game;
++  static int returning;
++  if (returning) returning = 0, atomic_store(&music_changed, 0);
++  int asked = atomic_exchange(&music_asked, NOTHING_ASKED);
++  if (asked == MUSIC_OF_GAME) {
++    if (atomic_load(&music_changed)) wr32(sounds + MUSIC_WANTED, of_game), returning = 1;
++  } else if (asked != NOTHING_ASKED) {
++    if (!atomic_load(&music_changed)) of_game = rd32(sounds + MUSIC_ON), atomic_store(&music_changed, 1);
++    wr32(sounds + MUSIC_WANTED, (uint32_t)asked);
++  }
++  atomic_store(&music_on, (int)rd32(sounds + MUSIC_ON));
++}
 +
 +// Party setup with Minus, in towns and dungeons. The game has the screen for its events, which make the list of those who
 +// can join and open it. This opens it the same way, where the game would open its menu, so never in the middle of an event.
@@ -1934,6 +1960,7 @@ index 0000000..7426202
 +
 +void mods_sounds_played(uint32_t sounds) {
 +  party_button();
++  play_music(sounds);
 +  see_bands();
 +  rename_texts();
 +  if (atomic_load_explicit(&effect_wanted, memory_order_relaxed) < 0 || rd32(sounds + EFFECT_WANTED) != NO_EFFECT) return;
@@ -2275,10 +2302,10 @@ index 0000000..7426202
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..7e47cdb
+index 0000000..2cfe4ab
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,58 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -2293,6 +2320,9 @@ index 0000000..7e47cdb
 +uint32_t mods_quicksave_left(void);  // Whether the quicksave is still there after a game is loaded.
 +uint32_t mods_frame_moves(void);  // Whether the game goes on this frame, or waits for the options to be closed.
 +void mods_play(int effect);  // One of the game's sound effects, at its next frame. From any thread.
++enum { MUSIC_OF_GAME = -2, MUSIC_NONE = -1 };  // Or the number of a track.
++void mods_music(int track);  // Plays it while the options are open, until MUSIC_OF_GAME brings back the game's. From any thread.
++int mods_music_playing(void);  // The track that sounds now, or MUSIC_NONE. From any thread.
 +void mods_sounds_played(uint32_t sounds);  // After the game plays those it asked for.
 +uint32_t mods_party_asked(void);  // Whether the player asks for the party setup, on a map where the menu could open.
 +uint32_t mods_party_opens(uint32_t map, uint32_t listed);  // Gets it ready, once the game has listed who can join; 0 if no one can.
@@ -2386,10 +2416,10 @@ index 0000000..f154a46
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..e75afb4
+index 0000000..08c2127
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,880 @@
+@@ -0,0 +1,924 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and blue.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -2409,9 +2439,9 @@ index 0000000..e75afb4
 +#include "options.h"
 +
 +// Measured in the pixels the game's menus are made of: 400 by 228 to the screen.
-+enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, UNDER = 6, ROW = 14, CLOSER_ROW = 12, PADDING = 8, GAP = 2, LINE = 11 };
-+enum { LANGUAGE, FILTER, SATURATION, RESOLUTION, TEXT, VOLUME, FULL, ENCOUNTERS, CONTROLS, BESTIARY, BANDS, MODS, RESTART, CLOSE, ROWS };
-+enum { PAGE_OPTIONS, PAGE_GROUPS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS, PAGE_TALES, PAGE_BESTIARY, PAGE_ENEMY, PAGE_BANDS, PAGE_BAND, PAGE_CATALOGS };  // Groups: the kinds of mods.
++enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, UNDER = 6, ROW = 14, CLOSER_ROW = 11, PADDING = 8, GAP = 2, LINE = 11 };
++enum { LANGUAGE, FILTER, SATURATION, RESOLUTION, TEXT, VOLUME, FULL, ENCOUNTERS, CONTROLS, BESTIARY, BANDS, MUSIC, MODS, RESTART, CLOSE, ROWS };
++enum { PAGE_OPTIONS, PAGE_GROUPS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS, PAGE_TALES, PAGE_BESTIARY, PAGE_ENEMY, PAGE_BANDS, PAGE_BAND, PAGE_CATALOGS, PAGE_MUSIC };  // Groups: the kinds of mods.
 +enum { SOUND_MENU = 0, SOUND_REFUSED = 0x7d };  // The game's: the first as the hand moves, and to accept and go back.
 +enum { NO, YES, ANSWERS, ROWS_SEEN = 8, MOST_MODS = 64, MOD_NOTE_LINES = 3 };
 +enum { CELL = 24, CELLS = 21, SHEET = 512, LETTERS = 224, HAND = 36, STEP = 10, MOST_SATURATION = 200, MOST_VOLUME = 100 };
@@ -2428,6 +2458,20 @@ index 0000000..e75afb4
 +  {"high", "High", "A random battle every couple of steps.", ENCOUNTERS_HIGH}};
 +static const char *const scales[] = {"1x  (640 x 456)", "2x  (1280 x 912)", "3x  (1920 x 1368)", "4x  (2560 x 1824)"};
 +enum { ENCOUNTER_COUNT = sizeof encounters / sizeof *encounters, FILTER_COUNT = sizeof filters / sizeof *filters, SCALE_COUNT = sizeof scales / sizeof *scales, LANGUAGE_COUNT = sizeof languages / sizeof *languages };
++
++// The game's music: the number it asks for each track by, and a name made from the one it has in ff4a_sound.brsar
++// (BGM_TOWN...). Left out: the numbers without a track, and 48, which is a copy of the first.
++static const struct { int number; const char *name; } tracks[] = {
++  {0, "Prologue"}, {1, "Kingdom of Baron"}, {2, "Theme of Love"}, {3, "Town"}, {4, "Opening"}, {5, "Title"}, {6, "Main Theme"}, {7, "Battle 1"},
++  {8, "Fanfare"}, {9, "Fat Chocobo"}, {10, "Chocobo"}, {11, "Dungeon"}, {12, "Battle 2"}, {13, "Bomb Ring"}, {14, "Rydia"}, {15, "Damcyan"},
++  {16, "Sorrow"}, {17, "Edward's Lute"}, {18, "Mount Ordeals"}, {19, "Fabul"}, {20, "Run!"}, {21, "Suspicion"}, {22, "Golbez"}, {23, "Cid"},
++  {24, "Mysidia"}, {25, "A Long Way to Go 1"}, {26, "A Long Way to Go 2"}, {27, "Palom and Porom"}, {28, "The Dreadful Fight"}, {29, "The Airship"},
++  {30, "Troia"}, {31, "Samba"}, {32, "Tower of Babil"}, {33, "Somewhere in the World"}, {34, "Land of the Dwarves"}, {35, "Chocobo 2"},
++  {36, "King Giott"}, {37, "Dancing Dolls"}, {39, "Land of Illusions"}, {40, "The Lunar Whale"}, {41, "The Moon"}, {42, "The Lunarians"},
++  {43, "The Giant of Babil"}, {44, "The Final Battle"}, {51, "The Maenads"}, {52, "Battle with the Maenads"}, {53, "The Last Dungeon"},
++  {54, "Last Boss 1"}, {55, "Last Boss 2"}, {56, "Last Boss 3"}, {57, "Last Boss 4"}, {58, "Ending 1"}, {59, "Ending 2"}, {60, "Ending 3"},
++  {45, "Ending 4"}, {62, "Rydia (short)"}, {63, "Damcyan (short)"}, {64, "Sorrow (short)"}, {65, "Town (short)"}};
++enum { TRACK_COUNT = sizeof tracks / sizeof *tracks };
 +
 +static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 +static int shown, page, row, first_row, full, scale, restart_wanted, close_wanted;
@@ -2605,6 +2649,7 @@ index 0000000..e75afb4
 +static void close_screen(void) {
 +  waiting_for = OPTIONS_WAIT_NOTHING;
 +  mods_play(SOUND_MENU);
++  if (page == PAGE_MUSIC) mods_music(MUSIC_OF_GAME);
 +  shown = 0, version++;
 +  input_block(0);
 +}
@@ -2630,7 +2675,7 @@ index 0000000..e75afb4
 +static void change(int way) {
 +  char word[16];
 +  if (page == PAGE_TALES || page == PAGE_CATALOGS) return;
-+  if (page == PAGE_BESTIARY || page == PAGE_BANDS) {  // A whole page of names.
++  if (page == PAGE_BESTIARY || page == PAGE_BANDS || page == PAGE_MUSIC) {  // A whole page of names.
 +    int last = page_rows() - 1;
 +    row = row + way * ROWS_SEEN < 0 ? 0 : row + way * ROWS_SEEN > last ? last : row + way * ROWS_SEEN;
 +    return;
@@ -2688,6 +2733,7 @@ index 0000000..e75afb4
 +  case PAGE_BESTIARY: return bestiary_rows();
 +  case PAGE_BANDS: return band_list_rows();
 +  case PAGE_CATALOGS: return CATALOGS;
++  case PAGE_MUSIC: return TRACK_COUNT;
 +  case PAGE_ENEMY: case PAGE_BAND: return 1;
 +  default: return ANSWERS;
 +  }
@@ -2697,7 +2743,7 @@ index 0000000..e75afb4
 +static void go_to(int new_page, int new_row) { page = new_page, row = new_row, first_row = 0; }
 +
 +static int asks(void) { return page == PAGE_RESTART || page == PAGE_CLOSE; }
-+static int row_of_page(void) { return page == PAGE_GROUPS ? MODS : page == PAGE_CONTROLS ? CONTROLS : page == PAGE_TALES ? BESTIARY : page == PAGE_BANDS ? BANDS : page == PAGE_RESTART ? RESTART : CLOSE; }
++static int row_of_page(void) { return page == PAGE_GROUPS ? MODS : page == PAGE_CONTROLS ? CONTROLS : page == PAGE_TALES ? BESTIARY : page == PAGE_BANDS ? BANDS : page == PAGE_MUSIC ? MUSIC : page == PAGE_RESTART ? RESTART : CLOSE; }
 +
 +// What the A button has nothing to show for.
 +static int refused(void) {
@@ -2709,6 +2755,11 @@ index 0000000..e75afb4
 +  return page == PAGE_BESTIARY && !bestiary_row(row, &unused);
 +}
 +
++static int track_playing(void) {  // Its row, or -1.
++  for (int i = 0; i < TRACK_COUNT; i++) if (tracks[i].number == mods_music_playing()) return i;
++  return -1;
++}
++
 +static void accept(void) {
 +  if (refused() || page == PAGE_ENEMY || page == PAGE_BAND) return;
 +  if (page == PAGE_OPTIONS && row == MODS) go_to(PAGE_GROUPS, 0);
@@ -2717,6 +2768,8 @@ index 0000000..e75afb4
 +  else if (page == PAGE_CATALOGS) go_to(PAGE_BANDS, 0);
 +  else if (page == PAGE_OPTIONS && row == BANDS) go_to(PAGE_BANDS, 0);
 +  else if (page == PAGE_BANDS) band = row, go_to(PAGE_BAND, 0);
++  else if (page == PAGE_OPTIONS && row == MUSIC) go_to(PAGE_MUSIC, track_playing() < 0 ? 0 : track_playing());
++  else if (page == PAGE_MUSIC) mods_music(track_playing() == row ? MUSIC_NONE : tracks[row].number);
 +  else if (page == PAGE_TALES) tale = row, bestiary_show(tale), go_to(PAGE_BESTIARY, 0);
 +  else if (page == PAGE_BESTIARY) enemy = bestiary_first(row), go_to(PAGE_ENEMY, 0);
 +  else if (page == PAGE_GROUPS) group = row, go_to(PAGE_MODS, 0);
@@ -2750,7 +2803,10 @@ index 0000000..e75afb4
 +        BestiaryEnemy unused;
 +        go_to(PAGE_BESTIARY, bestiary_enemy(enemy, &unused));
 +      }
-+      else go_to(PAGE_OPTIONS, row_of_page());
++      else {
++        if (page == PAGE_MUSIC) mods_music(MUSIC_OF_GAME);
++        go_to(PAGE_OPTIONS, row_of_page());
++      }
 +    } else if ((page == PAGE_ENEMY || page == PAGE_BAND) && (button & (BUTTON_UP | BUTTON_DOWN))) change(button & BUTTON_UP ? -1 : 1);
 +    else if (button & BUTTON_UP) row = (row + rows - 1) % rows;
 +    else if (button & BUTTON_DOWN) row = (row + 1) % rows;
@@ -2902,7 +2958,7 @@ index 0000000..e75afb4
 +#define YELLOW 0xff00ffffu
 +enum { NAME_X = 28, VALUE_X = 120, BAR_X = 160, MOD_VALUE_X = 205, GROUP_VALUE_X = 160, MOD_WAITS_X = 235, NOTE_X = 10 };
 +
-+static int heads(void) { return asks() || page == PAGE_CONTROLS || page == PAGE_MODS || page == PAGE_TALES || page == PAGE_BESTIARY || page == PAGE_ENEMY || page == PAGE_BANDS || page == PAGE_BAND || page == PAGE_CATALOGS; }  // A line over the rows: the question, or names.
++static int heads(void) { return asks() || page == PAGE_CONTROLS || page == PAGE_MODS || page == PAGE_TALES || page == PAGE_BESTIARY || page == PAGE_ENEMY || page == PAGE_BANDS || page == PAGE_BAND || page == PAGE_CATALOGS || page == PAGE_MUSIC; }  // A line over the rows: the question, or names.
 +enum { ENEMY_LINES = 11, BAND_LINES = 11, BAND_NOTE_LINES = 2 };
 +static int rows_seen(void) { return page == PAGE_ENEMY ? ENEMY_LINES : page == PAGE_BAND ? BAND_LINES : page_rows() < most_seen() ? page_rows() : most_seen(); }
 +static int row_height(void) { return page == PAGE_OPTIONS ? CLOSER_ROW : ROW; }  // The options are many.
@@ -2958,7 +3014,7 @@ index 0000000..e75afb4
 +}
 +
 +static const char *draw_options(Canvas *c) {
-+  static const char *const names[ROWS] = {"Language", "Filter", "Saturation", "Resolution", "High-Res Text", "Volume", "Full Screen", "Encounters", "Controls", "Bestiary", "Bands", "Mods", "Restart Game", "Close Game"};
++  static const char *const names[ROWS] = {"Language", "Filter", "Saturation", "Resolution", "High-Res Text", "Volume", "Full Screen", "Encounters", "Controls", "Bestiary", "Bands", "Music", "Mods", "Restart Game", "Close Game"};
 +  char text[64];
 +  for (int i = 0; i < ROWS; i++) {
 +    float y = (float)(PADDING + i * CLOSER_ROW) + 1;
@@ -2985,6 +3041,7 @@ index 0000000..e75afb4
 +      for (int m = 0; m < mod_count; m++) on += mods[m].on;
 +      snprintf(text, sizeof text, "%d of %d on", on, mod_count);
 +    } else if (i == BESTIARY) bestiary_count(text, sizeof text);
++    else if (i == MUSIC) value = track_playing() < 0 ? "" : tracks[track_playing()].name;
 +    else if (i == CLOSE || i == CONTROLS) value = "";
 +    else value = restart_needed() ? "To apply the changes" : "", color = YELLOW;
 +    text_at(c, VALUE_X, y, value, color);
@@ -3001,6 +3058,7 @@ index 0000000..e75afb4
 +  case CONTROLS: return "Change the keys and the controller's buttons.";
 +  case BESTIARY: return bestiary_tales() ? "The enemies of each tale." : "The game hasn't read its enemies yet.";
 +  case BANDS: return band_list_rows() ? "The Bands your characters have learned." : "The game hasn't read its Bands yet.";
++  case MUSIC: return "Listen to the music of the game.";
 +  case MODS: return "Choose the changes to the game.";
 +  case CLOSE: return "Turns the game off.";
 +  default: return "Starts the game again, with the changes applied.";
@@ -3228,6 +3286,20 @@ index 0000000..e75afb4
 +  return note;
 +}
 +
++static const char *draw_music(Canvas *c) {
++  int playing = track_playing();
++  char text[32];
++  text_at(c, NOTE_X, PADDING + 2, "Music", YELLOW);
++  snprintf(text, sizeof text, "%d of %d", row + 1, TRACK_COUNT);
++  text_at(c, WIDTH - NOTE_X - text_width(text), PADDING + 2, text, YELLOW);
++  for (int i = 0; i < rows_seen(); i++) {
++    float y = (float)(PADDING + (i + 1) * ROW) + 2;
++    text_at(c, NAME_X, y, tracks[first_row + i].name, WHITE);
++    if (first_row + i == playing) text_at(c, MOD_WAITS_X, y, "Playing", YELLOW);
++  }
++  return row == playing ? "A: Stop it. Left and right: a page." : "A: Play it. Left and right: a page.";
++}
++
 +static const char *draw_question(Canvas *c) {
 +  static const char *const answers[ANSWERS] = {"No", "Yes"};
 +  text_at(c, NAME_X, PADDING + 2, page == PAGE_RESTART ? "Restart the game?" : "Close the game?", WHITE);
@@ -3240,7 +3312,7 @@ index 0000000..e75afb4
 +  float under = (float)(rows_height() + GAP);
 +  window_at(c, 0, (float)rows_height());
 +  window_at(c, under, (float)note_height());
-+  const char *note = page == PAGE_OPTIONS ? draw_options(c) : page == PAGE_GROUPS ? draw_groups(c) : page == PAGE_MODS ? draw_mods(c) : page == PAGE_CONTROLS ? draw_controls(c) : page == PAGE_TALES ? draw_tales(c) : page == PAGE_BESTIARY ? draw_bestiary(c) : page == PAGE_ENEMY ? draw_enemy(c) : page == PAGE_BANDS ? draw_bands(c) : page == PAGE_BAND ? draw_band(c) : page == PAGE_CATALOGS ? draw_catalogs(c) : draw_question(c);
++  const char *note = page == PAGE_OPTIONS ? draw_options(c) : page == PAGE_GROUPS ? draw_groups(c) : page == PAGE_MODS ? draw_mods(c) : page == PAGE_CONTROLS ? draw_controls(c) : page == PAGE_TALES ? draw_tales(c) : page == PAGE_BESTIARY ? draw_bestiary(c) : page == PAGE_ENEMY ? draw_enemy(c) : page == PAGE_BANDS ? draw_bands(c) : page == PAGE_BAND ? draw_band(c) : page == PAGE_CATALOGS ? draw_catalogs(c) : page == PAGE_MUSIC ? draw_music(c) : draw_question(c);
 +  note_at(c, NOTE_X, under + 7, WIDTH - 2 * NOTE_X - 45, note_lines(), note, page == PAGE_BAND ? GRAY(0xc0) : WHITE);
 +  text_at(c, WIDTH - NOTE_X - text_width(back), under + (float)note_height() - 17, back, YELLOW);
 +  if (page == PAGE_ENEMY || page == PAGE_BAND) return;
@@ -3251,9 +3323,11 @@ index 0000000..e75afb4
 +int options_screen_picture(int width, int height, OptionsPicture *out) {
 +  static Canvas c;
 +  static unsigned made, given_before;
++  static int track_before;
 +  pthread_mutex_lock(&lock);
 +  drawable = 1;
 +  if (given_before != bestiary_pictures_given()) given_before = bestiary_pictures_given(), version++;  // A picture that was waited for.
++  if (track_before != mods_music_playing()) track_before = mods_music_playing(), version++;
 +  if (!shown || !sheet || width < ACROSS || height < DOWN) { pthread_mutex_unlock(&lock); return 0; }
 +  float across = (float)width / ACROSS, down = (float)height / DOWN;
 +  if (made != version || c.across != across || c.down != down) {

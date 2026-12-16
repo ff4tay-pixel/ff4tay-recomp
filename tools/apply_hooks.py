@@ -237,6 +237,12 @@ PATCHES[0x80033E3C] = ('cpu.lr = 0x80033e4cu; f_8004c2d4(); }\ncpu.r[3] = (uint3
 PATCHES[0x8004F7B4] = ('cpu.r[3] = (uint32_t)(100);', 'mods_advanced(); goto L_8004f994;\ncpu.r[3] = (uint32_t)(100);', 'void mods_advanced(void);')
 # 0x80022D74: an event sets the party (r24 = the map, r25 = the line, 0x17 and who it is). Those of the dungeon of The Crystals have a mark there.
 PATCHES[0x80022D74] = ('L_80022d74:;', 'L_80022d74:; crystals_dungeon_party(rd32(cpu.r[24]), cpu.r[25]);', 'void crystals_dungeon_party(uint32_t, uint32_t);')
+# 0x8002A918: the text of a message on a map (r4 = its number; then r3 = where it is). That of the names is written there.
+PATCHES[0x8002A8F0] = ('cpu.lr = 0x8002a91cu; f_800677bc();', '{ uint32_t number = cpu.r[4]; cpu.lr = 0x8002a91cu; f_800677bc(); crystals_dungeon_text(number, cpu.r[3]); }',
+                       'void crystals_dungeon_text(uint32_t, uint32_t);')
+# 0x800509D8: Quicksave, once the player says yes (r31 = the menu). 0 = it couldn't be saved, with its sound.
+PATCHES[0x80050970] = ('cpu.lr = 0x800509dcu; f_80053434();', 'if (crystals_dungeon_no_saving(rd32(cpu.r[31]))) cpu.r[3] = 0; else { cpu.lr = 0x800509dcu; f_80053434(); }',
+                       'int crystals_dungeon_no_saving(uint32_t);')
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):

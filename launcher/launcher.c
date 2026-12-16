@@ -79,7 +79,7 @@ static const Mod mods[] = {
   {L"Menus and exploration", L"mod_ceodore_dungeon", L"ceodore_dungeon", 0, L"Ceodore's Challenge Dungeon",
    L"Ceodore's Tale has a Challenge Dungeon that can't be reached. This puts back its door, in the south of Mist Cave B1.", .live = 1},
   {L"Menus and exploration", L"mod_crystals_dungeon", L"crystals_dungeon", 0, L"Challenge Dungeon in The Crystals Part 3",
-   L"A light on Depths B29 leads to a new dungeon, made from maps left unused. Three battles drawn at random at its end, with a hint and the party setup before each."},
+   L"A light on Depths B29 leads to a new dungeon, made from maps left unused. Five characters drawn at random go in, and three guardians hold the others. Two battles await at its end."},
   {L"Menus and exploration", L"mod_skip_intro", L"skip_intro", 0, L"Skip the opening screens",
    L"The game starts at the title, without the Wii's warning and the logos of Square Enix and Matrix."},
   {L"Descriptions", L"mod_bands", L"bands", L"mods\\bands.txt", L"Band descriptions",

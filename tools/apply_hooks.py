@@ -189,6 +189,10 @@ PATCHES[0x800A7534] = ('cpu.r[0] = rd8((cpu.r[31] + 195));', 'cpu.r[0] = mods_ba
 NAME = 'wr32s((cpu.r[1] + 36), cpu.r[0]);'
 PATCHES[0x80041294] = (NAME, 'cpu.r[0] = mods_shop_label(cpu.r[0]); ' + NAME, 'uint32_t mods_shop_label(uint32_t);')
 PATCHES[0x80033DE0] = ('cpu.lr = 0x80033decu; f_800466a0();', 'mods_shop();', 'void mods_shop(void);')
+# Adjust Screen. 0x80033E3C: in the title menu, its option 7. 0x8004F854: in Settings, the row 4. It went on to its own screen.
+PATCHES[0x80033E3C] = ('cpu.lr = 0x80033e4cu; f_8004c2d4(); }\ncpu.r[3] = (uint32_t)(11);\ncpu.r[0] = (uint32_t)(1);\nwr32((cpu.r[29] + 1256), cpu.r[3]);\nwr32((cpu.r[29] + 1372), cpu.r[0]);',
+                       'mods_advanced(); }', 'void mods_advanced(void);')
+PATCHES[0x8004F7B4] = ('cpu.r[3] = (uint32_t)(100);', 'mods_advanced(); goto L_8004f994;\ncpu.r[3] = (uint32_t)(100);', 'void mods_advanced(void);')
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):

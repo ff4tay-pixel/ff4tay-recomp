@@ -1,7 +1,7 @@
 """Draw the F1 options without starting the game, after pressing some buttons.
 
 Usage:  python -I tools/options_preview/preview.py ddddda options.png
-T first = as the title menu opens it.
+First T = the catalogs, as the title menu opens them; G = the options, as the menus of the game do.
 Buttons: u d l r = directions, a = accept, b = back, W = the key W, 1 = F1, S = the controller's R (those three only
 count while a control waits for its new key or button). The bestiary has some of Ceodore's and Edward's enemies beaten, from ramdump/mem2.raw of ff4tay-disassembly.
 It prints what would be saved, the sounds and the state.

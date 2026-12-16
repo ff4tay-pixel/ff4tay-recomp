@@ -1517,10 +1517,10 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..c5bd161
+index 0000000..3fc0d18
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,718 @@
+@@ -0,0 +1,743 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -1723,17 +1723,42 @@ index 0000000..c5bd161
 +  change_texts(&bands, context);
 +}
 +
-+// The title menu has a shop for the other tales, which needs the Wii's connection, closed for good. In its place it opens the
-+// bestiary and the list of Bands. The name is written over the game's, which is longer in every language.
++// Two options of the game are of no use here, and open the options' window instead. The title menu has a shop for the other
++// tales, which needs the Wii's connection, closed for good: it shows the bestiary and the list of Bands. Adjust Screen, there and in
++// the Settings of a game, was for televisions that cut the picture: it shows the rest of the options, as F1 does.
++// Their names are written over the game's, in its memory. The game gives each text blocks of 32 bytes, so one can be longer
++// than the one it had, up to the end of its last block.
 +enum { SHOP_REFUSED = 0x7d };  // The game's sound.
-+uint32_t mods_shop_label(uint32_t text) {
-+  static const char name[] = "Bestiary & Bands", spanish[] = "Bestiario y Combos";
-+  const char *from = mods_in_spanish() ? spanish : name;
-+  uint32_t room = 0, length = (uint32_t)strlen(from);
-+  while (text && room < length && rd8(text + room)) room++;
-+  for (uint32_t i = 0; room == length && i <= length; i++) wr8(text + i, (uint8_t)from[i]);  // Not if there's another text there, shorter.
-+  return text;
++enum { TEXT_COUNT = 0x85b30, TEXT_TABLES = 0x85b34, ENGLISH_TEXTS = 1, FRENCH_TEXTS = 2, TEXT_BLOCK = 32 };  // In the context of the game.
++static uint32_t game;  // That context, once the game has read its files.
++
++static void rename_text(uint32_t at, const char *name) {
++  uint32_t length = (uint32_t)strlen(name), before = 0, same = 0;
++  if (!at || at % TEXT_BLOCK) return;
++  while (same <= length && rd8(at + same) == (uint8_t)name[same]) same++;
++  if (same > length) return;
++  while (rd8(at + before)) before++;
++  if (length >= (before / TEXT_BLOCK + 1) * TEXT_BLOCK) return;
++  for (uint32_t i = 0; i <= length; i++) wr8(at + i, (uint8_t)name[i]);
 +}
++
++static void rename_texts(void) {
++  static const struct { uint32_t number; const char *english, *spanish; } names[] = {
++    {173, "Advanced Options", "Opciones avanzadas"},
++    {174, "Graphics, sound, controls, mods...", "Gr\xe1" "ficos, sonido, controles, mods..."},
++    {239, "Bestiary & Bands", "Bestiario y Combos"}};
++  if (!game) return;
++  uint32_t count = rd32(game + TEXT_COUNT);
++  for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
++    for (uint32_t language = ENGLISH_TEXTS; language <= FRENCH_TEXTS && names[i].number < count; language++) {
++      uint32_t table = rd32(game + TEXT_TABLES + 4 * language);
++      if (table) rename_text(rd32(table + 4 * names[i].number), language == FRENCH_TEXTS && mods_in_spanish() ? names[i].spanish : names[i].english);
++    }
++  }
++}
++
++uint32_t mods_shop_label(uint32_t text) { rename_texts(); return text; }
++void mods_advanced(void) { if (!options_screen_open_from_game()) mods_play(SHOP_REFUSED); }
 +void mods_shop(void) { if (!options_screen_open_catalogs()) mods_play(SHOP_REFUSED); }
 +
 +// Two Bands are only to be learned in the story (flag 1), and no event teaches them. Without the flag, the party learns them
@@ -1838,7 +1863,6 @@ index 0000000..c5bd161
 +enum { MAIN_MENU = 0, PARTY_SETUP = 14, REFUSED = 0x7d, NOBODY = 0xffffffff };
 +enum { MAP = 0x6c994, EVENT = 0x2c4, EVENT_LINE = 0x2c8, EVENT_AFTER = 0x2bc, LINE_AFTER = 0x2c0 };  // The last four, in the map.
 +enum { CAN_JOIN = 0x1b3c8, CHARACTERS = 40, LIST = 0x57c, STAYS = 0x80 };  // In the context of the game.
-+static uint32_t game;  // Its context, once it has read its files.
 +static void see_bands(void);
 +static int party_press, party_opens;
 +static enum { NO_TALK, ON_FALCON, AT_CHALLENGE } talk_map;  // Whether someone on this map opens the party setup (see below).
@@ -1902,6 +1926,7 @@ index 0000000..c5bd161
 +void mods_sounds_played(uint32_t sounds) {
 +  party_button();
 +  see_bands();
++  rename_texts();
 +  if (atomic_load_explicit(&effect_wanted, memory_order_relaxed) < 0 || rd32(sounds + EFFECT_WANTED) != NO_EFFECT) return;
 +  wr32(sounds + EFFECT_WANTED, (uint32_t)atomic_exchange(&effect_wanted, -1));
 +}
@@ -2241,10 +2266,10 @@ index 0000000..c5bd161
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..b68c369
+index 0000000..f14abee
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,54 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -2273,7 +2298,8 @@ index 0000000..b68c369
 +int mods_encounters(void);  // How often battles come up, chosen in the options.
 +void mods_choose_encounters(int how);
 +uint32_t mods_encounter_rate(uint32_t rate);  // The chance of one at each step, of 255, given the map's.
-+uint32_t mods_shop_label(uint32_t text);  // What the title menu calls its shop, given the game's text.
++uint32_t mods_shop_label(uint32_t text);  // As the title menu is drawn: the new names are in place.
++void mods_advanced(void);  // Adjust Screen is chosen, in the title menu or in Settings.
 +void mods_shop(void);  // It's chosen.
 +int mods_hidden_bands(void);  // Whether Blizzara Storm and Flame Zapper can be learned.
 +uint32_t mods_band_flags(uint32_t flags, uint32_t band);  // Those of a Band, as the game looks for the one the party has put together.
@@ -2300,10 +2326,10 @@ index 0000000..b68c369
 +uint32_t mods_scan_boss(uint32_t boss);  // Whether Libra and Bestiary do, to hide its HP.
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
 new file mode 100644
-index 0000000..1c5d8c1
+index 0000000..f154a46
 --- /dev/null
 +++ b/recomp/runtime/options.h
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,44 @@
 +// The options over the game. options_screen.c draws them as one of the game's own menus;
 +// options_win.c keeps them in the .ini file, and has a plain menu for before the game has
 +// drawn any letters.
@@ -2323,6 +2349,7 @@ index 0000000..1c5d8c1
 +int options_screen_ready(void);  // The game has drawn its letters, and the backend can show the screen.
 +int options_screen_shown(void);
 +void options_screen_open(int fullscreen);  // The game gets no buttons until it's closed.
++int options_screen_open_from_game(void);  // All the options, from the game's own menus. The same.
 +int options_screen_open_catalogs(void);  // Only the bestiary and the Bands, from the title menu: the game's thread. Returns whether it could.
 +void options_screen_close(void);
 +// While the screen waits for a control's new key or button, the next one pressed goes to it: GLFW's key, or pad_map.h's button.
@@ -2330,6 +2357,7 @@ index 0000000..1c5d8c1
 +int options_screen_waits_for(void);
 +void options_screen_key(int key);
 +void options_screen_pad(uint32_t button);
++void options_screen_full(int fullscreen);  // Whether the window fills the screen, for when the game opens it.
 +void options_screen_time(double seconds);  // Now and then: it doesn't wait forever.
 +int options_screen_restart_wanted(void);
 +int options_screen_exit_wanted(void);  // To start again or to close: the game is to be turned off.
@@ -2348,10 +2376,10 @@ index 0000000..1c5d8c1
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..3580b3e
+index 0000000..bbf04f3
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,859 @@
+@@ -0,0 +1,880 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and blue.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -2513,8 +2541,8 @@ index 0000000..3580b3e
 +  return wanted;
 +}
 +
-+void options_screen_open(int fullscreen) {
-+  pthread_mutex_lock(&lock);
++// Called with the lock held.
++static void show_options(void) {
 +  if (mod_count < 0) read_mods();
 +  if (hd_text < 0) {
 +    const char *folders = getenv("WII_RECOMP_TEXTURES");
@@ -2527,10 +2555,31 @@ index 0000000..3580b3e
 +    started_language = language;
 +  }
 +  if (!scale) scale = gx_scale_denominator == 1 && gx_scale_numerator <= SCALE_COUNT ? gx_scale_numerator : SCALE_COUNT;
++  shown = 1, from_title = 0, page = PAGE_OPTIONS, row = first_row = 0, version++;
++}
++
++void options_screen_open(int fullscreen) {
++  pthread_mutex_lock(&lock);
 +  mods_play(SOUND_MENU);
-+  shown = 1, from_title = 0, page = PAGE_OPTIONS, row = first_row = 0, full = fullscreen, version++;
++  full = fullscreen;
++  show_options();
 +  pthread_mutex_unlock(&lock);
 +  input_block(1);
++}
++
++int options_screen_open_from_game(void) {  // The game has played the sound.
++  pthread_mutex_lock(&lock);
++  int can = sheet && drawable && !shown;
++  if (can) show_options();
++  pthread_mutex_unlock(&lock);
++  if (can) input_block(1);
++  return can;
++}
++
++void options_screen_full(int fullscreen) {
++  pthread_mutex_lock(&lock);
++  if (full != fullscreen) full = fullscreen, version++;
++  pthread_mutex_unlock(&lock);
 +}
 +
 +enum { CATALOG_BESTIARY, CATALOG_BANDS, CATALOGS };
@@ -3791,7 +3840,7 @@ index 0000000..14b86dd
 +// The replacement for a texture, with its size and levels, or 0 for none. The caller frees it.
 +uint8_t *textures_replace(const uint8_t *rgba, unsigned format, unsigned *width, unsigned *height, unsigned *levels);
 diff --git a/recomp/runtime/window.c b/recomp/runtime/window.c
-index 0785f13..83c3be4 100644
+index 0785f13..eabf7d7 100644
 --- a/recomp/runtime/window.c
 +++ b/recomp/runtime/window.c
 @@ -22,6 +22,8 @@
@@ -3904,7 +3953,7 @@ index 0785f13..83c3be4 100644
    glfwSetKeyCallback(window, on_key);
    glfwSetCursorPosCallback(window, on_mouse_move);
    glfwSetMouseButtonCallback(window, on_mouse_button);
-@@ -218,11 +291,17 @@ static void on_stop_signal(int number) {
+@@ -218,11 +291,18 @@ static void on_stop_signal(int number) {
  void window_run(void) {
    signal(SIGTERM, on_stop_signal);
    signal(SIGINT, on_stop_signal);
@@ -3913,6 +3962,7 @@ index 0785f13..83c3be4 100644
      glfwWaitEventsTimeout(pads_wait_seconds());
      pads_poll();
 +    options_screen_time(glfwGetTime());
++    options_screen_full(fullscreen);
    }
 -  if (stop_signal) fprintf(stderr, "console: asked to stop (signal %d)\n", (int)stop_signal);
 +  if (options_screen_restart_wanted()) {

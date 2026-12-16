@@ -159,10 +159,10 @@ PATCHES[0x80031658] += (CALL, '''{
  ''' + CALL, 'int mods_picture_wanted(uint32_t); void mods_picture_read(int, uint32_t, uint32_t); void f_80045cd4(void); void f_800118b0(void);')
 # The language (runtime/spanish.c). 0x80033228: the title sets the one kept in system.bin (r3). 0x80033418: its picture in French.
 # 0x80046118: a file of the game has been read (r22 = name, r23 = 0, or 1 as it looks in res.bin for itself), in memory of its own
-# (r3 = where, r4 = bytes). If it has texts and the game is in Spanish, it's made again, as the maps are.
+# (r3 = where, r4 = bytes). If it has texts and the game is in Spanish or Portuguese, it's made again, as the maps are.
 CALL = 'cpu.lr = 0x80033230u; f_80019324();'
 PATCHES[0x8003314C] = (CALL, 'cpu.r[3] = mods_language(cpu.r[3]); ' + CALL, 'uint32_t mods_language(uint32_t);',
-                       'L_80033418:;', 'L_80033418:; if (mods_in_spanish()) goto L_80033428;', 'int mods_in_spanish(void);')
+                       'L_80033418:;', 'L_80033418:; if (mods_translated()) goto L_80033428;', 'int mods_translated(void);')
 PATCHES[0x80045CD4] = ('L_80046118:;', '''L_80046118:; {
   uint32_t from = cpu.r[3], bytes = cpu.r[4], wanted = cpu.r[23] ? 0 : mods_texts_bytes(cpu.r[22], from, bytes);
   if (wanted) {

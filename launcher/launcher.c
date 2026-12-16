@@ -26,8 +26,9 @@ static const Choice scales[] = {
   {L"1", L"1", L"1x  (640 × 456, Wii)", 0}, {L"2", L"2", L"2x  (1280 × 912)", 0},
   {L"3", L"3", L"3x  (1920 × 1368)", 0}, {L"4", L"4", L"4x  (2560 × 1824)", 0}};
 
-// Spanish goes where the game has its French texts (mods\spanish).
-static const Choice languages[] = {{L"english", 0, L"English", 0}, {L"french", 0, L"Français", 0}, {L"spanish", 0, L"Español", 0}};
+// Spanish and Portuguese go where the game has its French texts (mods\spanish, mods\portuguese).
+static const Choice languages[] = {{L"english", 0, L"English", 0}, {L"french", 0, L"Français", 0}, {L"spanish", 0, L"Español", 0},
+                                   {L"portuguese", 0, L"Português", 0}};
 // How often random battles come up. It's changed in the game's options (F1).
 static const Choice encounters[] = {{L"none", 0, 0, 0}, {L"normal", 0, 0, 0}, {L"high", 0, 0, 0}};
 enum { ENCOUNTER_COUNT = sizeof encounters / sizeof *encounters, NORMAL_ENCOUNTERS = 1 };

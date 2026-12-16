@@ -235,6 +235,8 @@ PATCHES[0x80033DE0] = ('cpu.lr = 0x80033decu; f_800466a0();', 'mods_shop();', 'v
 PATCHES[0x80033E3C] = ('cpu.lr = 0x80033e4cu; f_8004c2d4(); }\ncpu.r[3] = (uint32_t)(11);\ncpu.r[0] = (uint32_t)(1);\nwr32((cpu.r[29] + 1256), cpu.r[3]);\nwr32((cpu.r[29] + 1372), cpu.r[0]);',
                        'mods_advanced(); }', 'void mods_advanced(void);')
 PATCHES[0x8004F7B4] = ('cpu.r[3] = (uint32_t)(100);', 'mods_advanced(); goto L_8004f994;\ncpu.r[3] = (uint32_t)(100);', 'void mods_advanced(void);')
+# 0x80022D74: an event sets the party (r24 = the map, r25 = the line, 0x17 and who it is). Those of the dungeon of The Crystals have a mark there.
+PATCHES[0x80022D74] = ('L_80022d74:;', 'L_80022d74:; crystals_dungeon_party(rd32(cpu.r[24]), cpu.r[25]);', 'void crystals_dungeon_party(uint32_t, uint32_t);')
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):

@@ -85,6 +85,45 @@ for register, gauge in ((27, 852), (27, 844), (5, 844)):
     first = 'cpu.r[3] = rd32((cpu.r[%d] + %d));\n' % (register, gauge)
     speed = 'rd32((cpu.r[%d] + 204))' % register
     PATCHES[0x8007CD10] += (first + 'cpu.r[0] = %s;' % speed, first + 'cpu.r[0] = mods_gauge(cpu.r[26], %s);' % speed, 'uint32_t mods_gauge(uint32_t, uint32_t);')
+# Auto battle. 0x8007D388: a member's turn has come, and the game sees if it acts by itself (r3), as with Berserk. 0x8007D118: the
+# window of commands opens for one who was waiting. 0x8008F548 (context, member, command) gives it one: 0 is Attack.
+ATTACK = 'mods_auto_target(cpu.r[%d]); cpu.r[3] = cpu.r[26], cpu.r[4] = cpu.r[%d], cpu.r[5] = 0; cpu.lr = 0x%08xu; f_8008f548();'
+DECLARED = 'uint32_t mods_auto(void); void mods_auto_target(uint32_t); void f_8008f548(void);'
+CALL, OPENS = 'cpu.lr = 0x8007d38cu; f_8007c488();', 'cpu.lr = 0x8007d11cu; f_8007e2d4();'
+PATCHES[0x8007CD10] += (CALL, CALL + ' if (!cpu.r[3] && mods_auto()) { ' + ATTACK % (27, 27, 0x8007D38C) + ' cpu.r[3] = 1; }', DECLARED,
+                        OPENS, 'if (mods_auto()) { ' + ATTACK % (4, 4, 0x8007D11C) + ' } else { ' + OPENS + ' }', DECLARED)
+# 0x800792A8: a step of the battle, which is drawn later (0x80079388). If a window of commands is open, 0x8007E460 (context, 0) closes it.
+CALL = 'cpu.lr = 0x800792acu; f_800794b0();'
+PATCHES[0x800791AC] = (CALL, '''uint32_t member = mods_auto_closes(cpu.r[31]);
+  if (member) {
+    cpu.r[3] = cpu.r[31], cpu.r[4] = 0; cpu.lr = 0x800792acu; f_8007e460();
+    mods_auto_target(member);
+    cpu.r[3] = cpu.r[31], cpu.r[4] = member, cpu.r[5] = 0; cpu.lr = 0x800792acu; f_8008f548();
+    cpu.r[3] = cpu.r[31];
+  }
+  ''' + CALL + '''
+  for (uint32_t steps = 1; mods_auto_again(cpu.r[31], steps); steps++) { cpu.r[3] = cpu.r[31]; ''' + CALL + ''' }''',
+                       '''uint32_t mods_auto_closes(uint32_t); void mods_auto_target(uint32_t); uint32_t mods_auto_again(uint32_t, uint32_t);
+void f_8007e460(void); void f_8008f548(void);''')
+# 0x80079388: the battle is drawn. A window with AUTO goes over it, under the bar of messages (y 10 to 50) and up to its right end: half
+# of the screen's width (0x80019794) and of the bar's (0x800197B4). Made as that bar is: 0x80068EAC (how to draw, layer),
+# 0x800438AC (a window: x, y, width, height, layer, color) and 0x80067A78 (text in the middle of a width).
+CALL = 'cpu.lr = 0x8007938cu; f_80079828();'
+PATCHES[0x800791AC] += (CALL, CALL + '''
+  uint32_t stack = cpu.r[1], text = stack - 0x40;
+  if (mods_auto_shown(cpu.r[31], text)) {
+    enum { WIDE = 84, HIGH = 40, TOP = 54, LAYER = 9 };
+    uint32_t game = rd32(cpu.r[31]), pictures = game + 0x20000 - 0x2194, left;
+    cpu.r[1] = stack - 0x80, cpu.lr = 0x8007938cu;
+    f_80019794(); left = cpu.r[3];
+    f_800197b4(); left = (left + cpu.r[3]) / 2 - WIDE;
+    cpu.r[3] = pictures, cpu.r[4] = 2, cpu.r[5] = LAYER; f_80068eac();
+    cpu.r[3] = game, cpu.r[4] = left, cpu.r[5] = TOP, cpu.r[6] = WIDE, cpu.r[7] = HIGH, cpu.r[8] = LAYER, cpu.r[9] = 0xffffffffu; f_800438ac();
+    cpu.r[3] = pictures, cpu.r[4] = text, cpu.r[5] = left, cpu.r[6] = TOP + 8, cpu.r[7] = WIDE, cpu.r[8] = LAYER, cpu.r[9] = 0xffffffffu; f_80067a78();
+    cpu.r[3] = pictures, cpu.r[4] = 0, cpu.r[5] = LAYER; f_80068eac();
+    cpu.r[1] = stack;
+  }''', '''uint32_t mods_auto_shown(uint32_t, uint32_t);
+void f_80019794(void); void f_800197b4(void); void f_80068eac(void); void f_800438ac(void); void f_80067a78(void);''')
 # 0x8007D818: the experience, among those who are standing.
 PATCHES[0x8007D460] = ('cpu.r[0] = divide_signed(cpu.r[0], cpu.r[5]);', 'cpu.r[0] = divide_signed(cpu.r[0], mods_exp_shares(cpu.r[5]));', 'uint32_t mods_exp_shares(uint32_t);')
 # 0x8005EC20: Optimize has taken everything off and worked out the character's numbers again.

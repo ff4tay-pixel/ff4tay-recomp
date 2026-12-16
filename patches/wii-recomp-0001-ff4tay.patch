@@ -1517,10 +1517,10 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..9b20127
+index 0000000..4210cbf
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,779 @@
+@@ -0,0 +1,827 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -1990,6 +1990,54 @@ index 0000000..9b20127
 +  return rd32(context + COMMANDS_OPEN) && getenv("WII_RECOMP_MODS") && is_on("ctb") ? 0 : more;
 +}
 +
++// Auto battle. Minus, which does nothing else in battle, turns it on and off, and it stays so for the next battles. Whoever gets a
++// turn attacks an enemy at random, as with Berserk but without its status, and the battle takes two steps for each
++// one drawn. The sounds are played once a frame and the music on its own, so neither goes faster.
++enum { BATTLE_MODE = 0xad8, NEXT_MODE = 0xadc, BATTLE_STAGE = 0xae8, FIGHTING = 1, TURNS = 2, MEMBER = 0xb08 };  // In the battle context.
++enum { NUMBERS_SHOWN = 0x4108, NUMBERS_WORDS = 17, SOUNDS = 0x20000 - 0x21f8, OTHER_EFFECT = 8, PRESSED = 0x48, PADS = 4, AUTO_STEPS = 2 };
++enum { STATES = 0x9c, DEFENDS = 0x200000, TARGET_ABILITY = 0x380, TARGET_KIND = 0x3a0, TARGET = 0x3c0, ROUND = 0x364, ROUNDS = 0x368, RANDOM_ENEMY = 6 };  // In a member.
++static int auto_battle;
++
++uint32_t mods_auto(void) { return auto_battle && getenv("WII_RECOMP_MODS") && is_on("auto_battle"); }
++
++static int turns_go_on(uint32_t context) {
++  return rd32(context + BATTLE_MODE) == FIGHTING && rd32(context + NEXT_MODE) == FIGHTING && rd32(context + BATTLE_STAGE) == TURNS;
++}
++
++uint32_t mods_auto_closes(uint32_t context) {
++  if (party_press == PRESS_FRAMES && getenv("WII_RECOMP_MODS") && is_on("auto_battle")) {
++    party_press = 0;
++    auto_battle = !auto_battle;
++    mods_play(0);
++  }
++  return mods_auto() && turns_go_on(context) && rd32(context + COMMANDS_OPEN) ? rd32(context + MEMBER) : 0;
++}
++
++void mods_auto_target(uint32_t member) {
++  wr32(member + STATES, rd32(member + STATES) & ~(uint32_t)DEFENDS);  // As when the window of commands opens.
++  wr32(member + TARGET_ABILITY, 0);
++  wr32(member + TARGET_KIND, RANDOM_ENEMY);
++  wr32(member + TARGET, 0);
++  wr32(member + ROUND, 0);
++  wr32(member + ROUNDS, 1);
++}
++
++// Not after a sound is asked for, as there's only room for one a frame, nor with a button just pressed, which would count again.
++uint32_t mods_auto_again(uint32_t context, uint32_t steps) {
++  if (steps >= AUTO_STEPS || !mods_auto() || !turns_go_on(context)) return 0;
++  uint32_t game = rd32(context);
++  if (rd32(game + SOUNDS + EFFECT_WANTED) != NO_EFFECT || rd32(game + SOUNDS + OTHER_EFFECT) != NO_EFFECT) return 0;
++  for (uint32_t pad = 0; pad < PADS; pad++) if (rd32(game + PRESSED + 4 * pad)) return 0;
++  for (uint32_t n = 0; n < NUMBERS_WORDS; n++) wr32(context + NUMBERS_SHOWN + 4 * n, 0);  // The list of those to draw, made in each step.
++  return 1;
++}
++
++uint32_t mods_auto_shown(uint32_t context, uint32_t text) {
++  if (!mods_auto() || !turns_go_on(context)) return 0;
++  for (uint32_t n = 0; n < sizeof "AUTO"; n++) wr8(text + n, (uint8_t)"AUTO"[n]);
++  return 1;
++}
++
 +uint32_t mods_exp_shares(uint32_t members) { return getenv("WII_RECOMP_MODS") && is_on("full_exp") ? 1 : members; }
 +
 +// Optimize takes everything off, back to the bag, and then puts on the best. With the mod it stops halfway.
@@ -2302,10 +2350,10 @@ index 0000000..9b20127
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..2cfe4ab
+index 0000000..39b6c56
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,63 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -2350,6 +2398,11 @@ index 0000000..2cfe4ab
 +uint32_t mods_step(uint32_t speed);  // How fast the player's character takes a step: an index of the game's table.
 +uint32_t mods_turn_speed(uint32_t speed, uint32_t more);  // The speed that sets how long a turn takes to come.
 +uint32_t mods_gauge(uint32_t context, uint32_t more);  // How much a gauge of the battle fills in this step.
++uint32_t mods_auto(void);  // Whether the party attacks by itself.
++uint32_t mods_auto_closes(uint32_t context);  // Before a step of the battle: the member whose commands are open and who attacks instead, or 0.
++void mods_auto_target(uint32_t member);  // Its target, before it's given the command Attack.
++uint32_t mods_auto_again(uint32_t context, uint32_t steps);  // Whether the battle takes another step before it's drawn, after so many.
++uint32_t mods_auto_shown(uint32_t context, uint32_t text);  // Whether to say so on the screen, and writes the word there.
 +uint32_t mods_exp_shares(uint32_t members);  // Among how many the experience of a battle is divided.
 +uint32_t mods_optimize_empties(void);  // Whether Optimize leaves the equipment off, after taking it off.
 +uint32_t mods_bluff_boss(uint32_t boss);  // Whether Bluff sees a target as a boss.

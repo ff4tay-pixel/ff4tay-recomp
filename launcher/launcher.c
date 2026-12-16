@@ -44,6 +44,8 @@ static const Mod mods[] = {
    L"Speed matters less: slow characters and monsters wait less for their turn, and very fast ones wait more. Bands charge by the same rule. Changes the game's balance.", .live = 1},
   {L"Battle", L"mod_ctb", L"ctb", 0, L"Time stops while you choose (CTB)",
    L"The gauges of everyone, monsters too, wait while a character's command window is open, so the battle goes by turns. Changes the game's balance.", .live = 1},
+  {L"Battle", L"mod_auto_battle", L"auto_battle", 0, L"Auto battle with Minus",
+   L"In battle, Minus turns auto on and off: everyone uses Attack on a random enemy, and the battle goes up to twice as fast. The music doesn't change.", .live = 1},
   {L"Battle", L"mod_full_exp", L"full_exp", 0, L"Full EXP for everyone",
    L"Each character still standing gets all the experience of the battle, instead of a share. Levels go up faster.", .live = 1},
   {L"Commands", L"mod_piercing_sight", L"piercing_sight", 0, L"Piercing Sight works on bosses",

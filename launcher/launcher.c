@@ -64,6 +64,8 @@ static const Mod mods[] = {
    L"Optimize, in the Equip menu, puts all the character's equipment back in the bag, and doesn't put on the best.", .live = 1},
   {L"Menus and exploration", L"mod_party_setup", L"party_setup", 0, L"Party setup with Minus",
    L"Minus opens the party setup in towns and dungeons, but not on the world map, if someone else can join. Some scenes may expect a certain party.", .live = 1},
+  {L"Menus and exploration", L"mod_party_status", L"party_status", 0, L"Status in the party setup with Minus",
+   L"In the party setup, Minus shows the status of the character under the cursor. Only the Wii Remote's B did it, so there was no way with a Classic Controller.", .live = 1},
   {L"Menus and exploration", L"mod_falcon_party", L"falcon_party", 0, L"Change the party on the Falcon",
    L"In The Crystals Part 1, talk to Calca, Brina, Harley or Edge's ninjas on the Falcon to change the party. They can join it too.", .live = 1},
   {L"Menus and exploration", L"mod_challenge_party", L"challenge_party", 0, L"Change the party for Challenge Dungeons",

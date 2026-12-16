@@ -1517,10 +1517,10 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..9cba2f4
+index 0000000..7426202
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,744 @@
+@@ -0,0 +1,752 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -1879,6 +1879,14 @@ index 0000000..9cba2f4
 +
 +uint32_t mods_party_asked(void) {
 +  if (!party_press || !getenv("WII_RECOMP_MODS") || !is_on("party_setup")) return 0;
++  party_press = 0;
++  return 1;
++}
++
++// In the party setup, the game shows the status of a character with the Wii Remote's B, which no button of a Classic
++// Controller stands for. Minus does it too. Only as it's pressed, so that the press that opened the screen doesn't count.
++uint32_t mods_party_status(void) {
++  if (party_press != PRESS_FRAMES || !getenv("WII_RECOMP_MODS") || !is_on("party_status")) return 0;
 +  party_press = 0;
 +  return 1;
 +}

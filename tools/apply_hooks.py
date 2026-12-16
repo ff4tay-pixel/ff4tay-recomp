@@ -132,6 +132,9 @@ for after in ('800523e8', '800524d0'):
     rest = ';\ncpu.r[0] = rotl(cpu.r[0], 0) & 0x80u;cpu.cr[0] = cr_compare((int32_t)cpu.r[0], 0);\n if (cr_bit(2)) { goto L_%s; }' % after
     PATCHES[0x80052340] += ('cpu.r[0] = ' + FLAGS + rest, 'cpu.r[0] = mods_party_stays(%s, rd32(cpu.r[27]), cpu.r[26])' % FLAGS + rest,
                             'uint32_t mods_party_stays(uint32_t, uint32_t, uint32_t);')
+# 0x80052750: in the party setup, is the button of the status pressed (0x00200000, only the Wii Remote's B gives it)?
+CALL = 'cpu.lr = 0x80052754u; f_80045bb8();'
+PATCHES[0x80052340] += (CALL, CALL + ' if (!cpu.r[3]) cpu.r[3] = mods_party_status();', 'uint32_t mods_party_status(void);')
 # 0x80030A6C: the end of the function that says if a condition of a map is met (r30): r25 = kind, r29 = value, r31 = what's wanted.
 # The translator makes a function of each kind: these are the one of flags (1) and the one of jobs (8).
 for function in (0x800302B8, 0x8003079C):

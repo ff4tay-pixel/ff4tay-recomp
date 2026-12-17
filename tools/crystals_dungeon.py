@@ -32,6 +32,7 @@ B29 = 9290
 # Enemies, each with the size of its picture in mind: (number, x, y).
 LICH, MARILITH, KRAKEN, TIAMAT, ASTAROTH, BEELZEBUL, IRON_GIANT, KING_BEHEMOTH, TWINHEAD, CERBERUS, ECHIDNA, AHRIMAN, GILGAMESH = range(500, 513)
 ULTROS = 516
+CRYSTAL_FIEND = 577  # A new one: crystals_dungeon.c makes it.
 FIRST_FORMATION = 910
 NEW_FORMATIONS = [
     ((LICH, 0, 52), (MARILITH, 64, 8)),
@@ -40,7 +41,8 @@ NEW_FORMATIONS = [
     ((ECHIDNA, 8, 0), (CERBERUS, 72, 72)),
     ((TWINHEAD, 0, 80), (AHRIMAN, 84, 12)),
     ((IRON_GIANT, 4, 24), (KING_BEHEMOTH, 84, 60)),
-    ((GILGAMESH, 16, 24), (ULTROS, 88, 84))]
+    ((GILGAMESH, 16, 24), (ULTROS, 88, 84)),
+    ((CRYSTAL_FIEND, 24, 20),)]
 OMEGA, SHINRYU, GHOST_TRAIN, ULTIMA_WEAPON = 543, 544, 547, 548  # Formations of the game.
 NORMAL_BATTLE, GUARDIAN_MUSIC, TRIAL_MUSIC = 7, 28, (28, 44)  # Battle 1; The Dreadful Fight; that one and The Final Battle.
 # Formation, how it starts (3 for the train, as in its own battle) and the hint. The guardians, in an order drawn each time, and
@@ -76,6 +78,7 @@ SELLERS = [[(9000, 10, 12), (9000, 3, 13), (9001, 21, 9), (9001, 4, 10)],
 RABBIT = 0x19  # As Namingway and the others of his family.
 FIRST_FLAG = 0x1d0  # These, up to 0x1E7, are used by no tale. First where the sellers are, then what they have.
 BEATEN, ORDER = 0x1e8, 0x1eb  # Up to 0x1F0: the guardians beaten, and which of the six orders they stand in. Not in the maps of Part 3.
+TEST_HERE, TEST_FORMATION, TEST_HIDDEN = (9000, 11, 4), 917, 0x1f3  # Where the new enemy is tried, and a flag that stays clear.
 INSIDE, HALFWAY = 0x1f1, 0x1f2  # From the light until the way out, for crystals_dungeon.c too; the first trial is overcome.
 ORDERS = list(itertools.permutations(range(3)))
 # Where each guardian stands, in front of the way on, with where that is and where one can come in from before.
@@ -293,12 +296,18 @@ def guards(number, person):
     return script(parts)
 
 
+def tries():
+    """The new enemy, as many times as wanted."""
+    return script(['start', lambda at: ask(at['yes'], at['no'], text('Fight the Crystal Fiend?')), 'no', END, 'yes', STOP_MUSIC,
+                   battle(TEST_FORMATION, GUARDIAN_MUSIC, 0), LIGHT, music(MUSIC), END])
+
+
 def enter():
     """The light on B29: draws the sellers, the order of the guardians and has the first party chosen."""
     parts = ['start', say(text('A strange light leads to a place no map shows.\nIt has three parts, each for a different party.')), lambda at: ask(at['yes'], at['no'], text('No way out until the fourth floor, and no saving\nuntil you leave. Step into the light?')),
              'no', END, 'yes', sound(0x0c), DARK]
     parts += [set_flag(1, flag, 0) for flag in range(FIRST_FLAG, goods_flag(len(SELLERS), 0))]
-    parts += [set_flag(1, flag, 0) for flag in range(BEATEN, HALFWAY + 1)]
+    parts += [set_flag(1, flag, 0) for flag in range(BEATEN, TEST_HIDDEN + 1)]
     parts += [lambda at: any_of([at['order %d' % i] for i in range(len(ORDERS))])]
     for i in range(len(ORDERS)):
         parts += ['order %d' % i, set_flag(1, ORDER + i), lambda at: go_to(at['ordered'])]
@@ -396,6 +405,8 @@ def rebuild(originals):
         m, flag = parts[number], BEATEN + n
         m.add(boss, x, y, [], _13=GUARDIAN, _6=1, _7=1, _8=flag >> 8, _9=flag & 255, _a=1)
         m.events[-1][1] = guards(n, m.events[-1][0][0])
+    number, x, y = TEST_HERE
+    parts[number].add(boss, x, y, tries(), _13=GUARDIAN, _6=1, _7=1, _8=TEST_HIDDEN >> 8, _9=TEST_HIDDEN & 255, _a=1)
     flat[B29] = False
     return {n: (flat[n], parts[n]) for n in flat}
 
@@ -417,7 +428,7 @@ def check(maps):
             voids = []
         seen = m.reached(arrivals[number])
         for head, _ in m.events:  # Wherever they are, the sellers don't close the way.
-            if head[5] == PERSON and head[0x13] == RABBIT:
+            if head[5] == PERSON and (head[0x13] == RABBIT or (number, head[1], head[2]) == TEST_HERE):
                 cell = m.at(head[1], head[2])
                 assert (head[1], head[2]) in seen and not m.walls[0][cell], (number, head[1], head[2])
                 m.walls[0][cell] = WALL

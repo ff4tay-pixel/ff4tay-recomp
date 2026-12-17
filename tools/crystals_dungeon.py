@@ -8,8 +8,8 @@ runtime/crystals_dungeon.c makes them again from the player's own game. What was
 - Their animated tiles (events of kind 2) are numbers of an older sheet, so loose tiles float around. They're taken out.
 - 9102 and 9103 are right, but their ways out lead to 9101, which is another map now.
 Then the maps are joined: The Depths B29 (9290) -> 9000 -> 9001 -> 9002 (-> 9003, with treasure) -> 9004 -> 9005 -> 9102 -> 9103.
-Five characters drawn at random go in. A guardian closes the way at the end of B1, B2 and B3, and some of the others come back with
-each one beaten. Until then there's no saving and no way out, so no game is ever saved with characters missing.
+It has three parts: B1, B2, and B3 with B4. Each begins with the party setup, and whoever was in the party of one can't be in those that
+follow. A guardian closes the way at the end of B1, B2 and B3. There's no saving inside, so no game is ever saved with characters missing.
 """
 import difflib
 import itertools
@@ -24,9 +24,8 @@ import bestiary_lists
 TILES, EVENT = 0x36, 0x22
 PERSON, TOUCHED, ANIMATED, CHEST, RUNS = 0, 1, 2, 3, 5
 DOWN, UP = 0, 1
-WALL, SAVE_HERE = 1, 0x13
+WALL, SAVE_HERE = 1, 0x13  # The second is in the maps as they were.
 RUINS, CRYSTAL = 2, 1
-SAVE_BALL = 0x75  # Of the sheet 1.
 PAD_B29 = 0x5b  # The first of three pictures.
 NO_ESCAPE = 3  # Of byte 0x33 of a map: 1 lets Warp work, 2 Teleport.
 B29 = 9290
@@ -77,6 +76,7 @@ SELLERS = [[(9000, 10, 12), (9000, 3, 13), (9001, 21, 9), (9001, 4, 10)],
 RABBIT = 0x19  # As Namingway and the others of his family.
 FIRST_FLAG = 0x1d0  # These, up to 0x1E7, are used by no tale. First where the sellers are, then what they have.
 BEATEN, ORDER = 0x1e8, 0x1eb  # Up to 0x1F0: the guardians beaten, and which of the six orders they stand in. Not in the maps of Part 3.
+INSIDE, HALFWAY = 0x1f1, 0x1f2  # From the light until the way out, for crystals_dungeon.c too; the first trial is overcome.
 ORDERS = list(itertools.permutations(range(3)))
 # Where each guardian stands, in front of the way on, with where that is and where one can come in from before.
 GUARDIANS = [(9001, 11, 6, (11, 5), (11, 12)), (9002, 14, 31, (14, 32), (14, 6)), (9005, 20, 19, (20, 18), (8, 22))]
@@ -84,7 +84,7 @@ GUARDIAN = 0x1c  # As the bosses of the Depths.
 FIRST_CHEST = 73  # The flags of chests are the same for Parts 2 and 3, which use up to 72 and from 100 on.
 FIRST_TEXT, TEXT_ROOM = 1900, 100
 TEXTS = []
-RETURNED = '*' * 48 + '\n' + '*' * 48  # crystals_dungeon.c writes the names over it.
+RESTING = '*' * 48 + '\n' + '*' * 48  # crystals_dungeon.c writes the names over it.
 
 
 def text(words):
@@ -145,7 +145,7 @@ def hide(person): return line(0x21, person, 0)
 
 
 # The line that sets the party, with a mark instead of it: crystals_dungeon.c writes there who it is, as the game gets to it.
-PARTY_MARK, FIGHTERS_START, FIGHTERS_NEXT, FIGHTERS_BACK, FIVE_ENTER, MORE_RETURN = 0x7a, 0, 1, 2, 3, 4
+PARTY_MARK, ENTER, CHOSEN, REST, NEXT, LEAVE = 0x7a, 0, 1, 2, 3, 4
 def set_party(step): return line(0x17, PARTY_MARK, step, 0xff, 0xff, 0xff, 0)
 
 
@@ -236,22 +236,32 @@ class Map:
         return {(x, y) for x, y, _ in seen}
 
 
-def save_lines():
-    return [LABEL, sound(0x23), if_set(5, 0, 0), say(1), set_flag(0, 0), LABEL, END]
+def choose(part, *before):
+    """The party setup for a part. Then no one else can join until the next."""
+    return [say(text("Part %d of 3: choose your party!\nThey can't be chosen again for the other parts." % part if part < 3 else
+                     'Part 3 of 3: choose your party!\nThey must go on to the very end.')),
+            DARK, *before, OPEN_SETUP, LIGHT, set_party(CHOSEN)]
+
+
+def leave():
+    """Out of the dungeon, where the light is, with everyone back."""
+    return [DARK, set_party(LEAVE), set_flag(1, INSIDE, 0), go(B29, 9, 6, DOWN), END]
 
 
 def trials():
-    """Two battles, each drawn from a few: the hint, the party setup and the battle. Then what's won."""
-    parts = ['start', say(text('Two battles await here, one right after the other.\nEach character can only fight in one of them!')),
-             lambda at: ask(at['yes'], at['no'], text('Face the two trials?')), 'no', END, 'yes']
+    """Two battles for the party of the third part, each drawn from a few, with time to heal between them. Then what's won."""
+    parts = ['start', lambda at: if_set(at['ask 1'], 1, HALFWAY),
+             say(text('Two trials await here, one after the other.\nThe same party must overcome them both!'))]
     for n, battles in enumerate(TRIALS):
         names = ['%d %d' % (n, i) for i in range(len(battles))]
+        question = text(('Face the first trial?', 'Face the last trial?')[n])
+        parts += ['ask %d' % n, lambda at, n=n, question=question: ask(at['yes %d' % n], at['no %d' % n], question), 'no %d' % n, END, 'yes %d' % n]
         parts += [lambda at, names=names: any_of([at[name] for name in names])]
         for name, (formation, start, hint) in zip(names, battles):
-            parts += [name, say(text(hint)), DARK, set_party(FIGHTERS_NEXT if n else FIGHTERS_START), OPEN_SETUP, LIGHT, STOP_MUSIC,
-                      battle(formation, TRIAL_MUSIC[n], start),
-                      lambda at, n=n: go_to(at['after %d' % n])]
+            parts += [name, say(text(hint)), STOP_MUSIC, battle(formation, TRIAL_MUSIC[n], start), lambda at, n=n: go_to(at['after %d' % n])]
         parts += ['after %d' % n, LIGHT, music(MUSIC), wait(10)]
+        if not n:
+            parts += [set_flag(1, HALFWAY), say(text('One trial is left. Catch your breath,\nand come back here when you are ready.')), END]
     parts += [music(FANFARE), say(text('The two trials have been overcome!')),
               lambda at: any_of([at['item %s' % item] for item in REWARDS])]
     for item in (GOLDEN_APPLE, SOMA_DROP, ADAMANTITE):
@@ -259,7 +269,7 @@ def trials():
     parts += ['item None', lambda at: any_of([at['item %d' % item] for item in TAILS])]
     for item in TAILS:
         parts += ['item %d' % item, give(item), say(obtained(item)), lambda at: go_to(at['end'])]
-    return script(parts + ['end', DARK, set_party(FIGHTERS_BACK), go(B29, 9, 6, DOWN), END])  # Out of the dungeon, where the light is.
+    return script(parts + ['end', *leave()])
 
 
 def seller_flag(group, place): return FIRST_FLAG + sum(map(len, SELLERS[:group])) + place
@@ -267,24 +277,28 @@ def goods_flag(group, bit): return seller_flag(len(SELLERS), 0) + group * GOODS_
 
 
 def guards(number, person):
-    """A guardian: the hint, the battle and those who come back, with the party setup."""
+    """A guardian: the hint, the battle and, but for the last, the party of the next part."""
     parts = ['start', *(lambda at, i=i: if_set(at['pair %d' % ORDERS[i][number]], 1, ORDER + i) for i in range(len(ORDERS))),
              lambda at: go_to(at['pair %d' % number])]
     for n, (formation, start, hint) in enumerate(GUARDS):
         parts += ['pair %d' % n, say(text(hint)), lambda at, n=n: ask(at['fight %d' % n], at['no'], text('Fight the guardian?')),
                   'fight %d' % n, STOP_MUSIC, battle(formation, GUARDIAN_MUSIC, start), lambda at: go_to(at['won'])]
-    parts += ['no', END, 'won', set_flag(1, BEATEN + number), hide(person), LIGHT, music(MUSIC), wait(10), set_party(MORE_RETURN),
-              say(text('The guardian has fallen, and its seal is broken.\nThese are back with you:')), say(text(RETURNED)),
-              DARK, OPEN_SETUP, LIGHT, END]
+    parts += ['no', END, 'won', set_flag(1, BEATEN + number), hide(person), LIGHT, music(MUSIC), wait(10)]
+    if number == len(GUARDIANS) - 1:
+        parts += [say(text('The last guardian has fallen.\nThe way to the fourth floor is open!'))]
+    else:
+        parts += [set_party(REST), say(text('The guardian has fallen, and its seal is broken.\nThese will rest until the end:')), say(text(RESTING)),
+                  *choose(number + 2, set_party(NEXT))]
+    parts += [END]
     return script(parts)
 
 
 def enter():
-    """The light on B29: draws the sellers, the order of the guardians and who goes in."""
-    parts = ['start', say(text('A strange light leads to a place no map shows.\nOnly five of you, drawn at random, can step in.')), lambda at: ask(at['yes'], at['no'], text('No way out and no saving until the fourth floor.\nStep into the light?')),
+    """The light on B29: draws the sellers, the order of the guardians and has the first party chosen."""
+    parts = ['start', say(text('A strange light leads to a place no map shows.\nIt has three parts, each for a different party.')), lambda at: ask(at['yes'], at['no'], text('No way out until the fourth floor, and no saving\nuntil you leave. Step into the light?')),
              'no', END, 'yes', sound(0x0c), DARK]
     parts += [set_flag(1, flag, 0) for flag in range(FIRST_FLAG, goods_flag(len(SELLERS), 0))]
-    parts += [set_flag(1, flag, 0) for flag in range(BEATEN, ORDER + len(ORDERS))]
+    parts += [set_flag(1, flag, 0) for flag in range(BEATEN, HALFWAY + 1)]
     parts += [lambda at: any_of([at['order %d' % i] for i in range(len(ORDERS))])]
     for i in range(len(ORDERS)):
         parts += ['order %d' % i, set_flag(1, ORDER + i), lambda at: go_to(at['ordered'])]
@@ -303,7 +317,7 @@ def enter():
         parts += draw('common goods', number[:len(COMMON)])
         parts += [lambda at, group=group: go_to(at['drawn %d' % group]), 'gear %d' % group]
         parts += draw('gear goods', number[len(COMMON):]) + ['drawn %d' % group]
-    return script(parts + [set_party(FIVE_ENTER), go(9000, 10, 4, DOWN), END])
+    return script(parts + [LIGHT, set_flag(1, INSIDE), *choose(1, set_party(ENTER)), DARK, go(9000, 10, 4, DOWN), END])
 
 
 def sells(group, place, person):
@@ -325,10 +339,9 @@ def sells(group, place, person):
 
 def rebuild(originals):
     """{number: (the original as it's compared, whether its first layer is dropped, the new map)}"""
-    parts = {n: Map(originals[n]) for n in list(MAPS) + [B29, 9200, 9011, 9051]}
+    parts = {n: Map(originals[n]) for n in list(MAPS) + [B29, 9011, 9051]}
     pad = parts[B29].event(0x02)[0]  # The one that leads down from B29.
     glow = next(e[0] for e in parts[B29].events if e[0][5] == ANIMATED and e[0][0x16:0x19] == b'\3\3\2')
-    save = parts[9200].event(0x1f)[0]
     merchant = parts[9011].event(0x06)[0]
     boss = parts[9051].event(0x02)[0]
     flat, opened = {}, 0
@@ -355,7 +368,7 @@ def rebuild(originals):
                 head[0x18], head[0x19], head[0x1a] = *word(item), 0
         assert len(chests) == len(items)
 
-    for number in {n for n, *_ in GUARDIANS} | {9000, 9003, 9004}:  # Neither Warp nor Teleport, nor what does the same.
+    for number in MAPS:  # Neither Warp nor Teleport, nor what does the same.
         parts[number].head[0x33] &= ~NO_ESCAPE
     m = parts[9001]  # The crest in the middle was a place to save. Two floors ended as if cut: they get the usual edge.
     for x, y in ((0x1c, 9), (0x19, 0)):
@@ -366,10 +379,7 @@ def rebuild(originals):
     m = parts[9102]
     m.event(0x01)[1] = [DARK, go(9103, 17, 32, UP)]
     m.event(0x02)[1] = [DARK, go(9005, 20, 19, DOWN)]
-    m.event(0x03)[1] = [LABEL, ask(4, 2, text('Return to the Depths?')), LABEL, END, LABEL, DARK, go(B29, 9, 6, DOWN), END]
-    m.tile(10, 8, SAVE_BALL)
-    m.walls[0][m.at(10, 8)] = SAVE_HERE
-    m.add(save, 10, 8, save_lines())
+    m.event(0x03)[1] = script(['start', lambda at: ask(at['yes'], at['no'], text('Return to the Depths?')), 'no', END, 'yes', *leave()])
     m = parts[9103]
     m.event(0x01)[1] = [DARK, go(9102, 10, 6, DOWN)]
     m.add(pad, 17, 10, trials())

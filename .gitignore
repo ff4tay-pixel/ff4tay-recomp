@@ -14,3 +14,5 @@ __pycache__/
 # (tools/translations_public.py)
 mods/spanish/
 mods/portuguese/
+# Notes for development on this computer (not published)
+README.local.md

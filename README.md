@@ -1,19 +1,104 @@
-# ff4tay-recomp
+# Final Fantasy IV: The After Years - unofficial PC version
 
-Native PC recompilation of Final Fantasy IV: The After Years (WiiWare, WF4E).
-The game is playable. `python -I tools/package.py` makes a standalone folder with its own launcher; `run.bat` starts the development build. It runs through wii-recomp (`../recomp-tools/wii-recomp`, commit `dba8093`) plus the patches in `patches/`.
-The plan, the results and how to regenerate them are in `docs/recomp.md` of the sibling repository `ff4tay-disassembly`.
+A native Windows version of *Final Fantasy IV: The After Years* (WiiWare), made by recompiling the game's code to run
+on a PC, with no emulator. It uses your own copy of the game: **nothing of the game is included here or in the
+download.**
 
-## From your own WAD
-`python tools/from_wad.py --game <folder> game.wad [dlc.wad]` makes the game's data and `title.dll` from the American WAD (WF4E).
-`python -I tools/public_kit.py build/kit` makes the download for players, which asks for the WAD the first time, and the zip with its source. Neither holds the game.
+It plays the whole game, the DLC tales included, with sound and saving, and adds:
+
+- **Options in the game (F1)**: resolution up to 4x, picture filters (sharp, smooth, scanlines, CRT...), sharper text,
+  volume, controls for keyboard and gamepads, random battles off / normal / high.
+- **Bestiary and Band list**: every enemy you have beaten and every Band you have learned, with what each one does.
+- **Music player** with the game's 59 tracks.
+- **Built in**: faster walking, a Quicksave that stays after loading, party changes on the Falcon, status in the
+  party setup, the two hidden Bands can be learned, auto battle with Minus, Ceodore's Challenge Dungeon restored, and
+  no opening logos.
+- **Optional mods** (on or off in the launcher or F1): an ATB rebalance, time stops while you choose (CTB), full EXP
+  for everyone, Piercing Sight, Analyze, Bluff and Payback Wave work on bosses, Pressure and Illusions on all enemies,
+  party setup with Minus and before Challenge Dungeons, Optimize takes everything off, a new Challenge Dungeon for
+  The Crystals Part 3 made from unused maps, and descriptions that say what Bands, commands and spells really do.
+- **Spanish and Portuguese (Brazil)** translations, downloaded when you choose the language
+  ([ff4tay-translations](https://github.com/ff4tay-pixel/ff4tay-translations)).
+
+## Playing
+
+You need:
+- **Your own WAD** of the American WiiWare release (`WF4E`). The DLC's WAD is optional.
+- **Windows 10 or 11, 64-bit**, a processor with AVX2 (most since 2013) and a graphics card with Vulkan.
+- **An Internet connection the first time** only if the Wii's common key isn't on your computer (see below).
+
+Steps:
+1. Download `FF4-The-After-Years-PC.zip` from [Releases](../../releases) and extract the whole folder, for example
+   in Documents (not in Program Files).
+2. Open `FF4 The After Years.exe` and choose your WAD. To add the DLC, choose both WADs, holding Ctrl.
+3. The WAD is encrypted. If the Wii's common key isn't on your computer (`common-key.bin`, or BootMii's `keys.bin`,
+   beside the WAD or in Dolphin's folder), it asks: read it from
+   [Dolphin's source code](https://github.com/dolphin-emu/dolphin) on GitHub, or choose your own key file.
+4. Wait a few minutes while the game is made on your computer, then press Play.
+
+Keys: arrows = move, Enter = A, Backspace = B, 1 = X, 2 = Y, X = L, C = R, Z = ZL, V = ZR, `=` = +, `-` = -,
+F11 = full screen, F1 = options. Gamepads work too, and every key can be changed in F1.
+Saves are in the `saves` folder. If something fails, look at `setup-log.txt` (making the game) or `log.txt` (playing).
+
+Once the game is made, the folder holds it: **don't share that folder**, share the original download.
+The programs aren't signed, so Windows or an antivirus may warn the first time.
+
+## How it works
+
+The launcher (`launcher/launcher.c`) takes your WAD, decrypts and decompresses it, translates the game's PowerPC code
+into C with [wii-recomp](https://github.com/Zontex/wii-recomp), and compiles it on your computer with the clang that
+comes in the download (`tools/from_wad.py`). The engine runs the result as a native program: graphics through Vulkan,
+sound, controllers and saves. The changes made here to the engine are in `patches/wii-recomp-0001-ff4tay.patch`; the
+mods are hooks in the translated code (`tools/apply_hooks.py`) that call C code in the engine (`runtime/mods.c` once
+the patch is applied).
+
+## Building from source
+
+What you need:
+- [MSYS2](https://www.msys2.org/) in `C:\msys64`, with the CLANG64 packages: `pacman -S mingw-w64-clang-x86_64-{clang,lld,ninja,glfw,sdl3,vulkan-headers,vulkan-loader,shaderc}`
+- Python 3.12
+- Your own WAD (`WF4E`) and the Wii's common key
+
+Folders: this repository and the engine go side by side.
+```
+work/
+  ff4tay-recomp/                 this repository
+  recomp-tools/wii-recomp/       the engine
+```
+
+Steps (in Git Bash, with `export PATH=/c/msys64/clang64/bin:$PATH`):
+1. Get the engine at the commit the patch was made for, and apply the patch:
+   ```
+   git clone https://github.com/Zontex/wii-recomp recomp-tools/wii-recomp
+   cd recomp-tools/wii-recomp
+   git checkout dba8093
+   git apply ../../ff4tay-recomp/patches/wii-recomp-0001-ff4tay.patch
+   ```
+2. Build the engine: `python translate/build_file.py build` in `recomp`, then `ninja` in `recomp/build`.
+3. Make the game from your WAD: `python tools/from_wad.py --game <folder> game.wad [dlc.wad]` in this repository
+   (add `--key dolphin` to read the common key from Dolphin's source).
+4. `python -I tools/package.py` makes a standalone folder with the launcher, next to this repository;
+   `python -I tools/public_kit.py build/kit` makes the download for players and the zip with its source.
+
+These steps are a summary of how it is built here; they haven't been tried on a fresh computer yet. Issues about
+them are welcome.
+
+## Repository
+
+| Path | What |
+|---|---|
+| `launcher/` | the launcher: first-time setup, settings, mods |
+| `patches/` | our changes to wii-recomp: options screen (F1), bestiary, Band list, music player, mods, translations, picture filters |
+| `tools/` | making the game from a WAD (`from_wad.py`), the hooks of the mods (`apply_hooks.py`), packaging, the Challenge Dungeon of The Crystals, picture and text tools |
+| `mods/` | description texts of the mods (Bands, commands, spells) |
+| `config/WF4E/` | the map of the game's functions and data (for [decomp-toolkit](https://github.com/encounter/decomp-toolkit)) |
+| `textures/` | sharper letters for the game's font |
 
 ## License
-GNU General Public License, version 3 or later: see `LICENSE`. The engine, [wii-recomp](https://github.com/Zontex/wii-recomp), has the same one.
-It covers this repository's own work, not the game, which belongs to Square Enix. Not affiliated with or endorsed by Square Enix or Nintendo.
 
-## For development
-Not included (see `.gitignore`), needed to work:
-- `orig/main.dol`: content 1 of your own copy, decompressed with `ff4tay-disassembly/tools/wad_contents.py --extract` (SHA-1 `d95626c0fd165f12378475a2e29685ad0b4f6ca4`).
-- `bin/dtk.exe`: [decomp-toolkit](https://github.com/encounter/decomp-toolkit) 1.9.1.
-- `refs/`: `python -I tools/fetch_refs.py`.
+GNU General Public License, version 3 or later: see `LICENSE`. The engine, wii-recomp, has the same one.
+It covers this repository's own work, not the game.
+
+*Final Fantasy* and all related names belong to Square Enix. This is an unofficial fan project, not affiliated with
+or endorsed by Square Enix or Nintendo. Please don't open issues or pull requests with game files, WADs, keys or
+links to them.

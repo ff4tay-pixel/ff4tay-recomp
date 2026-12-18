@@ -20,6 +20,15 @@ It plays the whole game, the DLC tales included, with sound and saving, and adds
 - **Spanish and Portuguese (Brazil)** translations, downloaded when you choose the language
   ([ff4tay-translations](https://github.com/ff4tay-pixel/ff4tay-translations)).
 
+## Screenshots
+
+| | |
+|---|---|
+| ![The launcher](docs/screenshots/launcher.png) | ![List of Bands](docs/screenshots/band_list.png) |
+| The launcher | List of Bands (F1) |
+| ![Party setup with Minus](docs/screenshots/party_setup.png) | ![Auto battle](docs/screenshots/auto_battle.png) |
+| Party setup with Minus | Auto battle |
+
 ## Playing
 
 You need:

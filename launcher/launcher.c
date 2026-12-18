@@ -71,6 +71,8 @@ static const Mod mods[] = {
    L"In each tale, Challengingway lets you choose the party before you go in, from those who play a part in it.", .live = 1},
   {L"Menus and exploration", L"mod_crystals_dungeon", L"crystals_dungeon", 0, L"Challenge Dungeon in The Crystals Part 3",
    L"A light on Depths B29 leads to a new dungeon, made from maps left unused. It has three parts, and each needs a different party. Three guardians close the way, and two trials await at its end."},
+  {L"Menus and exploration", L"mod_map_music", L"map_music", 0, L"Music in silent maps",
+   L"Some 77 maps (Damcyan in Edward's tale, many castles and towns of The Crystals) start with no music, and their events play it only for some story flags. They start with the track their own events use, or one that suits the place.", .live = 1},
   {L"Descriptions", L"mod_bands", L"bands", L"mods\\bands.txt", L"Band descriptions",
    L"The 83 Band descriptions say what each character does: damage, elements, spells and chances. Text only, the game plays the same."},
   {L"Descriptions", L"mod_commands", L"commands", L"mods\\commands.txt", L"Command descriptions",

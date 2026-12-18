@@ -2568,10 +2568,10 @@ index 1fce4fb..f83d761 100644
  void input_pad_buttons(int player, uint32_t buttons);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..98f26f6
+index 0000000..8b64598
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,837 @@
+@@ -0,0 +1,940 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -3246,9 +3246,112 @@ index 0000000..98f26f6
 +
 +int mods_crystals_dungeon(void) { return getenv("WII_RECOMP_MODS") && is_on("crystals_dungeon"); }
 +
++// Maps that start with no music (-1 in the byte at +0x29 of the header). The game leaves it to their events, but those that
++// play it do so only for some flags (Damcyan in Edward's tale, for one), so many places are silent at times. Each map, known
++// by a hash of all its bytes, gets as it starts the track of the first event of its own that runs by itself, or one that
++// suits the place if it has none. Any event that plays or stops music still does it afterwards.
++static const struct { uint32_t print; uint8_t track; } silent[] = {
++  {0x1d8c3e8cu, 5},  // pro 0 (its script)
++  {0x5a5f8665u, 29},  // pro 103 (place)
++  {0x7095c219u, 30},  // pro 106 (place)
++  {0x2e6da6a9u, 24},  // pro 107 (place)
++  {0x34c22f8fu, 14},  // pro 108 (place)
++  {0x83d7a5ceu, 18},  // pro 3602 (place)
++  {0xe0255a0au, 34},  // ryd 12 (its script)
++  {0xccd03085u, 23},  // ryd 5001 (its script)
++  {0x9039634fu, 23},  // ryd 5004 (its script)
++  {0x969afc1eu, 19},  // yan 1850 (place)
++  {0x4dae36b1u, 11},  // yan 5105 (its script)
++  {0x3c5d6083u, 51},  // pal 5400 (its script)
++  {0xa995ab39u, 30},  // pal 5401 (place)
++  {0xcd163ba8u, 24},  // edg 1100 (its script)
++  {0x4fa8d2bdu, 12},  // edg 2407 (its script)
++  {0x9ec4cf40u, 6},  // edg 6600 (its script)
++  {0xb7d747e0u, 15},  // edg 700 (its script)
++  {0x459ab371u, 15},  // edg 701 (its script)
++  {0x2408ccecu, 15},  // edg 702 (its script)
++  {0x08e5a681u, 15},  // edg 703 (its script)
++  {0xdaa858f5u, 15},  // edg 704 (its script)
++  {0x9218e24fu, 15},  // edg 705 (its script)
++  {0x82f815c3u, 15},  // edg 707 (its script)
++  {0x850d6229u, 15},  // edg 708 (its script)
++  {0x0231cfc7u, 15},  // edg 709 (its script)
++  {0x9d3c4e2au, 30},  // pol 3200 (its script)
++  {0x90a0de88u, 11},  // gil 1403 (place)
++  {0xae3d9628u, 15},  // gil 2500 (its script)
++  {0x6cd7eaf7u, 15},  // gil 2501 (its script)
++  {0xd4bddb7eu, 15},  // gil 2502 (its script)
++  {0x3a430677u, 15},  // gil 2503 (its script)
++  {0xe6207fcau, 15},  // gil 2504 (its script)
++  {0xe3ad7658u, 15},  // gil 2505 (its script)
++  {0xaadbc093u, 15},  // gil 2506 (its script)
++  {0xd5209528u, 15},  // gil 2507 (its script)
++  {0x5103bb53u, 15},  // gil 2508 (its script)
++  {0xf1c76ab8u, 15},  // gil 2509 (its script)
++  {0xc2a2ca5bu, 11},  // gil 3700 (place)
++  {0xecd0fb3cu, 21},  // cai 100 (its script)
++  {0xf5d3eb99u, 21},  // cai 101 (its script)
++  {0x54ddcd93u, 29},  // cai 102 (place)
++  {0x85e42f00u, 6},  // cai 151 (its script)
++  {0xc8709d43u, 15},  // cai 2503 (its script)
++  {0xfeb84cb3u, 18},  // cai 3800 (its script)
++  {0xa200459bu, 18},  // cai 3806 (its script)
++  {0x9f796a69u, 42},  // gol 4500 (its script)
++  {0x3de1f1bau, 44},  // gol 8050 (its script)
++  {0x0e2ab8ebu, 41},  // endB 100 (place)
++  {0xc9accb51u, 40},  // endB 101 (place)
++  {0x35df1086u, 40},  // endB 13 (its script)
++  {0x34c87e04u, 41},  // endB 206 (place)
++  {0xa45c547du, 42},  // endB 3900 (its script)
++  {0xc7e5ebdfu, 41},  // endB 50 (place)
++  {0x4fc2046du, 42},  // endB 504 (its script)
++  {0x66362422u, 41},  // endB 8900 (its script)
++  {0xb1ed549eu, 48},  // endB 8976 (its script)
++  {0xc560bec6u, 41},  // endB 99 (place)
++  {0xed71979cu, 24},  // endC 1105 (place)
++  {0xff244d12u, 3},  // endC 1702 (place)
++  {0x2e804b45u, 19},  // endC 1805 (place)
++  {0x2a6d74aeu, 53},  // endC 202 (place)
++  {0x3c94eb07u, 15},  // endC 2503 (place)
++  {0x4504e807u, 3},  // endC 3102 (place)
++  {0xb623dd5fu, 3},  // endC 3103 (place)
++  {0x2b462d64u, 30},  // endC 3201 (place)
++  {0xb729cee7u, 18},  // endC 3610 (place)
++  {0xf70aff92u, 3},  // endC 3901 (place)
++  {0x23842f2cu, 1},  // endC 504 (place)
++  {0xd418b31du, 14},  // endC 703 (place)
++  {0x458b4fdcu, 34},  // endC 902 (place)
++  {0x22b9e8c3u, 43},  // endC 9160 (its script)
++  {0xf7865989u, 43},  // endC 9170 (its script)
++  {0xabc7b671u, 43},  // endC 9180 (its script)
++  {0x384104a8u, 43},  // endC 9190 (its script)
++  {0xa48be219u, 51},  // endC 9200 (its script)
++  {0x73f3697eu, 43},  // endC 9250 (its script)
++  {0xb3625584u, 43},  // endC 9300 (its script)
++};
++static uint32_t loading_print;  // Of the map being loaded, as it comes from its file.
++
++// The music the game keeps for a map as it starts: music = the byte of its header as the game read it.
++uint32_t mods_map_music(uint32_t context, uint32_t map, uint32_t music) {
++  (void)context, (void)map;
++  if (music != 0xffffffffu) return music;
++  int on = loading_print && getenv("WII_RECOMP_MODS") && is_on("map_music"), found = 0;
++  for (size_t i = 0; i < sizeof silent / sizeof *silent; i++) found |= silent[i].print == loading_print;
++  fprintf(stderr, "mods: map_music: map %u (%08x) starts with no music; mod %s, %s\n", rd32(context + 0x274), loading_print, on ? "on" : "off", found ? "in the list" : "not in the list");
++  if (!on) return music;
++  for (size_t i = 0; i < sizeof silent / sizeof *silent; i++) {
++    if (silent[i].print == loading_print) {
++      fprintf(stderr, "mods: map_music: map %u gets track %u\n", rd32(context + 0x274), silent[i].track);
++      return silent[i].track;
++    }
++  }
++  return music;
++}
++
 +uint32_t mods_map_bytes(uint32_t map, uint32_t bytes) {
-+  talk_map = NO_TALK;
++  talk_map = NO_TALK, loading_print = 0;
 +  if (!map || !getenv("WII_RECOMP_MODS")) return 0;
++  loading_print = map_print(map, bytes);
 +  uint32_t dungeon = mods_crystals_dungeon() ? crystals_dungeon_map_bytes(map, bytes) : 0;
 +  if (dungeon) return dungeon;
 +  const Talk *talk = talk_of(map, bytes);

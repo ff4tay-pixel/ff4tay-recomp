@@ -54,6 +54,9 @@ PATCHES[0x80026AD0] = (CALL, CALL + ''' {
     cpu.r[3] = map, cpu.r[4] = bytes;
   }
  }''', 'uint32_t mods_map_bytes(uint32_t, uint32_t); void mods_map_change(uint32_t, uint32_t, uint32_t);')
+# 0x80027268: the music a map starts with (byte +0x29 of its header, -1 = none): the mod gives one to those that are silent.
+PATCHES[0x80026AD0] += ('wr32((cpu.r[25] + 664), cpu.r[0]);', 'wr32((cpu.r[25] + 664), mods_map_music(cpu.r[25], cpu.r[3], cpu.r[0]));',
+                        'uint32_t mods_map_music(uint32_t, uint32_t, uint32_t);')
 # The title menu also forgets the quicksave, whatever is chosen: it compares the byte with 0 (the calls that return to
 # these addresses) and writes it if it's different. With the mod they always look equal.
 for function, returns in ((0x80033A8C, (0x80034470, 0x800345E0, 0x800348A4, 0x80034A2C, 0x80034CC0, 0x80034EDC)), (0x80033C08, (0x80033D10,))):

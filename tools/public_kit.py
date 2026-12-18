@@ -126,6 +126,9 @@ def main():
     write_third_party(os.path.join(out, 'licenses', 'THIRD-PARTY.txt'))
     os.makedirs(os.path.join(out, 'mods'))
     for name in os.listdir(os.path.join(ROOT, 'mods')):
+        if os.path.isdir(os.path.join(ROOT, 'mods', name)):  # A translation (mods\spanish, mods\portuguese), for the launcher's languages.
+            shutil.copytree(os.path.join(ROOT, 'mods', name), os.path.join(out, 'mods', name))
+            continue
         write_mod(os.path.join(ROOT, 'mods', name), os.path.join(out, 'mods', name))
 
     with open(os.path.join(out, 'README.txt'), 'w', encoding='utf-8-sig', newline='\r\n') as f:

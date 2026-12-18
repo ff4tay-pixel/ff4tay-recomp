@@ -5,6 +5,8 @@
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shellapi.h>
+#include <urlmon.h>
+#include <wininet.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
@@ -110,6 +112,40 @@ static int read_saturation(void) {
   return percent < 0 ? 0 : percent > 200 ? 200 : percent;
 }
 
+// The translations aren't in the download: they're in their own repository, and are fetched the first time one is chosen.
+#define TRANSLATIONS L"https://raw.githubusercontent.com/ff4tay-pixel/ff4tay-translations/main/"
+static const wchar_t *const translation_files[] = {L"dialogue", L"menus", L"battle", L"battle_dialogue", L"commands", L"bands", L"characters",
+                                                   L"jobs", L"tales", L"places", L"items", L"spells", L"enemies"};
+enum { TRANSLATION_FILES = sizeof translation_files / sizeof *translation_files };
+
+// Whether the language chosen can be used: English and French always; a translation once it's here, or downloaded now.
+static int has_translation(HWND owner, const wchar_t *word) {
+  if (!wcscmp(word, L"english") || !wcscmp(word, L"french")) return 1;
+  wchar_t path[MAX_PATH], url[512], text[512];
+  swprintf(path, MAX_PATH, L"mods\\%ls\\dialogue.txt", word);
+  if (GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES) return 1;
+  swprintf(text, 512, L"The %ls translation isn't here yet. Download it now? It's about 5 MB, from github.com/ff4tay-pixel/ff4tay-translations.\n\n"
+           L"No: play in English this time.", word);
+  if (MessageBoxW(owner, text, NAME, MB_YESNO | MB_ICONQUESTION) != IDYES) return 0;
+  swprintf(path, MAX_PATH, L"mods\\%ls.part", word);
+  CreateDirectoryW(L"mods", 0);
+  CreateDirectoryW(path, 0);
+  for (int i = 0; i < TRANSLATION_FILES; i++) {
+    swprintf(url, 512, TRANSLATIONS L"%ls/%ls.txt", word, translation_files[i]);
+    swprintf(path, MAX_PATH, L"mods\\%ls.part\\%ls.txt", word, translation_files[i]);
+    DeleteUrlCacheEntryW(url);
+    if (URLDownloadToFileW(0, url, path, 0, 0) != S_OK) {
+      fail(owner, L"The translation couldn't be downloaded. Is there an Internet connection? The game starts in English this time.");
+      return 0;
+    }
+  }
+  wchar_t from[MAX_PATH], to[MAX_PATH];  // Only whole: the folder takes its name when every file is here.
+  swprintf(from, MAX_PATH, L"mods\\%ls.part", word);
+  swprintf(to, MAX_PATH, L"mods\\%ls", word);
+  if (!MoveFileW(from, to)) return fail(owner, L"The translation was downloaded but couldn't be put in the mods folder."), 0;
+  return 1;
+}
+
 enum { RESTART_CODE = 77 };  // The game ends with it to be started again: OPTIONS_RESTART_CODE in the runtime's options.h.
 
 static int play_once(HWND owner, int again) {
@@ -139,7 +175,8 @@ static int play_once(HWND owner, int again) {
   SetEnvironmentVariableW(L"WII_RECOMP_MODS_ON", *on ? on : L"none");  // Without it, all of them would be on.
   SetEnvironmentVariableW(L"WII_RECOMP_MODS_LIST", list);
   SetEnvironmentVariableW(L"WII_RECOMP_FRONT", again ? L"1" : 0);
-  SetEnvironmentVariableW(L"WII_RECOMP_LANGUAGE", languages[read_language()].word);
+  const wchar_t *language = languages[read_language()].word;
+  SetEnvironmentVariableW(L"WII_RECOMP_LANGUAGE", has_translation(owner, language) ? language : L"english");
   SetEnvironmentVariableW(L"WII_RECOMP_ENCOUNTERS", encounters[read_choice(L"encounters", encounters, ENCOUNTER_COUNT, NORMAL_ENCOUNTERS)].word);
   SetEnvironmentVariableW(L"WII_RECOMP_SAVES", L"saves");
   SetEnvironmentVariableW(L"WII_RECOMP_CONTROLLERS", L"controllers.ini");
@@ -388,8 +425,12 @@ static int choose_wads(HWND window) {
 }
 
 static int choose_key(HWND window) {
-  MessageBoxW(window, L"The WAD is encrypted, and the Wii's common key wasn't found.\n\nChoose your common-key.bin (16 bytes) or the keys.bin that BootMii makes. "
-              L"Next time, if it's beside the WAD it's found by itself.", NAME, MB_ICONINFORMATION);
+  int answer = MessageBoxW(window, L"The WAD is encrypted, and the Wii's common key wasn't found on this computer.\n\n"
+                           L"Yes: read it from Dolphin's source on GitHub (needs the Internet; it isn't saved).\n"
+                           L"No: choose your own common-key.bin (16 bytes) or the keys.bin that BootMii makes. Next time, if it's beside the WAD it's found by itself.",
+                           NAME, MB_YESNOCANCEL | MB_ICONQUESTION);
+  if (answer == IDCANCEL) return 0;
+  if (answer == IDYES) { wcscpy(setup_key, L"dolphin"); return 1; }
   OPENFILENAMEW ask = {.lStructSize = sizeof ask, .hwndOwner = window, .lpstrFilter = L"Keys (*.bin)\0*.bin\0", .lpstrFile = setup_key, .nMaxFile = MAX_PATH * 2,
                        .lpstrTitle = L"Choose the common key", .Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY};
   *setup_key = 0;

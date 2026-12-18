@@ -4841,10 +4841,10 @@ index ed3e855..d519930 100644
    if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
 diff --git a/recomp/runtime/spanish.c b/recomp/runtime/spanish.c
 new file mode 100644
-index 0000000..045723e
+index 0000000..b7da1fd
 --- /dev/null
 +++ b/recomp/runtime/spanish.c
-@@ -0,0 +1,246 @@
+@@ -0,0 +1,252 @@
 +// Final Fantasy IV: The After Years in Spanish or Portuguese. The game has its texts in Japanese, English and French, one after
 +// the other in each file. As the game reads a file, the French texts are changed for the translated ones of the folder
 +// WII_RECOMP_MODS/spanish or /portuguese, and the game is started in French. What has no translation is shown in English.
@@ -4887,8 +4887,8 @@ index 0000000..045723e
 +typedef struct { const char *word, *mark; } Translation;
 +static const Translation translations[] = {{"spanish", "\n[es]"}, {"portuguese", "\n[pt]"}};
 +
-+// The translations of a file, by their English text. Number: the only record a translation is for, or -1.
-+typedef struct Text { char *english, *translated; int number; struct Text *next; } Text;
++// The translations of a file, by the print of their English text. Number: the only record a translation is for, or -1.
++typedef struct Text { uint64_t print; char *translated; int number; struct Text *next; } Text;
 +static Text **tables[FILE_COUNT];
 +
 +static int language_is(const char *word) {
@@ -4906,10 +4906,12 @@ index 0000000..045723e
 +  return language_is("english") ? ENGLISH : language_is("french") || translation() ? FRENCH : saved;
 +}
 +
-+static uint32_t hash_of(const char *text) {
-+  uint32_t hash = 2166136261u;
-+  while (*text) hash = (hash ^ (uint8_t)*text++) * 16777619u;
-+  return hash % TABLE_SLOTS;
++// The print of an English text (FNV-1a, 64 bits, of its UTF-8 bytes once tidied): the published translations carry it
++// instead of the game's own text. ff4tay-recomp/tools/translations_public.py makes the same one.
++static uint64_t print_of(const char *text) {
++  uint64_t hash = 14695981039346656037ull;
++  while (*text) hash = (hash ^ (uint8_t)*text++) * 1099511628211ull;
++  return hash;
 +}
 +
 +static int is_blank(char c) { return c == ' ' || c == '\n' || c == '\r'; }
@@ -4928,7 +4930,8 @@ index 0000000..045723e
 +  return text;
 +}
 +
-+// [en] or [en 63], the English text, [es] or [pt] and the translated one, each until the next mark.
++// [en] or [en 63], the English text, [es] or [pt] and the translated one, each until the next mark. Instead of the English
++// text, the mark can carry its print: [en #0123456789abcdef] or [en 63 #0123456789abcdef].
 +static void read_texts(int file) {
 +  const char *folder = getenv("WII_RECOMP_MODS");
 +  const Translation *into = translation();
@@ -4953,9 +4956,11 @@ index 0000000..045723e
 +        Text *text = malloc(sizeof *text);
 +        if (!text) break;
 +        *translated = 0;
-+        text->number = at[4] == ' ' ? atoi(at + 5) : -1;
-+        text->english = tidy(end + 1), text->translated = tidy(translated + strlen(into->mark));
-+        Text **slot = &tables[file][hash_of(text->english)];
++        text->number = at[4] == ' ' && at[5] != '#' ? atoi(at + 5) : -1;
++        const char *sharp = memchr(at, '#', (size_t)(end - at));
++        text->print = sharp ? strtoull(sharp + 1, 0, 16) : print_of(tidy(end + 1));
++        text->translated = tidy(translated + strlen(into->mark));
++        Text **slot = &tables[file][text->print % TABLE_SLOTS];
 +        text->next = *slot, *slot = text;
 +      } else fprintf(stderr, "%s: %s.txt: no %s after \"%.40s\"\n", into->word, files[file].texts, into->mark + 1, at + 1);
 +    }
@@ -4965,8 +4970,9 @@ index 0000000..045723e
 +
 +static const char *translate(int file, int number, const char *english) {
 +  const char *found = 0;
-+  for (const Text *text = tables[file][hash_of(english)]; text; text = text->next) {
-+    if (strcmp(text->english, english)) continue;
++  uint64_t print = print_of(english);
++  for (const Text *text = tables[file][print % TABLE_SLOTS]; text; text = text->next) {
++    if (text->print != print) continue;
 +    if (text->number == number) return text->translated;
 +    if (text->number < 0) found = text->translated;
 +  }

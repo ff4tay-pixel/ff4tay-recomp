@@ -10,3 +10,7 @@ refs/
 textures/portraits/
 textures/title/
 __pycache__/
+# Working copies of the translations, with the game's English text: published only as prints, in ff4tay-translations
+# (tools/translations_public.py)
+mods/spanish/
+mods/portuguese/

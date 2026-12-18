@@ -1,7 +1,8 @@
 """Make the game from the player's own WAD: its data, and bin/title.dll (its code, translated and compiled here).
 
 Usage:  python from_wad.py [--key common-key.bin] --game <game folder> game.wad [dlc.wad]
-Without --key it looks for common-key.bin or BootMii's keys.bin beside the WADs, in the game folder and in Dolphin's.
+Without --key it looks for common-key.bin or BootMii's keys.bin beside the WADs, in the game folder and in Dolphin's,
+`--key dolphin` reads it instead from Dolphin's source on GitHub (see from_dolphin), which needs the Internet.
 The WADs can come in any order; the DLC is optional. Saves and settings are not touched. If the folder already has
 data/nand or data/disc it stops, unless --replace is given. Nothing is put in the folder until everything has worked.
 It runs in this repository, or inside the kit made by public_kit.py, with the translator and the compiler beside it.
@@ -16,7 +17,9 @@ import struct
 import subprocess
 import sys
 import tempfile
+import re
 import time
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -27,6 +30,10 @@ CLANG = os.path.join(SETUP, 'compiler', 'bin', 'clang.exe') if IN_KIT else r'C:\
 CONSOLE = os.path.join(ENGINE, 'build', 'libconsole.a')
 GAME, DLC = '0001000157463445', '0001000577463445'  # WF4E and wF4E: the American version.
 MAIN_DOL = 'd95626c0fd165f12378475a2e29685ad0b4f6ca4'  # SHA-1 of the only executable the hooks and mods were made for.
+COMMON_KEY = 'ebeae6d2762d4d3ea160a6d8327fac9a25f8062b'  # SHA-1 of the Wii's common key, to check the one found.
+# Where Dolphin keeps it (IOSC.cpp, the Retail console): a fixed commit first, so that a change of theirs can't break it.
+DOLPHIN = ['https://raw.githubusercontent.com/dolphin-emu/dolphin/%s/Source/Core/Core/IOS/IOSC.cpp' % commit
+           for commit in ('f581ec5f3258156d48ed224b63122c9df48ed803', 'master')]
 NEEDS_KEY = 3  # What it returns if the common key is missing: the launcher asks for it.
 PROGRAM_INDEX = 1  # The content with the game's executable, compressed.
 
@@ -177,12 +184,29 @@ def read_key(path):
     return data if len(data) == 16 else data[0x114:0x124] if len(data) == 1024 else None
 
 
+def from_dolphin():
+    """The common key from Dolphin's source, which carries it, so that the player needs only the WAD. None without the Internet."""
+    for url in DOLPHIN:
+        try:
+            with urllib.request.urlopen(url, timeout=30) as answer:
+                source = answer.read().decode('utf-8', 'replace')
+        except OSError:
+            continue
+        found = re.search(r'case ConsoleType::Retail:\s*m_key_entries\[HANDLE_COMMON_KEY\]\s*=\s*\{[^{]*\{\{([^}]*)\}\}', source)
+        if found:
+            key = bytes(int(byte, 16) for byte in re.findall(r'0x([0-9a-fA-F]{2})', found.group(1)))
+            if hashlib.sha1(key).hexdigest() == COMMON_KEY:
+                print('common key: from Dolphin\'s source')
+                return key
+    return None
+
+
 def find_key(folders):
     for folder in folders:
         for name in ('common-key.bin', 'keys.bin'):
             path = os.path.join(folder, name)
             if os.path.isfile(path) and read_key(path):
-                return path
+                return read_key(path)
     print('stop: the common key was not found')
     sys.exit(NEEDS_KEY)
 
@@ -225,7 +249,7 @@ def translate_and_compile(disc, work):
 
 def main():
     parser = argparse.ArgumentParser(description='Make the game from your own WAD.')
-    parser.add_argument('--key', help="the Wii's common key: a file of 16 bytes, or BootMii's keys.bin")
+    parser.add_argument('--key', help="the Wii's common key: a file of 16 bytes, BootMii's keys.bin, or dolphin (from Dolphin's source, with the Internet)")
     parser.add_argument('--game', required=True, help='the folder of the PC version')
     parser.add_argument('--replace', action='store_true', help='replace the data that is already there')
     parser.add_argument('wads', nargs='+')
@@ -240,9 +264,15 @@ def main():
         if title not in (GAME, DLC):
             stop('%s is another title (%s)' % (wads[title].path, title))
     home = os.path.expanduser('~')
-    common_key = read_key(options.key or find_key([os.path.dirname(os.path.abspath(p)) for p in options.wads] + [
-        os.path.abspath(options.game), os.path.join(home, 'Documents', 'Dolphin Emulator', 'Wii'),
-        os.path.join(os.environ.get('APPDATA', home), 'Dolphin Emulator', 'Wii')]))
+    if options.key == 'dolphin':
+        common_key = from_dolphin()
+        if not common_key:
+            print('stop: the common key could not be read from Dolphin\'s source (no Internet?)')
+            sys.exit(NEEDS_KEY)
+    else:
+        common_key = read_key(options.key) if options.key else find_key([os.path.dirname(os.path.abspath(p)) for p in options.wads] + [
+            os.path.abspath(options.game), os.path.join(home, 'Documents', 'Dolphin Emulator', 'Wii'),
+            os.path.join(os.environ.get('APPDATA', home), 'Dolphin Emulator', 'Wii')])
     if not common_key:
         stop('%s is not a key: it has to have 16 bytes, or be the keys.bin of BootMii' % options.key)
     data = os.path.join(os.path.abspath(options.game), 'data')

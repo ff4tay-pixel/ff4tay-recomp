@@ -42,9 +42,9 @@ This download doesn't hold the game. You need your own copy: the WAD of the Amer
 FIRST TIME
 1. Extract the whole folder, for example in Documents (not in Program Files).
 2. Open "FF4 The After Years.exe" and choose your WAD. If you also have the DLC's, choose both, holding Ctrl.
-3. If it asks for the Wii's common key, choose your common-key.bin or BootMii's keys.bin. It finds them by itself
-   beside the WAD or in Dolphin's folder.
-4. Wait a few minutes while the game is made on your computer. Then press Play.
+3. Wait a few minutes while the game is made on your computer. Then press Play.
+   The WAD is opened with the Wii's common key. If it isn't on your computer, it asks: read it from Dolphin's source
+   on GitHub (needs the Internet), or choose your own common-key.bin or BootMii's keys.bin.
 To add the DLC later: drop both WADs together on "FF4 The After Years.exe". The saves are kept.
 
 It needs 64-bit Windows, a processor with AVX2 (most since 2013) and a graphics card with Vulkan.
@@ -105,7 +105,7 @@ def main():
     resource = os.path.join(build, 'launcher.res.o')
     subprocess.run([os.path.join(MSYS2, 'bin', 'windres.exe'), 'launcher.rc', '-O', 'coff', '-o', resource], check=True, env=environment, cwd=os.path.join(ROOT, 'launcher'))
     subprocess.run([clang, '-O2', '-Wall', '-municode', '-mwindows', '-static', os.path.join(ROOT, 'launcher', 'launcher.c'), resource,
-                    '-lcomctl32', '-lcomdlg32', '-lgdi32', '-o', os.path.join(out, 'FF4 The After Years.exe')], check=True, env=environment)
+                    '-lcomctl32', '-lcomdlg32', '-lgdi32', '-lurlmon', '-lwininet', '-o', os.path.join(out, 'FF4 The After Years.exe')], check=True, env=environment)
     os.makedirs(os.path.join(out, 'saves'))
     copy(os.path.join(ROOT, 'controllers.ini'), 'controllers.ini')
     with open(os.path.join(ROOT, 'settings.ini'), 'rb') as f:
@@ -126,8 +126,7 @@ def main():
     write_third_party(os.path.join(out, 'licenses', 'THIRD-PARTY.txt'))
     os.makedirs(os.path.join(out, 'mods'))
     for name in os.listdir(os.path.join(ROOT, 'mods')):
-        if os.path.isdir(os.path.join(ROOT, 'mods', name)):  # A translation (mods\spanish, mods\portuguese), for the launcher's languages.
-            shutil.copytree(os.path.join(ROOT, 'mods', name), os.path.join(out, 'mods', name))
+        if os.path.isdir(os.path.join(ROOT, 'mods', name)):  # A translation: the launcher downloads it from ff4tay-translations.
             continue
         write_mod(os.path.join(ROOT, 'mods', name), os.path.join(out, 'mods', name))
 

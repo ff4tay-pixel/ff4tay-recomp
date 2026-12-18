@@ -5,6 +5,7 @@ Without --key it looks for common-key.bin or BootMii's keys.bin beside the WADs,
 `--key dolphin` reads it instead from Dolphin's source on GitHub (see from_dolphin), which needs the Internet.
 The WADs can come in any order; the DLC is optional. Saves and settings are not touched. If the folder already has
 data/nand or data/disc it stops, unless --replace is given. Nothing is put in the folder until everything has worked.
+With the DLC's WAD alone, in a folder where the game is already made, it only adds the DLC (see add_dlc): no compiling.
 It runs in this repository, or inside the kit made by public_kit.py, with the translator and the compiler beside it.
 """
 import argparse
@@ -177,6 +178,37 @@ def extract(wads, common_key, out):
     os.makedirs(os.path.join(out, 'disc', 'files'), exist_ok=True)
 
 
+def add_dlc(wad, common_key, data):
+    """The DLC beside a game made without it: its contents and ticket go into data/nand, the program stays as it is."""
+    nand = os.path.join(data, 'nand')
+    with tempfile.TemporaryDirectory(prefix='from-wad-', dir=data) as fresh:
+        print('Reading the WAD...', flush=True)
+        extract([wad], common_key, fresh)
+        new = os.path.join(fresh, 'nand')
+        shared_map = os.path.join(nand, 'shared1', 'content.map')
+        with open(shared_map, 'rb') as f:
+            entries = f.read()
+        with open(os.path.join(new, 'shared1', 'content.map'), 'rb') as f:
+            added = f.read()
+        known = {entries[at + 8:at + 28] for at in range(0, len(entries), 28)}
+        for at in range(0, len(added), 28):  # Shared contents: numbered after those already there.
+            digest = added[at + 8:at + 28]
+            if digest not in known:
+                number = len(entries) // 28
+                shutil.copyfile(os.path.join(new, 'shared1', added[at:at + 8].decode() + '.app'), os.path.join(nand, 'shared1', '%08x.app' % number))
+                entries += b'%08x' % number + digest
+                known.add(digest)
+        for name in (os.path.join('ticket', DLC[:8], DLC[8:] + '.tik'), os.path.join('title', DLC[:8], DLC[8:])):
+            target = os.path.join(nand, name)
+            if os.path.isdir(target):
+                shutil.rmtree(target)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            os.replace(os.path.join(new, name), target)
+        with open(shared_map, 'wb') as f:
+            f.write(entries)
+    print('Done, the DLC is added.')
+
+
 def read_key(path):
     """The common key from a file of 16 bytes, or from BootMii's keys.bin."""
     with open(path, 'rb') as f:
@@ -258,11 +290,14 @@ def main():
         if not os.path.isfile(path):
             stop('%s is missing' % path)
     wads = {wad.title: wad for wad in map(Wad, options.wads)}
-    if GAME not in wads:
-        stop('none of these is the American version of the game (WF4E)')
     for title in wads:
         if title not in (GAME, DLC):
             stop('%s is another title (%s)' % (wads[title].path, title))
+    data = os.path.join(os.path.abspath(options.game), 'data')
+    made = os.path.isfile(os.path.join(data, 'nand', 'title', GAME[:8], GAME[8:], 'content', 'title.tmd')) and \
+        os.path.isfile(os.path.join(data, 'nand', 'shared1', 'content.map')) and os.path.isfile(os.path.join(os.path.dirname(data), 'bin', 'title.dll'))
+    if GAME not in wads and not made:
+        stop('none of these is the American version of the game (WF4E)' + (', and the DLC alone needs the game made first' if DLC in wads else ''))
     home = os.path.expanduser('~')
     if options.key == 'dolphin':
         common_key = from_dolphin()
@@ -275,7 +310,8 @@ def main():
             os.path.join(os.environ.get('APPDATA', home), 'Dolphin Emulator', 'Wii')])
     if not common_key:
         stop('%s is not a key: it has to have 16 bytes, or be the keys.bin of BootMii' % options.key)
-    data = os.path.join(os.path.abspath(options.game), 'data')
+    if GAME not in wads:
+        return add_dlc(wads[DLC], common_key, data)
     there = [n for n in ('nand', 'disc') if os.path.exists(os.path.join(data, n))]
     if there and not options.replace:
         stop('%s already has %s' % (data, ' and '.join(there)))

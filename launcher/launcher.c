@@ -13,7 +13,7 @@
 #include <wchar.h>
 
 static const wchar_t NAME[] = L"Final Fantasy IV: The After Years";
-enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, SAVES, KEYS, TEXT, VOLUME, MODS, MOD_LIST, MOD_EDIT, SATURATION, LANGUAGE };
+enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, SAVES, KEYS, TEXT, VOLUME, MODS, MOD_LIST, MOD_EDIT, SATURATION, LANGUAGE, ADD_DLC };
 
 // What is kept in settings.ini, what the game is told, and what the window shows.
 typedef struct { const wchar_t *word, *value, *label, *note; } Choice;
@@ -432,11 +432,21 @@ static HWND add_button(HWND parent, const wchar_t *label, int x, int y, int widt
   return add(parent, L"BUTTON", label, BS_OWNERDRAW | WS_TABSTOP, x, y, width, height, id);
 }
 
+// The DLC's stories: made with the game, or added later with Add DLC (from_wad.py with the DLC's WAD alone).
+static int has_dlc(void) { return GetFileAttributesW(L"data\\nand\\title\\00010005\\77463445\\content\\title.tmd") != INVALID_FILE_ATTRIBUTES; }
+
 static void fill(HWND window) {
   for (int i = 0; i < ROW_COUNT; i++) SetWindowSubclass(add_button(window, rows[i].label, 24, rows[i].y, WIDTH - 48, LINE, rows[i].id), on_row_message, 0, 0);
-  add_button(window, L"Saves", 12, 484, 132, 48, SAVES);
-  add_button(window, L"Controls", 152, 484, 132, 48, KEYS);
-  add_button(window, L"\x25B6  Play", 292, 484, 176, 48, PLAY);
+  if (has_dlc()) {
+    add_button(window, L"Saves", 12, 484, 132, 48, SAVES);
+    add_button(window, L"Controls", 152, 484, 132, 48, KEYS);
+    add_button(window, L"\x25B6  Play", 292, 484, 176, 48, PLAY);
+  } else {  // Without the DLC, a fourth button to add it.
+    add_button(window, L"Saves", 12, 484, 100, 48, SAVES);
+    add_button(window, L"Controls", 120, 484, 100, 48, KEYS);
+    add_button(window, L"Add DLC...", 228, 484, 108, 48, ADD_DLC);
+    add_button(window, L"\x25B6  Play", 344, 484, 124, 48, PLAY);
+  }
   SetFocus(GetDlgItem(window, PLAY));
 }
 
@@ -599,6 +609,8 @@ static void open_mods(HWND owner) {
 }
 
 static HWND chosen_line;
+static int adding_dlc;  // The main window closes, the DLC is added in the setup window, and the main window comes back.
+static int choose_dlc(HWND window);
 
 static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM first, LPARAM second) {
   int id = LOWORD(first);
@@ -625,6 +637,7 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM first, LPAR
     } else if (id == SAVES) ShellExecuteW(window, L"open", L"saves", 0, 0, SW_SHOWNORMAL);
     else if (id == KEYS) ShellExecuteW(window, L"open", L"notepad.exe", L"controllers.ini", 0, SW_SHOWNORMAL);
     else if (id == PLAY) { if (!play(window)) DestroyWindow(window); }
+    else if (id == ADD_DLC && choose_dlc(window)) adding_dlc = 1, DestroyWindow(window);
     else if (id == IDCANCEL) DestroyWindow(window);
     return 0;
   }
@@ -658,6 +671,17 @@ static int choose_wads(HWND window) {
   const wchar_t *name = chosen + wcslen(chosen) + 1;
   if (!*name) add_wad(L"", chosen);  // Only one: its whole path. Otherwise the folder and then each name.
   for (; *name; name += wcslen(name) + 1) add_wad(chosen, name);
+  return 1;
+}
+
+static int choose_dlc(HWND window) {
+  static wchar_t chosen[MAX_PATH * 4];
+  *chosen = 0;
+  OPENFILENAMEW ask = {.lStructSize = sizeof ask, .hwndOwner = window, .lpstrFilter = L"Wii titles (*.wad)\0*.wad\0", .lpstrFile = chosen, .nMaxFile = MAX_PATH * 4,
+                       .lpstrTitle = L"Choose the DLC's WAD", .Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY};
+  if (!GetOpenFileNameW(&ask)) return 0;
+  *setup_wads = 0;
+  add_wad(L"", chosen);
   return 1;
 }
 
@@ -732,8 +756,9 @@ static void set_setup_text(HWND window, const wchar_t *text) {
 
 static LRESULT CALLBACK on_setup_message(HWND window, UINT message, WPARAM first, LPARAM second) {
   static int working;
-  static const wchar_t welcome[] = L"To play you need your own copy of the game: its WAD, American version (WF4E).\n\n"
-                                   L"If you also have the DLC's WAD, choose both at once, holding Ctrl.\n\nThe game is made from it here, only this time. It takes a few minutes.";
+  static const wchar_t first_welcome[] = L"To play you need your own copy of the game: its WAD, American version (WF4E).\n\n"
+                                         L"If you also have the DLC's WAD, choose both at once, holding Ctrl.\n\nThe game is made from it here, only this time. It takes a few minutes.";
+  const wchar_t *welcome = adding_dlc ? L"Adding the DLC's stories from its WAD (American version, wF4E). Your saves and settings stay as they are." : first_welcome;
   switch (message) {
   case WM_CREATE:
     working = 0;
@@ -835,6 +860,8 @@ static int setup(HINSTANCE instance) {
   return setup_worked || ready();
 }
 
+static void run_main(HINSTANCE instance, int show);
+
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int show) {
   (void)previous;
   static wchar_t folder[32768];
@@ -862,6 +889,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
   }
   if ((again || !ready()) && !setup(instance)) return 0;
   if (wcsstr(arguments, L"--play") || wcsstr(arguments, L"--jugar")) return play(0);  // For a shortcut that skips the window.
+  for (;;) {
+    run_main(instance, show);
+    if (!adding_dlc) return 0;
+    setup_worked = 0;
+    setup(instance);  // If it fails, the game is as it was (nothing is put in the folder until it has worked).
+    adding_dlc = 0;
+  }
+}
+
+static void run_main(HINSTANCE instance, int show) {
   WNDCLASSW kind = {.lpfnWndProc = on_message, .hInstance = instance, .hCursor = LoadCursorW(0, (LPCWSTR)IDC_ARROW),
                     .hbrBackground = GetStockObject(BLACK_BRUSH), .lpszClassName = L"ff4tay-launcher", .hIcon = LoadIconW(0, (LPCWSTR)IDI_APPLICATION)};
   RegisterClassW(&kind);
@@ -871,7 +908,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
   int width = size.right - size.left, height = size.bottom - size.top;
   HWND window = CreateWindowExW(0, kind.lpszClassName, NAME, style, (GetSystemMetrics(SM_CXSCREEN) - width) / 2,
                                 (GetSystemMetrics(SM_CYSCREEN) - height) / 2, width, height, 0, 0, instance, 0);
-  if (!window) return fail(0, L"Can't create the window.");
+  if (!window) { fail(0, L"Can't create the window."); return; }
   ShowWindow(window, show);
   MSG message;
   while (GetMessageW(&message, 0, 0, 0) > 0) {
@@ -880,5 +917,4 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     TranslateMessage(&message);
     DispatchMessageW(&message);
   }
-  return 0;
 }

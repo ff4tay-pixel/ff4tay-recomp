@@ -8,7 +8,9 @@
 #include <urlmon.h>
 #include <uxtheme.h>
 #include <wininet.h>
+#include <ctype.h>
 #include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 #include <wchar.h>
 
@@ -119,15 +121,77 @@ static const wchar_t *const translation_files[] = {L"dialogue", L"menus", L"batt
                                                    L"jobs", L"tales", L"places", L"items", L"spells", L"enemies"};
 enum { TRANSLATION_FILES = sizeof translation_files / sizeof *translation_files };
 
+// The newest commit of the translations' repository (40 hex digits), or 0 if it can't be read (no Internet, rate limit...).
+#define LATEST_COMMIT L"https://api.github.com/repos/ff4tay-pixel/ff4tay-translations/commits/main"
+static int latest_version(char *sha) {
+  wchar_t file[MAX_PATH];
+  swprintf(file, MAX_PATH, L"mods\\latest.json");
+  CreateDirectoryW(L"mods", 0);
+  DeleteUrlCacheEntryW(LATEST_COMMIT);
+  if (URLDownloadToFileW(0, LATEST_COMMIT, file, 0, 0) != S_OK) return 0;
+  char text[8192] = "";
+  FILE *f = _wfopen(file, L"rb");
+  if (f) { fread(text, 1, sizeof text - 1, f); fclose(f); }
+  DeleteFileW(file);
+  const char *at = strstr(text, "\"sha\"");
+  if (!at) return 0;
+  at += 5;
+  while (*at == ' ' || *at == ':' || *at == '"') at++;
+  for (int i = 0; i < 40; i++) if (!isxdigit((unsigned char)at[i])) return 0;
+  memcpy(sha, at, 40);
+  sha[40] = 0;
+  return 1;
+}
+
+static void read_stamp(const wchar_t *word, char *sha) {  // The commit the translation here came from; "" if unknown.
+  wchar_t path[MAX_PATH];
+  swprintf(path, MAX_PATH, L"mods\\%ls\\version.txt", word);
+  *sha = 0;
+  FILE *f = _wfopen(path, L"rb");
+  if (!f) return;
+  size_t n = fread(sha, 1, 40, f);
+  fclose(f);
+  sha[n] = 0;
+}
+
+static void remove_folder(const wchar_t *folder) {  // A translation's folder holds only files.
+  wchar_t pattern[MAX_PATH], file[MAX_PATH];
+  WIN32_FIND_DATAW found;
+  swprintf(pattern, MAX_PATH, L"%ls\\*", folder);
+  HANDLE find = FindFirstFileW(pattern, &found);
+  if (find != INVALID_HANDLE_VALUE) {
+    do {
+      if (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+      swprintf(file, MAX_PATH, L"%ls\\%ls", folder, found.cFileName);
+      DeleteFileW(file);
+    } while (FindNextFileW(find, &found));
+    FindClose(find);
+  }
+  RemoveDirectoryW(folder);
+}
+
 // Whether the language chosen can be used: English and French always; a translation once it's here, or downloaded now.
+// A translation that is here is compared with the repository's newest commit (kept in its version.txt): if it's older, or its
+// version is unknown, it asks to update; the old one stays in mods\<language>.old.
 static int has_translation(HWND owner, const wchar_t *word) {
   if (!wcscmp(word, L"english") || !wcscmp(word, L"french")) return 1;
   wchar_t path[MAX_PATH], url[512], text[512];
   swprintf(path, MAX_PATH, L"mods\\%ls\\dialogue.txt", word);
-  if (GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES) return 1;
-  swprintf(text, 512, L"The %ls translation isn't here yet. Download it now? It's about 5 MB, from github.com/ff4tay-pixel/ff4tay-translations.\n\n"
-           L"No: play in English this time.", word);
-  if (MessageBoxW(owner, text, NAME, MB_YESNO | MB_ICONQUESTION) != IDYES) return 0;
+  int here = GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES;
+  char latest[64] = "", mine[64];
+  int known = latest_version(latest);
+  if (here) {
+    if (!known) return 1;  // Can't tell: play with the one that's here.
+    read_stamp(word, mine);
+    if (!strcmp(mine, latest)) return 1;
+    swprintf(text, 512, L"There is a newer version of the %ls translation. Update it now? It's about 5 MB, from github.com/ff4tay-pixel/ff4tay-translations. "
+             L"The one you have is kept in mods\\%ls.old.\n\nNo: play with the one you have.", word, word);
+    if (MessageBoxW(owner, text, NAME, MB_YESNO | MB_ICONQUESTION) != IDYES) return 1;
+  } else {
+    swprintf(text, 512, L"The %ls translation isn't here yet. Download it now? It's about 5 MB, from github.com/ff4tay-pixel/ff4tay-translations.\n\n"
+             L"No: play in English this time.", word);
+    if (MessageBoxW(owner, text, NAME, MB_YESNO | MB_ICONQUESTION) != IDYES) return 0;
+  }
   swprintf(path, MAX_PATH, L"mods\\%ls.part", word);
   CreateDirectoryW(L"mods", 0);
   CreateDirectoryW(path, 0);
@@ -136,14 +200,28 @@ static int has_translation(HWND owner, const wchar_t *word) {
     swprintf(path, MAX_PATH, L"mods\\%ls.part\\%ls.txt", word, translation_files[i]);
     DeleteUrlCacheEntryW(url);
     if (URLDownloadToFileW(0, url, path, 0, 0) != S_OK) {
-      fail(owner, L"The translation couldn't be downloaded. Is there an Internet connection? The game starts in English this time.");
-      return 0;
+      fail(owner, here ? L"The translation couldn't be downloaded. Is there an Internet connection? The one you have is used this time."
+                       : L"The translation couldn't be downloaded. Is there an Internet connection? The game starts in English this time.");
+      return here;
     }
   }
-  wchar_t from[MAX_PATH], to[MAX_PATH];  // Only whole: the folder takes its name when every file is here.
+  if (known) {
+    swprintf(path, MAX_PATH, L"mods\\%ls.part\\version.txt", word);
+    FILE *f = _wfopen(path, L"wb");
+    if (f) { fwrite(latest, 1, strlen(latest), f); fclose(f); }
+  }
+  wchar_t from[MAX_PATH], to[MAX_PATH], old[MAX_PATH];  // Only whole: the folder takes its name when every file is here.
   swprintf(from, MAX_PATH, L"mods\\%ls.part", word);
   swprintf(to, MAX_PATH, L"mods\\%ls", word);
-  if (!MoveFileW(from, to)) return fail(owner, L"The translation was downloaded but couldn't be put in the mods folder."), 0;
+  swprintf(old, MAX_PATH, L"mods\\%ls.old", word);
+  if (here) {
+    remove_folder(old);
+    if (!MoveFileW(to, old)) return fail(owner, L"The translation was downloaded but the old one couldn't be put aside. The old one is used this time."), 1;
+  }
+  if (!MoveFileW(from, to)) {
+    if (here) MoveFileW(old, to);
+    return fail(owner, L"The translation was downloaded but couldn't be put in the mods folder."), here;
+  }
   return 1;
 }
 

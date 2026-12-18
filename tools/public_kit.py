@@ -105,7 +105,7 @@ def main():
     resource = os.path.join(build, 'launcher.res.o')
     subprocess.run([os.path.join(MSYS2, 'bin', 'windres.exe'), 'launcher.rc', '-O', 'coff', '-o', resource], check=True, env=environment, cwd=os.path.join(ROOT, 'launcher'))
     subprocess.run([clang, '-O2', '-Wall', '-municode', '-mwindows', '-static', os.path.join(ROOT, 'launcher', 'launcher.c'), resource,
-                    '-lcomctl32', '-lcomdlg32', '-lgdi32', '-lurlmon', '-lwininet', '-o', os.path.join(out, 'FF4 The After Years.exe')], check=True, env=environment)
+                    '-lcomctl32', '-lcomdlg32', '-lgdi32', '-lurlmon', '-lwininet', '-luxtheme', '-o', os.path.join(out, 'FF4 The After Years.exe')], check=True, env=environment)
     os.makedirs(os.path.join(out, 'saves'))
     copy(os.path.join(ROOT, 'controllers.ini'), 'controllers.ini')
     with open(os.path.join(ROOT, 'settings.ini'), 'rb') as f:

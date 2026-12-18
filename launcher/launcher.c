@@ -6,13 +6,14 @@
 #include <commdlg.h>
 #include <shellapi.h>
 #include <urlmon.h>
+#include <uxtheme.h>
 #include <wininet.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
 
 static const wchar_t NAME[] = L"Final Fantasy IV: The After Years";
-enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, NOTE, SAVES, KEYS, TEXT, VOLUME, PERCENT, MODS, MODS_STATE, MOD_LIST, MOD_NOTE, MOD_EDIT, SATURATION, SATURATION_PERCENT, LANGUAGE };
+enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, SAVES, KEYS, TEXT, VOLUME, MODS, MOD_LIST, MOD_EDIT, SATURATION, LANGUAGE };
 
 // What is kept in settings.ini, what the game is told, and what the window shows.
 typedef struct { const wchar_t *word, *value, *label, *note; } Choice;
@@ -78,7 +79,7 @@ static const Mod mods[] = {
 enum { MOD_COUNT = sizeof mods / sizeof *mods };
 
 static wchar_t options_file[32768];
-static HFONT font;
+static HFONT font, big_font, caption_font;
 static int dpi = 96;
 
 static int fail(HWND owner, const wchar_t *text) {
@@ -222,73 +223,277 @@ static HWND add(HWND parent, const wchar_t *kind, const wchar_t *text, DWORD sty
   return made;
 }
 
-static void add_list(HWND window, int id, const Choice *list, int count, int chosen, int y) {
-  HWND box = add(window, L"COMBOBOX", 0, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 130, y, 270, 200, id);
-  for (int i = 0; i < count; i++) SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)list[i].label);
-  SendMessageW(box, CB_SETCURSEL, (WPARAM)chosen, 0);
-}
-
-static void show_mod_count(HWND window) {
-  wchar_t text[32];
-  int on = 0;
-  for (int i = 0; i < MOD_COUNT; i++) on += read_yes(mods[i].key, L"yes");
-  swprintf(text, 32, L"%d of %d active", on, MOD_COUNT);
-  SetDlgItemTextW(window, MODS_STATE, text);
-}
-
-static void fill(HWND window) {
-  int filter = read_choice(L"filter", filters, FILTER_COUNT, 0);
-  add(window, L"STATIC", L"&Filter:", 0, 24, 27, 100, 22, -1);
-  add_list(window, FILTER, filters, FILTER_COUNT, filter, 24);
-  add(window, L"STATIC", filters[filter].note, SS_NOPREFIX, 132, 54, 280, 20, NOTE);
-  add(window, L"STATIC", L"S&aturation:", 0, 24, 87, 100, 22, -1);
-  HWND saturation = add(window, TRACKBAR_CLASSW, 0, TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, 122, 82, 230, 32, SATURATION);
-  SendMessageW(saturation, TBM_SETRANGE, FALSE, MAKELPARAM(0, 20));
-  SendMessageW(saturation, TBM_SETPAGESIZE, 0, 2);
-  SendMessageW(saturation, TBM_SETPOS, TRUE, (read_saturation() + 5) / 10);
-  add(window, L"STATIC", 0, SS_RIGHT, 354, 87, 46, 22, SATURATION_PERCENT);
-  SetDlgItemInt(window, SATURATION_PERCENT, (UINT)read_saturation(), FALSE);
-  add(window, L"STATIC", L"&Resolution:", 0, 24, 129, 100, 22, -1);
-  add_list(window, SCALE, scales, SCALE_COUNT, read_choice(L"resolution", scales, SCALE_COUNT, 3), 126);
-  HWND full = add(window, L"BUTTON", L"F&ull screen", BS_AUTOCHECKBOX | WS_TABSTOP, 130, 164, 270, 24, FULL);
-  SendMessageW(full, BM_SETCHECK, read_full() ? BST_CHECKED : BST_UNCHECKED, 0);
-  HWND text = add(window, L"BUTTON", L"&High resolution text", BS_AUTOCHECKBOX | WS_TABSTOP, 130, 190, 270, 24, TEXT);
-  SendMessageW(text, BM_SETCHECK, read_text() ? BST_CHECKED : BST_UNCHECKED, 0);
-  add(window, L"STATIC", L"&Volume:", 0, 24, 227, 100, 22, -1);
-  HWND volume = add(window, TRACKBAR_CLASSW, 0, TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, 122, 222, 230, 32, VOLUME);
-  SendMessageW(volume, TBM_SETRANGE, FALSE, MAKELPARAM(0, 100));
-  SendMessageW(volume, TBM_SETTICFREQ, 10, 0);
-  SendMessageW(volume, TBM_SETPAGESIZE, 0, 10);
-  SendMessageW(volume, TBM_SETLINESIZE, 0, 5);
-  SendMessageW(volume, TBM_SETPOS, TRUE, read_volume());
-  add(window, L"STATIC", 0, SS_RIGHT, 354, 227, 46, 22, PERCENT);
-  SetDlgItemInt(window, PERCENT, (UINT)read_volume(), FALSE);
-  add(window, L"STATIC", L"&Language:", 0, 24, 269, 100, 22, -1);
-  add_list(window, LANGUAGE, languages, LANGUAGE_COUNT, read_language(), 266);
-  add(window, L"STATIC", L"Mods:", 0, 24, 307, 100, 22, -1);
-  add(window, L"STATIC", 0, 0, 132, 307, 160, 22, MODS_STATE);
-  show_mod_count(window);
-  add(window, L"BUTTON", L"&Mods...", BS_PUSHBUTTON | WS_TABSTOP, 300, 302, 100, 28, MODS);
-  add(window, L"BUTTON", L"&Play", BS_DEFPUSHBUTTON | WS_TABSTOP, 24, 346, 376, 44, PLAY);
-  add(window, L"BUTTON", L"&Saves", BS_PUSHBUTTON | WS_TABSTOP, 24, 400, 183, 28, SAVES);
-  add(window, L"BUTTON", L"&Controls", BS_PUSHBUTTON | WS_TABSTOP, 217, 400, 183, 28, KEYS);
-  SetFocus(GetDlgItem(window, PLAY));
-}
-
 static void keep(HWND window, const wchar_t *key, const wchar_t *word) {
   if (!WritePrivateProfileStringW(L"settings", key, word, options_file)) fail(window, L"Can't save settings.ini.");
 }
 
+// The look of the game's own menus: blue windows with a white edge on black, white text with a shadow, and the line
+// chosen in gray with a pointer. Everything is drawn here; the values change with Left and Right, or a click on the arrows.
+static const COLORREF WHITE = RGB(240, 240, 248), SOFT = RGB(176, 184, 236), DIM = RGB(112, 118, 176);
+
+static void gradient(HDC dc, RECT box, int top, int height, int gray) {
+  for (int y = box.top; y < box.bottom; y++) {
+    int k = height > 0 ? (y - top) * 256 / height : 0;
+    k = k < 0 ? 0 : k > 256 ? 256 : k;
+    HBRUSH brush = CreateSolidBrush(gray ? RGB(150 - 104 * k / 256, 156 - 104 * k / 256, 180 - 116 * k / 256)
+                                         : RGB(82 - 46 * k / 256, 82 - 46 * k / 256, 216 - 80 * k / 256));
+    RECT line = {box.left, y, box.right, y + 1};
+    FillRect(dc, &line, brush);
+    DeleteObject(brush);
+  }
+}
+
+// A window of the game: the gradient inside, a thin dark edge and a white one.
+static void draw_window(HDC dc, RECT box, int gray) {
+  int round = at(12), edge = at(2) > 2 ? at(2) : 2;
+  HRGN inside = CreateRoundRectRgn(box.left + 2, box.top + 2, box.right - 1, box.bottom - 1, round, round);
+  SelectClipRgn(dc, inside);
+  gradient(dc, box, box.top, box.bottom - box.top, gray);
+  SelectClipRgn(dc, 0);
+  DeleteObject(inside);
+  HPEN dark = CreatePen(PS_SOLID, 1, RGB(96, 96, 120)), light = CreatePen(PS_SOLID, edge, RGB(232, 232, 242));
+  HGDIOBJ old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH)), old_pen = SelectObject(dc, dark);
+  RoundRect(dc, box.left, box.top, box.right, box.bottom, round, round);
+  SelectObject(dc, light);
+  RoundRect(dc, box.left + 1 + edge / 2, box.top + 1 + edge / 2, box.right - edge / 2, box.bottom - edge / 2, round, round);
+  SelectObject(dc, old_brush), SelectObject(dc, old_pen);
+  DeleteObject(dark), DeleteObject(light);
+}
+
+static void shadow_text(HDC dc, const wchar_t *text, RECT box, UINT flags, COLORREF color) {
+  RECT shadow = box;
+  int step = at(1) > 1 ? at(1) : 1;
+  OffsetRect(&shadow, step, step);
+  SetBkMode(dc, TRANSPARENT);
+  SetTextColor(dc, RGB(14, 14, 44));
+  DrawTextW(dc, text, -1, &shadow, flags | DT_NOPREFIX);
+  SetTextColor(dc, color);
+  DrawTextW(dc, text, -1, &box, flags | DT_NOPREFIX);
+}
+
+// The windows of the main page (in 96 dpi units) and the lines inside them.
+enum { WIDTH = 480, HEIGHT = 544, LINE = 32, VALUE_X = 196 };
+typedef struct { int top, height; const wchar_t *caption; } Panel;
+static const Panel panels[] = {{12, 44, 0}, {64, 236, L"Display"}, {308, 110, L"Sound and language"}, {426, 50, 0}};
+enum { LIST, PERCENT, TOGGLE, ACTION };
+typedef struct { int id, kind, panel, y; const wchar_t *label; } Row;
+static const Row rows[] = {{FILTER, LIST, 1, 94, L"Filter"}, {SCALE, LIST, 1, 150, L"Resolution"}, {SATURATION, PERCENT, 1, 184, L"Saturation"},
+                           {FULL, TOGGLE, 1, 218, L"Full screen"}, {TEXT, TOGGLE, 1, 252, L"High resolution text"},
+                           {VOLUME, PERCENT, 2, 338, L"Volume"}, {LANGUAGE, LIST, 2, 372, L"Language"}, {MODS, ACTION, 3, 435, L"Mods"}};
+enum { ROW_COUNT = sizeof rows / sizeof *rows, NOTE_Y = 126 };
+
+static const Row *find_row(int id) {
+  for (int i = 0; i < ROW_COUNT; i++) if (rows[i].id == id) return &rows[i];
+  return 0;
+}
+
+static int mods_on(void) {
+  int on = 0;
+  for (int i = 0; i < MOD_COUNT; i++) on += read_yes(mods[i].key, L"yes");
+  return on;
+}
+
+static int row_value(int id) {
+  switch (id) {
+  case FILTER: return read_choice(L"filter", filters, FILTER_COUNT, 0);
+  case SCALE: return read_choice(L"resolution", scales, SCALE_COUNT, 3);
+  case LANGUAGE: return read_language();
+  case SATURATION: return (read_saturation() + 5) / 10 * 10;
+  case VOLUME: return read_volume();
+  case FULL: return read_full();
+  case TEXT: return read_text();
+  }
+  return mods_on();
+}
+
+static void open_mods(HWND owner);
+
+static void step(HWND window, int id, int way) {
+  int value = row_value(id);
+  wchar_t text[16];
+  switch (id) {
+  case FILTER: {
+    value = (value + way + FILTER_COUNT) % FILTER_COUNT;
+    keep(window, L"filter", filters[value].word);
+    RECT note = {at(24), at(NOTE_Y), at(WIDTH - 24), at(NOTE_Y + 24)};
+    InvalidateRect(window, &note, TRUE);
+    break;
+  }
+  case SCALE: keep(window, L"resolution", scales[(value + way + SCALE_COUNT) % SCALE_COUNT].word); break;
+  case LANGUAGE: keep(window, L"language", languages[(value + way + LANGUAGE_COUNT) % LANGUAGE_COUNT].word); break;
+  case SATURATION:  // In tens, as the game makes its shaders again for each value.
+    value += 10 * way, value = value < 0 ? 0 : value > 200 ? 200 : value;
+    swprintf(text, 16, L"%d", value);
+    keep(window, L"saturation", text);
+    break;
+  case VOLUME:
+    value += 5 * way, value = value < 0 ? 0 : value > 100 ? 100 : value;
+    swprintf(text, 16, L"%d", value);
+    keep(window, L"volume", text);
+    break;
+  case FULL: keep(window, L"fullscreen", value ? L"no" : L"yes"); break;
+  case TEXT: keep(window, L"hd_text", value ? L"no" : L"yes"); break;
+  case MODS: open_mods(window); return;
+  }
+  InvalidateRect(GetDlgItem(window, id), 0, FALSE);
+}
+
+static void draw_row(const DRAWITEMSTRUCT *item) {
+  const Row *row = find_row((int)item->CtlID);
+  const Panel *panel = &panels[row->panel];
+  HDC dc = item->hDC;
+  RECT box = item->rcItem;
+  int width = box.right, middle = box.bottom / 2;
+  gradient(dc, box, at(panel->top) - at(row->y), at(panel->height), 0);
+  if (item->itemState & ODS_FOCUS) {
+    RECT lit = box;
+    InflateRect(&lit, 0, -1);
+    HRGN shape = CreateRoundRectRgn(lit.left, lit.top, lit.right + 1, lit.bottom + 1, at(10), at(10));
+    SelectClipRgn(dc, shape);
+    gradient(dc, lit, lit.top, lit.bottom - lit.top, 1);
+    SelectClipRgn(dc, 0);
+    DeleteObject(shape);
+  }
+  HGDIOBJ old_font = SelectObject(dc, font);
+  UINT line = DT_SINGLELINE | DT_VCENTER;
+  if (item->itemState & ODS_FOCUS) shadow_text(dc, L"\x25B6", (RECT){at(6), 0, at(22), box.bottom}, line, WHITE);
+  shadow_text(dc, row->label, (RECT){at(26), 0, at(VALUE_X - 4), box.bottom}, line, WHITE);
+  RECT value = {at(VALUE_X - 12), 0, width - at(10), box.bottom};
+  int chosen = row_value(row->id);
+  wchar_t text[64];
+  if (row->kind == LIST || row->kind == PERCENT) {
+    shadow_text(dc, L"\x25C0", value, line | DT_LEFT, SOFT);
+    shadow_text(dc, L"\x25B6", value, line | DT_RIGHT, SOFT);
+  }
+  if (row->kind == LIST) {
+    const Choice *list = row->id == FILTER ? filters : row->id == SCALE ? scales : languages;
+    shadow_text(dc, list[chosen].label, value, line | DT_CENTER, WHITE);
+  } else if (row->kind == PERCENT) {
+    int most = row->id == SATURATION ? 200 : 100;
+    RECT bar = {value.left + at(24), middle - at(4), value.right - at(72), middle + at(4)};
+    HBRUSH back = CreateSolidBrush(RGB(20, 20, 70)), full = CreateSolidBrush(WHITE), edge = CreateSolidBrush(SOFT);
+    FillRect(dc, &bar, back);
+    RECT part = bar;
+    part.right = part.left + (bar.right - bar.left) * chosen / most;
+    FillRect(dc, &part, full);
+    FrameRect(dc, &bar, edge);
+    DeleteObject(back), DeleteObject(full), DeleteObject(edge);
+    swprintf(text, 64, L"%d%%", chosen);
+    shadow_text(dc, text, (RECT){value.right - at(68), 0, value.right - at(20), box.bottom}, line | DT_RIGHT, WHITE);
+  } else if (row->kind == TOGGLE) {
+    int half = (value.left + value.right) / 2;
+    shadow_text(dc, L"On", (RECT){value.left, 0, half, box.bottom}, line | DT_CENTER, chosen ? WHITE : DIM);
+    shadow_text(dc, L"Off", (RECT){half, 0, value.right, box.bottom}, line | DT_CENTER, chosen ? DIM : WHITE);
+  } else {
+    swprintf(text, 64, L"%d of %d active", chosen, MOD_COUNT);
+    shadow_text(dc, text, (RECT){value.left, 0, value.right - at(24), box.bottom}, line | DT_RIGHT, WHITE);
+    shadow_text(dc, L"\x25B6", value, line | DT_RIGHT, SOFT);
+  }
+  SelectObject(dc, old_font);
+}
+
+// A button is a small window of its own, gray while chosen.
+static void draw_button(const DRAWITEMSTRUCT *item) {
+  HDC dc = item->hDC;
+  RECT box = item->rcItem;
+  FillRect(dc, &box, GetStockObject(BLACK_BRUSH));
+  int down = (item->itemState & ODS_SELECTED) != 0, off = (item->itemState & ODS_DISABLED) != 0;
+  draw_window(dc, box, !off && (down || (item->itemState & ODS_FOCUS)));
+  wchar_t label[64];
+  GetWindowTextW(item->hwndItem, label, 64);
+  HGDIOBJ old_font = SelectObject(dc, item->CtlID == PLAY ? big_font : font);
+  if (down) OffsetRect(&box, 0, 1);
+  shadow_text(dc, label, box, DT_SINGLELINE | DT_VCENTER | DT_CENTER, off ? DIM : WHITE);
+  SelectObject(dc, old_font);
+}
+
+static LRESULT draw_item(const DRAWITEMSTRUCT *item) { draw_button(item); return TRUE; }
+
+// Where the last click was, to tell the left arrow from the rest; a key or a double click counts as one more click.
+static int click_x = -1;
+
+static LRESULT CALLBACK on_row_message(HWND control, UINT message, WPARAM first, LPARAM second, UINT_PTR id, DWORD_PTR data) {
+  (void)id, (void)data;
+  if (message == WM_LBUTTONDBLCLK) message = WM_LBUTTONDOWN;
+  if (message == WM_LBUTTONDOWN) click_x = (short)LOWORD(second);
+  if (message == WM_KEYDOWN) click_x = -1;
+  if (message == WM_GETDLGCODE && second && ((MSG *)second)->message == WM_KEYDOWN && (first == VK_LEFT || first == VK_RIGHT || first == VK_RETURN))
+    return first == VK_RETURN ? DLGC_WANTALLKEYS : DLGC_WANTARROWS;  // Enter acts on the line, and doesn't start the game.
+  if (message == WM_KEYDOWN && first == VK_RETURN) { step(GetParent(control), GetDlgCtrlID(control), 1); return 0; }
+  if (message == WM_KEYDOWN && (first == VK_LEFT || first == VK_RIGHT)) {
+    int row = GetDlgCtrlID(control);
+    if (find_row(row)->kind != ACTION) step(GetParent(control), row, first == VK_LEFT ? -1 : 1);
+    return 0;
+  }
+  return DefSubclassProc(control, message, first, second);
+}
+
+static HWND add_button(HWND parent, const wchar_t *label, int x, int y, int width, int height, int id) {
+  return add(parent, L"BUTTON", label, BS_OWNERDRAW | WS_TABSTOP, x, y, width, height, id);
+}
+
+static void fill(HWND window) {
+  for (int i = 0; i < ROW_COUNT; i++) SetWindowSubclass(add_button(window, rows[i].label, 24, rows[i].y, WIDTH - 48, LINE, rows[i].id), on_row_message, 0, 0);
+  add_button(window, L"Saves", 12, 484, 132, 48, SAVES);
+  add_button(window, L"Controls", 152, 484, 132, 48, KEYS);
+  add_button(window, L"\x25B6  Play", 292, 484, 176, 48, PLAY);
+  SetFocus(GetDlgItem(window, PLAY));
+}
+
+static void paint_main(HWND window) {
+  PAINTSTRUCT paint;
+  HDC dc = BeginPaint(window, &paint);
+  for (int i = 0; i < (int)(sizeof panels / sizeof *panels); i++) {
+    RECT box = {at(12), at(panels[i].top), at(WIDTH - 12), at(panels[i].top + panels[i].height)};
+    draw_window(dc, box, 0);
+    if (panels[i].caption) {
+      HGDIOBJ old = SelectObject(dc, caption_font);
+      shadow_text(dc, panels[i].caption, (RECT){at(30), at(panels[i].top + 8), at(WIDTH - 30), at(panels[i].top + 28)}, DT_SINGLELINE, SOFT);
+      SelectObject(dc, old);
+    }
+  }
+  HGDIOBJ old = SelectObject(dc, font);
+  shadow_text(dc, NAME, (RECT){at(12), at(12), at(WIDTH - 12), at(56)}, DT_SINGLELINE | DT_VCENTER | DT_CENTER, WHITE);
+  SelectObject(dc, caption_font);
+  shadow_text(dc, filters[row_value(FILTER)].note, (RECT){at(50), at(NOTE_Y), at(WIDTH - 34), at(NOTE_Y + 24)},
+              DT_SINGLELINE | DT_VCENTER | DT_CENTER, SOFT);
+  shadow_text(dc, L"F1 in the game: more options", (RECT){at(30), at(panels[2].top + 8), at(WIDTH - 30), at(panels[2].top + 28)},
+              DT_SINGLELINE | DT_RIGHT, DIM);
+  SelectObject(dc, old);
+  EndPaint(window, &paint);
+}
+
 // The mods' own window: a list with a box for each, and below it what the chosen one does.
+// Up and Down go from mod to mod: with the groups on, the list would stop on each group's name first.
+static LRESULT CALLBACK on_list_message(HWND list, UINT message, WPARAM first, LPARAM second, UINT_PTR id, DWORD_PTR data) {
+  (void)id, (void)data;
+  if (message == WM_KEYDOWN && (first == VK_UP || first == VK_DOWN)) {
+    int now = ListView_GetNextItem(list, -1, LVNI_FOCUSED), next = now + (first == VK_DOWN ? 1 : -1);
+    if (now >= 0 && next >= 0 && next < MOD_COUNT) {
+      ListView_SetItemState(list, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
+      ListView_SetItemState(list, next, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+      ListView_EnsureVisible(list, next, FALSE);
+    }
+    return 0;
+  }
+  return DefSubclassProc(list, message, first, second);
+}
+
+static const wchar_t *mod_note = L"";
+
 static LRESULT CALLBACK on_mods_message(HWND window, UINT message, WPARAM first, LPARAM second) {
   static int filling;
   HWND list = GetDlgItem(window, MOD_LIST);
   switch (message) {
   case WM_CREATE: {
     filling = 1;
-    list = add(window, WC_LISTVIEWW, 0, LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOCOLUMNHEADER | WS_BORDER | WS_TABSTOP, 16, 16, 448, 360, MOD_LIST);
+    list = add(window, WC_LISTVIEWW, 0, LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOCOLUMNHEADER | WS_TABSTOP, 26, 26, 428, 340, MOD_LIST);
+    SetWindowSubclass(list, on_list_message, 0, 0);
     ListView_SetExtendedListViewStyle(list, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
-    LVCOLUMNW column = {.mask = LVCF_WIDTH, .cx = at(420)};
+    ListView_SetBkColor(list, RGB(46, 46, 150));
+    ListView_SetTextBkColor(list, RGB(46, 46, 150));
+    ListView_SetTextColor(list, WHITE);
+    LVCOLUMNW column = {.mask = LVCF_WIDTH, .cx = at(400)};
     SendMessageW(list, LVM_INSERTCOLUMNW, 0, (LPARAM)&column);
     ListView_EnableGroupView(list, TRUE);
     for (int i = 0, group = -1; i < MOD_COUNT; i++) {
@@ -300,23 +505,63 @@ static LRESULT CALLBACK on_mods_message(HWND window, UINT message, WPARAM first,
       SendMessageW(list, LVM_INSERTITEMW, 0, (LPARAM)&item);
       ListView_SetCheckState(list, i, read_yes(mods[i].key, L"yes"));
     }
-    add(window, L"STATIC", 0, SS_NOPREFIX, 18, 386, 446, 66, MOD_NOTE);
-    add(window, L"BUTTON", L"&Edit texts...", BS_PUSHBUTTON | WS_TABSTOP, 16, 458, 150, 30, MOD_EDIT);
-    add(window, L"BUTTON", L"Close", BS_DEFPUSHBUTTON | WS_TABSTOP, 364, 458, 100, 30, IDCANCEL);
+    add_button(window, L"Edit texts...", 12, 452, 180, 44, MOD_EDIT);
+    add_button(window, L"Close", 336, 452, 132, 44, IDCANCEL);
     filling = 0;
     ListView_SetItemState(list, 0, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
     SetFocus(list);
     return 0;
   }
+  case WM_PAINT: {
+    PAINTSTRUCT paint;
+    HDC dc = BeginPaint(window, &paint);
+    draw_window(dc, (RECT){at(12), at(12), at(WIDTH - 12), at(440)}, 0);
+    HGDIOBJ old = SelectObject(dc, caption_font);
+    shadow_text(dc, mod_note, (RECT){at(28), at(374), at(WIDTH - 28), at(432)}, DT_WORDBREAK, WHITE);
+    SelectObject(dc, old);
+    EndPaint(window, &paint);
+    return 0;
+  }
+  case WM_DRAWITEM: return draw_item((const DRAWITEMSTRUCT *)second);
   case WM_NOTIFY: {
+    NMLVCUSTOMDRAW *draw = (NMLVCUSTOMDRAW *)second;
+    if (draw->nmcd.hdr.idFrom == MOD_LIST && draw->nmcd.hdr.code == NM_CUSTOMDRAW) {  // The group names and the chosen line, in the game's colors.
+      if (draw->nmcd.dwDrawStage == CDDS_PREPAINT && draw->dwItemType == LVCDI_GROUP) {
+        RECT box = draw->rcText;
+        HBRUSH back = CreateSolidBrush(RGB(46, 46, 150));
+        FillRect(draw->nmcd.hdc, &box, back);
+        DeleteObject(back);
+        wchar_t name[64] = L"";
+        LVGROUP group = {.cbSize = sizeof group, .mask = LVGF_HEADER, .pszHeader = name, .cchHeader = 64};
+        ListView_GetGroupInfo(list, (int)draw->nmcd.dwItemSpec, &group);
+        HGDIOBJ old = SelectObject(draw->nmcd.hdc, caption_font);
+        box.left += at(6);
+        shadow_text(draw->nmcd.hdc, name, box, DT_SINGLELINE | DT_VCENTER, SOFT);
+        SelectObject(draw->nmcd.hdc, old);
+        return CDRF_SKIPDEFAULT;
+      }
+      if (draw->nmcd.dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
+      if (draw->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) {
+        int lit = ListView_GetItemState(list, (int)draw->nmcd.dwItemSpec, LVIS_SELECTED) != 0;
+        draw->nmcd.uItemState &= ~(UINT)(CDIS_SELECTED | CDIS_FOCUS | CDIS_HOT);
+        draw->clrText = WHITE;
+        draw->clrTextBk = lit ? RGB(104, 108, 140) : RGB(46, 46, 150);
+        return CDRF_NEWFONT;
+      }
+      return CDRF_DODEFAULT;
+    }
     const NMLISTVIEW *change = (const NMLISTVIEW *)second;
     if (filling || change->hdr.idFrom != MOD_LIST || change->hdr.code != LVN_ITEMCHANGED || change->iItem < 0 || change->iItem >= MOD_COUNT) return 0;
     const Mod *mod = &mods[change->iItem];
-    if (change->uNewState & LVIS_SELECTED) SetDlgItemTextW(window, MOD_NOTE, mod->note), EnableWindow(GetDlgItem(window, MOD_EDIT), mod->file != 0);
+    if (change->uNewState & LVIS_SELECTED) {
+      mod_note = mod->note;
+      RECT note = {at(24), at(370), at(WIDTH - 24), at(436)};
+      InvalidateRect(window, &note, TRUE);
+      EnableWindow(GetDlgItem(window, MOD_EDIT), mod->file != 0);
+    }
     if ((change->uNewState ^ change->uOldState) & LVIS_STATEIMAGEMASK) keep(window, mod->key, ListView_GetCheckState(list, change->iItem) ? L"yes" : L"no");
     return 0;
   }
-  case WM_CTLCOLORSTATIC: SetBkMode((HDC)first, TRANSPARENT); return (LRESULT)GetSysColorBrush(COLOR_BTNFACE);
   case WM_COMMAND:
     if (LOWORD(first) == IDCANCEL) SendMessageW(window, WM_CLOSE, 0, 0);
     if (LOWORD(first) == MOD_EDIT) {
@@ -327,7 +572,7 @@ static LRESULT CALLBACK on_mods_message(HWND window, UINT message, WPARAM first,
   case WM_CLOSE: {  // The main window comes back first, so another program's doesn't get in front.
     HWND owner = GetWindow(window, GW_OWNER);
     EnableWindow(owner, TRUE);
-    show_mod_count(owner);
+    InvalidateRect(GetDlgItem(owner, MODS), 0, FALSE);
     DestroyWindow(window);
     SetFocus(GetDlgItem(owner, MODS));
     return 0;
@@ -340,10 +585,10 @@ static HWND mods_window;
 
 static void open_mods(HWND owner) {
   WNDCLASSW kind = {.lpfnWndProc = on_mods_message, .hInstance = GetModuleHandleW(0), .hCursor = LoadCursorW(0, (LPCWSTR)IDC_ARROW),
-                    .hbrBackground = GetSysColorBrush(COLOR_BTNFACE), .lpszClassName = L"ff4tay-mods"};
+                    .hbrBackground = GetStockObject(BLACK_BRUSH), .lpszClassName = L"ff4tay-mods"};
   RegisterClassW(&kind);  // Fails harmlessly the second time.
-  DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
-  RECT size = {0, 0, at(480), at(504)}, over;
+  DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN;
+  RECT size = {0, 0, at(WIDTH), at(508)}, over;
   AdjustWindowRect(&size, style, FALSE);
   GetWindowRect(owner, &over);
   EnableWindow(owner, FALSE);
@@ -353,39 +598,31 @@ static void open_mods(HWND owner) {
   ShowWindow(mods_window, SW_SHOW);
 }
 
+static HWND chosen_line;
+
 static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM first, LPARAM second) {
-  int id = LOWORD(first), event = HIWORD(first);
+  int id = LOWORD(first);
   switch (message) {
   case WM_CREATE: fill(window); return 0;
-  case WM_CTLCOLORSTATIC: SetBkMode((HDC)first, TRANSPARENT); return (LRESULT)GetSysColorBrush(COLOR_BTNFACE);
-  case WM_HSCROLL: {
-    wchar_t text[8];
-    if ((HWND)second == GetDlgItem(window, SATURATION)) {  // In tens, as the game makes its shaders again for each value.
-      int percent = (int)SendDlgItemMessageW(window, SATURATION, TBM_GETPOS, 0, 0) * 10;
-      swprintf(text, 8, L"%d", percent);
-      SetDlgItemTextW(window, SATURATION_PERCENT, text);
-      if (id != TB_THUMBTRACK) keep(window, L"saturation", text);
-      return 0;
-    }
-    int volume = (int)SendDlgItemMessageW(window, VOLUME, TBM_GETPOS, 0, 0);
-    swprintf(text, 8, L"%d", volume);
-    SetDlgItemTextW(window, PERCENT, text);
-    if (id != TB_THUMBTRACK) keep(window, L"volume", text);
+  case WM_PAINT: paint_main(window); return 0;
+  case WM_ACTIVATE:  // The chosen line is kept while another window is in front.
+    if (LOWORD(first) == WA_INACTIVE) { HWND had = GetFocus(); if (had && IsChild(window, had)) chosen_line = had; }
+    else SetFocus(chosen_line && IsWindow(chosen_line) ? chosen_line : GetDlgItem(window, PLAY));
     return 0;
+  case WM_SETFOCUS: SetFocus(chosen_line && IsWindow(chosen_line) ? chosen_line : GetDlgItem(window, PLAY)); return 0;
+  case WM_DRAWITEM: {
+    const DRAWITEMSTRUCT *item = (const DRAWITEMSTRUCT *)second;
+    if (find_row((int)item->CtlID)) draw_row(item);
+    else draw_button(item);
+    return TRUE;
   }
   case WM_DESTROY: PostQuitMessage(0); return 0;
   case WM_COMMAND: {
-    int chosen = id == FILTER || id == SCALE || id == LANGUAGE ? (int)SendDlgItemMessageW(window, id, CB_GETCURSEL, 0, 0) : 0;
-    if (id == FILTER && event == CBN_SELCHANGE && chosen >= 0) {
-      keep(window, L"filter", filters[chosen].word);
-      SetDlgItemTextW(window, NOTE, filters[chosen].note);
-      InvalidateRect(window, 0, TRUE);
-    } else if (id == SCALE && event == CBN_SELCHANGE && chosen >= 0) keep(window, L"resolution", scales[chosen].word);
-    else if (id == LANGUAGE && event == CBN_SELCHANGE && chosen >= 0) keep(window, L"language", languages[chosen].word);
-    else if (id == FULL) keep(window, L"fullscreen", IsDlgButtonChecked(window, FULL) ? L"yes" : L"no");
-    else if (id == TEXT) keep(window, L"hd_text", IsDlgButtonChecked(window, TEXT) ? L"yes" : L"no");
-    else if (id == MODS) open_mods(window);
-    else if (id == SAVES) ShellExecuteW(window, L"open", L"saves", 0, 0, SW_SHOWNORMAL);
+    const Row *row = find_row(id);
+    if (row && HIWORD(first) == BN_CLICKED) {  // The left arrow goes back; the rest of the line, Enter and Space go on.
+      step(window, id, row->kind != ACTION && click_x >= 0 && click_x < at(VALUE_X + 20) && click_x > at(VALUE_X - 20) ? -1 : 1);
+      click_x = -1;
+    } else if (id == SAVES) ShellExecuteW(window, L"open", L"saves", 0, 0, SW_SHOWNORMAL);
     else if (id == KEYS) ShellExecuteW(window, L"open", L"notepad.exe", L"controllers.ini", 0, SW_SHOWNORMAL);
     else if (id == PLAY) { if (!play(window)) DestroyWindow(window); }
     else if (id == IDCANCEL) DestroyWindow(window);
@@ -483,6 +720,16 @@ end:
   return 0;
 }
 
+// A transparent text has to have what's behind it drawn again when it changes.
+static void set_setup_text(HWND window, const wchar_t *text) {
+  HWND label = GetDlgItem(window, SETUP_TEXT);
+  RECT place;
+  SetWindowTextW(label, text);
+  GetWindowRect(label, &place);
+  MapWindowPoints(0, window, (POINT *)&place, 2);
+  RedrawWindow(window, &place, 0, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+}
+
 static LRESULT CALLBACK on_setup_message(HWND window, UINT message, WPARAM first, LPARAM second) {
   static int working;
   static const wchar_t welcome[] = L"To play you need your own copy of the game: its WAD, American version (WF4E).\n\n"
@@ -490,16 +737,32 @@ static LRESULT CALLBACK on_setup_message(HWND window, UINT message, WPARAM first
   switch (message) {
   case WM_CREATE:
     working = 0;
-    add(window, L"STATIC", welcome, SS_NOPREFIX, 24, 20, 412, 130, SETUP_TEXT);
-    add(window, PROGRESS_CLASSW, 0, 0, 24, 158, 412, 18, SETUP_BAR);
-    add(window, L"BUTTON", L"&Choose the WAD...", BS_DEFPUSHBUTTON | WS_TABSTOP, 24, 192, 412, 40, SETUP_CHOOSE);
+    add(window, L"STATIC", welcome, SS_NOPREFIX, 30, 74, 400, 156, SETUP_TEXT);
+    HWND bar = add(window, PROGRESS_CLASSW, 0, 0, 30, 238, 400, 14, SETUP_BAR);
+    SetWindowTheme(bar, L"", L"");  // Without the theme it takes the colors of the game's windows.
+    SendMessageW(bar, PBM_SETBARCOLOR, 0, WHITE);
+    SendMessageW(bar, PBM_SETBKCOLOR, 0, RGB(20, 20, 70));
+    add_button(window, L"Choose the WAD...", 12, 284, WIDTH - 44, 48, SETUP_CHOOSE);
     SetFocus(GetDlgItem(window, SETUP_CHOOSE));
     if (*setup_wads) PostMessageW(window, SETUP_BEGIN, 0, 0);
     return 0;
+  case WM_PAINT: {
+    PAINTSTRUCT paint;
+    RECT all;
+    HDC dc = BeginPaint(window, &paint);
+    GetClientRect(window, &all);
+    draw_window(dc, (RECT){at(12), at(12), all.right - at(12), at(56)}, 0);
+    draw_window(dc, (RECT){at(12), at(64), all.right - at(12), at(272)}, 0);
+    HGDIOBJ old = SelectObject(dc, font);
+    shadow_text(dc, NAME, (RECT){at(12), at(12), all.right - at(12), at(56)}, DT_SINGLELINE | DT_VCENTER | DT_CENTER, WHITE);
+    SelectObject(dc, old);
+    EndPaint(window, &paint);
+    return 0;
+  }
   case SETUP_BEGIN: {
     working = 1;
     EnableWindow(GetDlgItem(window, SETUP_CHOOSE), FALSE);
-    SetDlgItemTextW(window, SETUP_TEXT, L"Reading the WAD...");
+    set_setup_text(window, L"Reading the WAD...");
     SendDlgItemMessageW(window, SETUP_BAR, PBM_SETPOS, 0, 0);
     HANDLE thread = CreateThread(0, 0, run_setup, window, 0, 0);
     if (thread) CloseHandle(thread);
@@ -512,7 +775,7 @@ static LRESULT CALLBACK on_setup_message(HWND window, UINT message, WPARAM first
     if (swscanf(text, L" compiled %d of %d", &done, &all) == 2) {
       SendDlgItemMessageW(window, SETUP_BAR, PBM_SETRANGE32, 0, all);
       SendDlgItemMessageW(window, SETUP_BAR, PBM_SETPOS, (WPARAM)done, 0);
-    } else if (wcsncmp(text, L"stop: ", 6)) SetDlgItemTextW(window, SETUP_TEXT, text);
+    } else if (wcsncmp(text, L"stop: ", 6)) set_setup_text(window, text);
     free(text);
     return 0;
   }
@@ -520,7 +783,7 @@ static LRESULT CALLBACK on_setup_message(HWND window, UINT message, WPARAM first
     working = 0;
     if (!first && ready()) { setup_worked = 1, DestroyWindow(window); return 0; }
     EnableWindow(GetDlgItem(window, SETUP_CHOOSE), TRUE);
-    SetDlgItemTextW(window, SETUP_TEXT, welcome);
+    set_setup_text(window, welcome);
     SendDlgItemMessageW(window, SETUP_BAR, PBM_SETPOS, 0, 0);
     if (first == NEEDS_KEY) { if (choose_key(window)) PostMessageW(window, SETUP_BEGIN, 0, 0); return 0; }
     *setup_key = 0;
@@ -528,7 +791,11 @@ static LRESULT CALLBACK on_setup_message(HWND window, UINT message, WPARAM first
     swprintf(text, 1200, L"The game couldn't be made.\n\n%ls\n\nThe details are in setup-log.txt.", *setup_problem ? setup_problem : L"It stopped without saying why.");
     fail(window, text);
     return 0;
-  case WM_CTLCOLORSTATIC: SetBkMode((HDC)first, TRANSPARENT); return (LRESULT)GetSysColorBrush(COLOR_BTNFACE);
+  case WM_CTLCOLORSTATIC:  // The text is drawn over the window's gradient.
+    SetBkMode((HDC)first, TRANSPARENT);
+    SetTextColor((HDC)first, WHITE);
+    return (LRESULT)GetStockObject(NULL_BRUSH);
+  case WM_DRAWITEM: return draw_item((const DRAWITEMSTRUCT *)second);
   case WM_COMMAND:
     if (LOWORD(first) == SETUP_CHOOSE && !working && choose_wads(window)) PostMessageW(window, SETUP_BEGIN, 0, 0);
     if (LOWORD(first) == IDCANCEL) SendMessageW(window, WM_CLOSE, 0, 0);
@@ -548,10 +815,10 @@ static int setup(HINSTANCE instance) {
   setup_job = CreateJobObjectW(0, 0);
   SetInformationJobObject(setup_job, JobObjectExtendedLimitInformation, &limits, sizeof limits);
   WNDCLASSW kind = {.lpfnWndProc = on_setup_message, .hInstance = instance, .hCursor = LoadCursorW(0, (LPCWSTR)IDC_ARROW),
-                    .hbrBackground = GetSysColorBrush(COLOR_BTNFACE), .lpszClassName = L"ff4tay-setup", .hIcon = LoadIconW(0, (LPCWSTR)IDI_APPLICATION)};
+                    .hbrBackground = GetStockObject(BLACK_BRUSH), .lpszClassName = L"ff4tay-setup", .hIcon = LoadIconW(0, (LPCWSTR)IDI_APPLICATION)};
   RegisterClassW(&kind);
   DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-  RECT size = {0, 0, at(460), at(252)};
+  RECT size = {0, 0, at(WIDTH - 20), at(344)};
   AdjustWindowRect(&size, style, FALSE);
   int width = size.right - size.left, height = size.bottom - size.top;
   HWND window = CreateWindowExW(0, kind.lpszClassName, NAME, style, (GetSystemMetrics(SM_CXSCREEN) - width) / 2,
@@ -585,6 +852,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
   dpi = GetDeviceCaps(screen, LOGPIXELSY);
   ReleaseDC(0, screen);
   font = CreateFontW(-at(15), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+  big_font = CreateFontW(-at(19), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+  caption_font = CreateFontW(-at(13), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
   int count = 0, again = wcsstr(arguments, L"--setup") != 0;
   wchar_t **words = CommandLineToArgvW(GetCommandLineW(), &count);
   for (int i = 1; words && i < count; i++) {
@@ -594,10 +863,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
   if ((again || !ready()) && !setup(instance)) return 0;
   if (wcsstr(arguments, L"--play") || wcsstr(arguments, L"--jugar")) return play(0);  // For a shortcut that skips the window.
   WNDCLASSW kind = {.lpfnWndProc = on_message, .hInstance = instance, .hCursor = LoadCursorW(0, (LPCWSTR)IDC_ARROW),
-                    .hbrBackground = GetSysColorBrush(COLOR_BTNFACE), .lpszClassName = L"ff4tay-launcher", .hIcon = LoadIconW(0, (LPCWSTR)IDI_APPLICATION)};
+                    .hbrBackground = GetStockObject(BLACK_BRUSH), .lpszClassName = L"ff4tay-launcher", .hIcon = LoadIconW(0, (LPCWSTR)IDI_APPLICATION)};
   RegisterClassW(&kind);
-  DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-  RECT size = {0, 0, at(424), at(446)};
+  DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
+  RECT size = {0, 0, at(WIDTH), at(HEIGHT)};
   AdjustWindowRect(&size, style, FALSE);
   int width = size.right - size.left, height = size.bottom - size.top;
   HWND window = CreateWindowExW(0, kind.lpszClassName, NAME, style, (GetSystemMetrics(SM_CXSCREEN) - width) / 2,

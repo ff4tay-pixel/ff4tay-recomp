@@ -68,7 +68,7 @@ env = dict(os.environ, PATH=CLANG + os.pathsep + os.environ['PATH'])
 resource = os.path.join(BUILD, 'launcher.res.o')
 subprocess.run([os.path.join(CLANG, 'windres.exe'), 'launcher.rc', '-O', 'coff', '-o', resource], check=True, env=env, cwd=os.path.join(ROOT, 'launcher'))
 subprocess.run([os.path.join(CLANG, 'clang.exe'), '-O2', '-Wall', '-municode', '-mwindows', '-static',
-                os.path.join(ROOT, 'launcher', 'launcher.c'), resource, '-lcomctl32', '-lcomdlg32', '-lgdi32', '-lurlmon', '-lwininet', '-o', os.path.join(out, 'FF4 The After Years.exe')], check=True, env=env)
+                os.path.join(ROOT, 'launcher', 'launcher.c'), resource, '-lcomctl32', '-lcomdlg32', '-lgdi32', '-lurlmon', '-lwininet', '-luxtheme', '-o', os.path.join(out, 'FF4 The After Years.exe')], check=True, env=env)
 folder('data', 'disc', 'files')
 for name in ('tmd.bin', os.path.join('sys', 'main.dol'), os.path.join('sys', 'boot.bin'), os.path.join('sys', 'fst.bin')):
     target = os.path.join(out, 'data', 'disc', name)

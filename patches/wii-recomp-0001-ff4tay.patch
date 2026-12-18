@@ -2508,7 +2508,7 @@ index e2836eb..a1cea0c 100644
    vk.swap_images = realloc(vk.swap_images, vk.swap_count * sizeof *vk.swap_images);
    vk.swap_done = realloc(vk.swap_done, vk.swap_count * sizeof *vk.swap_done);
 diff --git a/recomp/runtime/input.c b/recomp/runtime/input.c
-index 89363a6..a4b25f3 100644
+index 89363a6..4b6d729 100644
 --- a/recomp/runtime/input.c
 +++ b/recomp/runtime/input.c
 @@ -42,6 +42,7 @@ static struct {
@@ -2519,12 +2519,13 @@ index 89363a6..a4b25f3 100644
  
  static int valid(int player) { return player >= 0 && player < PLAYERS; }
  
-@@ -95,7 +96,18 @@ void input_stick(int player, float x, float y) {
+@@ -95,7 +96,19 @@ void input_stick(int player, float x, float y) {
  // Called with the lock held.
  static uint32_t current_buttons(Player *p) {
    if (p->pulsed && time_base() >= p->pulse_until) p->pulsed = 0;
 -  return p->held | p->pulsed | p->pad;
-+  uint32_t buttons = p->held | p->pulsed | p->pad;
++  // Home is never given to the game: with no Wii behind it, its menu only brings errors.
++  uint32_t buttons = (p->held | p->pulsed | p->pad) & ~(uint32_t)BUTTON_HOME;
 +  int *wait = &waiting[p - players];
 +  if (blocking) return 0;
 +  if (*wait && !buttons) *wait = 0;
@@ -2539,7 +2540,7 @@ index 89363a6..a4b25f3 100644
  }
  
  void input_pad_buttons(int player, uint32_t buttons) {
-@@ -143,9 +155,9 @@ void input_snapshot(int player, PlayerState *out) {
+@@ -143,9 +156,9 @@ void input_snapshot(int player, PlayerState *out) {
    out->pointer_x = p->pointer_x;
    out->pointer_y = p->pointer_y;
    out->roll = p->roll;
@@ -3530,10 +3531,10 @@ index 0000000..f154a46
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..08c2127
+index 0000000..64cc9aa
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,924 @@
+@@ -0,0 +1,926 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and blue.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -3836,7 +3837,9 @@ index 0000000..08c2127
 +  } else if (row == FULL) full = !full;
 +}
 +
-+enum { CONTROLS_BACK = REMAPPED_CONTROLS, CONTROL_ROWS };
++// Home has no row: the game never gets it.
++enum { CONTROLS_BACK = REMAPPED_CONTROLS - 1, CONTROL_ROWS };
++static KeyControl control_of(int at) { return (KeyControl)(at >= KEY_HOME ? at + 1 : at); }
 +static int page_rows(void) {
 +  switch (page) {
 +  case PAGE_OPTIONS: return ROWS;
@@ -3954,13 +3957,13 @@ index 0000000..08c2127
 +  enum { ESCAPE = 256 };  // GLFW's.
 +  pthread_mutex_lock(&lock);
 +  if (waiting_for && key == ESCAPE) given(1);
-+  else if (waiting_for == OPTIONS_WAIT_KEY) given(controllers_change_key((KeyControl)row, key));
++  else if (waiting_for == OPTIONS_WAIT_KEY) given(controllers_change_key(control_of(row), key));
 +  pthread_mutex_unlock(&lock);
 +}
 +
 +void options_screen_pad(uint32_t button) {
 +  pthread_mutex_lock(&lock);
-+  if (waiting_for == OPTIONS_WAIT_PAD) given(controllers_change_pad((KeyControl)row, button));
++  if (waiting_for == OPTIONS_WAIT_PAD) given(controllers_change_pad(control_of(row), button));
 +  pthread_mutex_unlock(&lock);
 +}
 +
@@ -4211,7 +4214,7 @@ index 0000000..08c2127
 +enum { CONTROL_X = 14, KEY_X = 110, PAD_X = 215 };
 +
 +static const char *draw_controls(Canvas *c) {
-+  static const char *const names[CONTROL_ROWS] = {"Up", "Down", "Left", "Right", "A (accept)", "B (back)", "X (menu)", "Y", "+", "-", "Home", "L", "R", "ZL", "ZR",
++  static const char *const names[CONTROL_ROWS] = {"Up", "Down", "Left", "Right", "A (accept)", "B (back)", "X (menu)", "Y", "+", "-", "L", "R", "ZL", "ZR",
 +                                                  "Restore defaults"};
 +  text_at(c, CONTROL_X, PADDING + 2, "In the game", YELLOW);
 +  text_at(c, KEY_X, PADDING + 2, "Keyboard", YELLOW);
@@ -4222,11 +4225,11 @@ index 0000000..08c2127
 +    char key[32];
 +    text_at(c, control == CONTROLS_BACK ? KEY_X : CONTROL_X, y, names[control], WHITE);
 +    if (control == CONTROLS_BACK) continue;
-+    controllers_key_label((KeyControl)control, key, sizeof key);
++    controllers_key_label(control_of(control), key, sizeof key);
 +    if (waits_here && !on_pad) text_at(c, KEY_X, y, "Press a key...", YELLOW);
 +    else text_at(c, KEY_X, y, key, WHITE);
 +    if (waits_here && on_pad) text_at(c, PAD_X, y, "Press a button...", YELLOW);
-+    else text_at(c, PAD_X, y, pads_button_label(controllers_pad_button((KeyControl)control)), WHITE);
++    else text_at(c, PAD_X, y, pads_button_label(controllers_pad_button(control_of(control))), WHITE);
 +  }
 +  if (waiting_for) return "Esc leaves it as it was.";
 +  if (row == CONTROLS_BACK) return "The keys and buttons of the beginning.";

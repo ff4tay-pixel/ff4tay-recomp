@@ -246,6 +246,54 @@ PATCHES[0x8002A8F0] = ('cpu.lr = 0x8002a91cu; f_800677bc();', '{ uint32_t number
 # 0x800509D8: Quicksave, once the player says yes (r31 = the menu). 0 = it couldn't be saved, with its sound.
 PATCHES[0x80050970] = ('cpu.lr = 0x800509dcu; f_80053434();', 'if (crystals_dungeon_no_saving(rd32(cpu.r[31]))) cpu.r[3] = 0; else { cpu.lr = 0x800509dcu; f_80053434(); }',
                        'int crystals_dungeon_no_saving(uint32_t);')
+# The skill trees of the Bands (runtime/skill_tree.c). The interpreter of a Band's script (0x800AAECC) has a function for each
+# way into it, so these go by the call, wherever it is.
+EVERYWHERE = (
+    # 0x800AB9C4: a physical hit of the actor (r4) on a target (r5): its multiplier is changed just for the call.
+    ('cpu.lr = 0x800ab9c8u; f_8009210c();', '{ uint32_t battle = cpu.r[3], actor = cpu.r[4], target = cpu.r[5], power = rd32(actor + 0x60), pending = rd32(target + 0xb4); '
+     'skill_tree_hit(battle, actor, target); cpu.lr = 0x800ab9c8u; f_8009210c(); wr32(actor + 0x60, power); skill_tree_after(battle, actor, target, pending); }',
+     'void skill_tree_hit(uint32_t, uint32_t, uint32_t); void skill_tree_after(uint32_t, uint32_t, uint32_t, uint32_t);'),
+    # 0x800ABAE8: a spell of the actor (r4), the same way.
+    ('cpu.lr = 0x800abaecu; f_800949a0();', '{ uint32_t actor = cpu.r[4], power = rd32(actor + 0x60); skill_tree_cast(cpu.r[3], actor); '
+     'cpu.lr = 0x800abaecu; f_800949a0(); wr32(actor + 0x60, power); }', 'void skill_tree_cast(uint32_t, uint32_t);'),
+    # A magic hit (Intellect, then Spirit), the same way.
+    ('cpu.lr = 0x800aba1cu; f_80092a44();', '{ uint32_t battle = cpu.r[3], actor = cpu.r[4], target = cpu.r[5], power = rd32(actor + 0x60), pending = rd32(target + 0xb4); '
+     'skill_tree_hit(battle, actor, target); cpu.lr = 0x800aba1cu; f_80092a44(); wr32(actor + 0x60, power); skill_tree_after(battle, actor, target, pending); }',
+     'void skill_tree_hit(uint32_t, uint32_t, uint32_t); void skill_tree_after(uint32_t, uint32_t, uint32_t, uint32_t);'),
+    # A magic hit (Intellect, then Spirit), the same way.
+    ('cpu.lr = 0x800aba70u; f_80092a44();', '{ uint32_t battle = cpu.r[3], actor = cpu.r[4], target = cpu.r[5], power = rd32(actor + 0x60), pending = rd32(target + 0xb4); '
+     'skill_tree_hit(battle, actor, target); cpu.lr = 0x800aba70u; f_80092a44(); wr32(actor + 0x60, power); skill_tree_after(battle, actor, target, pending); }',
+     'void skill_tree_hit(uint32_t, uint32_t, uint32_t); void skill_tree_after(uint32_t, uint32_t, uint32_t, uint32_t);'),
+    # 0x800ABB80: a spell of the Band's script that is done as an action of the caster.
+    ('L_800abb80:;', 'L_800abb80:; skill_tree_queued(cpu.r[15]);', 'void skill_tree_queued(uint32_t);'),
+)
+everywhere = {before for before, _, _ in EVERYWHERE}
+# The menu of Bands, 0x8004E400 (r30 = the menu): A with one marked (r31 = the character's record), before the two are swapped.
+PATCHES[0x8004E400] = ('L_8004e4fc:;', 'L_8004e4fc:; mods_band_picked(cpu.r[30], cpu.r[31]);', 'void mods_band_picked(uint32_t, uint32_t);')
+PATCHES[0x800A7668] += ('cpu.r[0] = mods_turn_speed(cpu.r[0], 60);', 'cpu.r[0] = mods_turn_speed(cpu.r[0], 60); cpu.r[0] = skill_tree_momentum(cpu.r[26], cpu.r[0]);', 'uint32_t skill_tree_momentum(uint32_t, uint32_t);')
+# 0x8008F1C0: the end of a turn (r4 = the combatant), for the stats changed for some turns.
+PATCHES[0x8008F1C0] = ('cpu.r[31] = cpu.r[4] | cpu.r[4];', 'cpu.r[31] = cpu.r[4] | cpu.r[4]; skill_tree_turn(cpu.r[4]);', 'void skill_tree_turn(uint32_t);')
+# 0x800917F0: the roll for a critical (r4 = the combatant, r31 = the chance, in 99ths), for Critical Up.
+PATCHES[0x80091780] = ('L_800917f0:;', 'L_800917f0:; cpu.r[31] += skill_tree_critical(cpu.r[4]);', 'uint32_t skill_tree_critical(uint32_t);')
+# 0x8008EF1C: the drop of an enemy (r31 = the combatant at first), and the percentages of the accessories: more drops and rarer ones.
+PATCHES[0x8008EF1C] += ('cpu.r[4] = rd32((cpu.r[31] + 8));', 'cpu.r[4] = rd32((cpu.r[31] + 8)); skill_tree_beaten(cpu.r[31]);', 'void skill_tree_beaten(uint32_t);',
+                        'cpu.r[0] = rd32((cpu.r[27] + 16104));', 'cpu.r[0] = rd32((cpu.r[27] + 16104)) + skill_tree_drops(0);', 'uint32_t skill_tree_drops(int);',
+                        'cpu.r[4] = rd32((cpu.r[27] + 16108));', 'cpu.r[4] = rd32((cpu.r[27] + 16108)) + skill_tree_drops(1);', 'uint32_t skill_tree_drops(int);')
+# Where the elements of an attack multiply its damage, in sixteenths, for Enfire and the like: physical (r8 the mask, r7 the multiplier),
+# magic (r9, r0) and spells (r5, r30).
+PATCHES[0x80091D94] = ('L_80091e8c:;', 'L_80091e8c:; skill_tree_elements(cpu.r[8]);', 'void skill_tree_elements(uint32_t);',
+                       'L_80091ecc:;', 'L_80091ecc:; cpu.r[7] = skill_tree_element(cpu.r[7]);', 'uint32_t skill_tree_element(uint32_t);')
+PATCHES[0x80092750] = ('L_80092854:;', 'L_80092854:; skill_tree_elements(cpu.r[9]);', 'void skill_tree_elements(uint32_t);',
+                       'L_80092894:;', 'L_80092894:; cpu.r[0] = skill_tree_element(cpu.r[0]);', 'uint32_t skill_tree_element(uint32_t);')
+PATCHES[0x80093318] = ('cpu.r[5] = rotl(cpu.r[0], 0) & 0x3fu;', 'cpu.r[5] = rotl(cpu.r[0], 0) & 0x3fu; skill_tree_elements(cpu.r[5]);', 'void skill_tree_elements(uint32_t);',
+                       'L_800933e0:;', 'L_800933e0:; cpu.r[30] = skill_tree_element(cpu.r[30]);', 'uint32_t skill_tree_element(uint32_t);')
+# Astra. 0x80095F38: the statuses that wait for a combatant (r30) are given to it.
+PATCHES[0x80095DF8] = ('L_80095f38:;\ncpu.r[0] = rd32((cpu.r[30] + 200));', 'L_80095f38:;\ncpu.r[0] = skill_tree_status(cpu.r[30]);', 'uint32_t skill_tree_status(uint32_t);')
+# And what a spell does (r31 = its record, r30 = the target) that isn't a status: Doom, Stop, Sap and Slow.
+PATCHES[0x80093F58] = (('cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200));\ncpu.r[0] = rotl(cpu.r[0], 0) & 0x1u;', 'cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200)); if (cpu.r[0] & 0x1u && skill_tree_astra(cpu.r[30])) cpu.r[0] = 0;\ncpu.r[0] = rotl(cpu.r[0], 0) & 0x1u;', 'int skill_tree_astra(uint32_t);')
+                       + ('cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200));\ncpu.r[0] = rotl(cpu.r[0], 0) & 0x2u;', 'cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200)); if (cpu.r[0] & 0x2u && skill_tree_astra(cpu.r[30])) cpu.r[0] = 0;\ncpu.r[0] = rotl(cpu.r[0], 0) & 0x2u;', 'int skill_tree_astra(uint32_t);')
+                       + ('cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200));\ncpu.r[0] = rotl(cpu.r[0], 0) & 0x20u;', 'cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200)); if (cpu.r[0] & 0x20u && skill_tree_astra(cpu.r[30])) cpu.r[0] = 0;\ncpu.r[0] = rotl(cpu.r[0], 0) & 0x20u;', 'int skill_tree_astra(uint32_t);')
+                       + ('cpu.r[0] = rd32((cpu.r[30] + 204));\ncpu.r[0] = cpu.r[0] - cpu.r[3];', 'cpu.r[0] = rd32((cpu.r[30] + 204));\nif (!skill_tree_astra(cpu.r[30])) cpu.r[0] = cpu.r[0] - cpu.r[3];', 'int skill_tree_astra(uint32_t);'))
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):
@@ -278,7 +326,18 @@ for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.jo
                 new = new[:start.start()] + declared + '\n' + body.replace(before, after) + new[end:]
                 print('patched %08X in %s' % (address, os.path.basename(path)))
             missing.pop(address, None)
+    for before, after, declared in EVERYWHERE:
+        if after in new:
+            everywhere.discard(before)
+        elif before in new:
+            print('patched %d of "%s" in %s' % (new.count(before), before, os.path.basename(path)))
+            new = new.replace(before, after)
+            first = re.search(r'^void ', new, re.M).start()  # After the includes.
+            new = new[:first] + declared + '\n' + new[first:]
+            everywhere.discard(before)
     if new != text:
         open(path, 'w', encoding='utf-8', newline='').write(new)
+if everywhere:
+    sys.exit('not found: ' + ', '.join(everywhere))
 if missing:
     sys.exit('not found: ' + ', '.join('%08X' % a for a in missing))

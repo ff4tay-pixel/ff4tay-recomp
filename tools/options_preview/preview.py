@@ -1,7 +1,7 @@
 """Draw the F1 options without starting the game, after pressing some buttons.
 
 Usage:  python -I tools/options_preview/preview.py ddddda options.png
-First T = the catalogs, as the title menu opens them; G = the options, as the menus of the game do.
+First K = the skill tree of Cross Slash, as the game's menu of Bands opens it; T = the catalogs, as the title menu opens them; G = the options, as the menus of the game do.
 Buttons: u d l r = directions, a = accept, b = back, W = the key W, 1 = F1, S = the controller's R (those three only
 count while a control waits for its new key or button). The bestiary has some of Ceodore's and Edward's enemies beaten, from ramdump/mem2.raw of ff4tay-disassembly.
 It prints what would be saved, the sounds and the state.
@@ -9,6 +9,7 @@ Needs clang (MSYS2) and the letters and the hand dumped in build/textures_dump (
 """
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -28,8 +29,11 @@ env['WII_RECOMP_MODS_LIST'] = '\n'.join('|'.join((m[2], m[3], '1', '1' if m[6] e
     r'\{L"([^"]+)", L"(\w+)", L"(\w+)", (?:0|L"[^"]*"), L"([^"]*)",\s*L"([^"]*)"(, .live = 1)?\}', text))
 work = tempfile.mkdtemp()
 program, picture = os.path.join(work, 'preview.exe'), os.path.join(work, 'menu.ppm')
+# The skill trees read the game's memory: built from a copy, beside a cpu.h that reads the stand-in of preview.c.
+open(os.path.join(work, 'cpu.h'), 'w').write('#pragma once\n#include <stdint.h>\nuint32_t rd8(uint32_t), rd32(uint32_t); void wr8(uint32_t, uint8_t), wr32(uint32_t, uint32_t);\n')
+shutil.copy(os.path.join(RUNTIME, 'skill_tree.c'), work)
 subprocess.run([os.path.join(CLANG, 'clang.exe'), '-O2', '-Dsetenv(a,b,c)=((void)0)', '-I' + RUNTIME, os.path.join(HERE, 'preview.c')]
-               + [os.path.join(RUNTIME, n) for n in ('options_screen.c', 'controllers.c', 'settings_file.c', 'bestiary.c', 'band_list.c')] + ['-o', program, '-lpthread'], check=True, env=env)
+               + [os.path.join(RUNTIME, n) for n in ('options_screen.c', 'controllers.c', 'settings_file.c', 'bestiary.c', 'band_list.c', 'stat_icons.c')] + [os.path.join(work, 'skill_tree.c')] + ['-o', program, '-lpthread'], check=True, env=env)
 dump = os.path.join(ROOT, 'build', 'textures_dump')
 sys.path.insert(0, os.path.dirname(HERE))
 sys.dont_write_bytecode = True

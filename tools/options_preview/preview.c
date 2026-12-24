@@ -8,6 +8,15 @@
 #include "pad_map.h"
 #include "bestiary.h"
 #include "band_list.h"
+#include "skill_tree.h"
+// A stand-in of the game's memory for the skill trees: MEM2 from a dump (the records and scripts of the Bands), and the
+// experience and the gil. Both members of Cross Slash get level 26.
+static uint32_t game[1<<20];static uint8_t*mem2;
+uint32_t rd8(uint32_t a){if(a>=0x90000000u)return mem2[a-0x90000000u];return game[a/4]>>(24-8*(a&3))&255;}
+void wr8(uint32_t a,uint8_t v){if(a>=0x90000000u){mem2[a-0x90000000u]=v;return;}int s=24-8*(a&3);game[a/4]=(game[a/4]&~(255u<<s))|(uint32_t)v<<s;}
+uint32_t rd32(uint32_t a){if(a>=0x90000000u)return rd8(a)<<24|rd8(a+1)<<16|rd8(a+2)<<8|rd8(a+3);return a/4<sizeof game/sizeof*game?game[a/4]:0;}
+void wr32(uint32_t a,uint32_t v){if(a>=0x90000000u){for(int i=0;i<4;i++)wr8(a+i,(uint8_t)(v>>(24-8*i)));return;}game[a/4]=v;}
+static void stand_in(const char*dump){mem2=calloc(64,1<<20);FILE*f=fopen(dump,"rb");if(f){fread(mem2,1,64<<20,f);fclose(f);}static const int who[]={1,12};for(int i=0;i<2;i++){for(int r=0;r<99;r++)wr32(0x1000+who[i]*0x7bc+0x7928+r*0x14,(uint32_t)r*100);wr32(0x1000+0x1844+who[i]*0x26c+0x24,2500);}wr32(0x1000+0x1b2d0,5000);wr32(0x200000+0x2bc,83);wr32(0x200000+0x2c0,0x91c8b0c0u);wr32(0x200000+0x4854,0x91c97c80u);skill_tree_battle(0x200000);skill_tree_frame(0x1000);}
 static FILE*memory;static uint32_t byte_of(uint32_t a){fseek(memory,(long)(a-0x90000000u),SEEK_SET);return(uint32_t)fgetc(memory);}
 static char ini[9000];
 void options_keep_control(const char*a,const char*b,const char*c){char l[99];snprintf(l,99,"[%s]\n%s=%s\n",a,b,c);strcat(ini,l);printf("%s.%s=%s ",a,b,c);}
@@ -28,8 +37,10 @@ int main(int c,char**a){(void)c;uint8_t*o=tga(a[1],512,4),*h=tga(a[2],2048,1),*m
  OptionsPicture p;int W=1440,H=1080;options_screen_picture(W,H,&p);printf("ready %d\n",options_screen_ready());
  if((memory=fopen(a[6],"rb"))){bestiary_load(0,0x91afcc40u,577,0x91a57d40u,byte_of);int some[]={0,0,0,2,3,4,40,40,35,120,85,147,190,191,200,202,421,450};for(int i=0;i<18;i++)bestiary_beaten((uint32_t)some[i]);bestiary_load(6,0x91afcc40u,577,0x91a57d40u,byte_of);bestiary_beaten(404);bestiary_beaten(0);
   band_list_load(0x91c8b0c0u,83,0x91a1b4a0u,56,byte_of);uint8_t learned[83]={0};int those[]={0,1,2,5,18,20,23,39,57,58,82};for(int i=0;i<11;i++)learned[those[i]]=1;if(getenv("ALL"))memset(learned,1,83);band_list_learned(learned,83);{FILE*i=fopen(a[8],"r");char l[500],n[99]="",e[600]="";while(i&&fgets(l,500,i)){l[strcspn(l,"\r\n")]=0;if(*l=='['){l[strlen(l)-1]=0;snprintf(n,99,"%s",l+1);*e=0;}else if(*l&&*l!='#'){if(*e)strcat(e,"\n");strcat(e,l);char m[99];snprintf(m,99,"%s",n);char*h=strstr(m," #");int k=-1;if(h)k=atoi(h+2),*h=0;band_list_effect(m,k,e);}}if(i)fclose(i);}}
- if(*a[4]=='T')printf("catalogs %d\n",options_screen_open_catalogs());else if(*a[4]=='G')options_screen_full(1),printf("game %d\n",options_screen_open_from_game());else options_screen_open(0);
- for(const char*k=a[4];*k;k++)if(*k=='T'||*k=='G')continue;else if(*k=='W')options_screen_key('W');else if(*k=='1')options_screen_key(290);else if(*k=='S')options_screen_pad(PAD_R);else options_screen_press(*k=='u'?BUTTON_UP:*k=='d'?BUTTON_DOWN:*k=='l'?BUTTON_LEFT:*k=='r'?BUTTON_RIGHT:*k=='a'?BUTTON_A:BUTTON_B,0);
+ stand_in(a[6]);
+ if(*a[4]=='T')printf("catalogs %d\n",options_screen_open_catalogs());else if(*a[4]=='G')options_screen_full(1),printf("game %d\n",options_screen_open_from_game());else if(*a[4]=='K')printf("tree %d\n",options_screen_open_tree(2));else options_screen_open(0);
+ for(const char*k=a[4];*k;k++)if(*k=='T'||*k=='G'||*k=='K')continue;else if(*k=='W')options_screen_key('W');else if(*k=='1')options_screen_key(290);else if(*k=='S')options_screen_pad(PAD_R);else options_screen_press(*k=='u'?BUTTON_UP:*k=='d'?BUTTON_DOWN:*k=='l'?BUTTON_LEFT:*k=='r'?BUTTON_RIGHT:*k=='a'?BUTTON_A:BUTTON_B,0);
+ skill_tree_frame(0x1000);printf("gil %u\n",(unsigned)rd32(0x1000+0x1b2d0));
  printf("shown %d restart %d\n",options_screen_shown(),options_screen_restart_wanted()*10+options_screen_exit_wanted());
  printf("waits %d\n",options_screen_waits_for());
  if(*ini){char e[200];int l=controllers_load_text(ini,e,200);printf("reload %d %s  W->",l,l?e:"ok");KeyControl q[8];int n=controllers_controls_for('W',q,8);for(int i=0;i<n;i++)printf("%s ",controllers_control_name(q[i]));printf(" R->%x A->%x\n",controllers_pad_buttons(PAD_R),controllers_pad_buttons(PAD_A));}

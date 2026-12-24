@@ -5296,10 +5296,10 @@ index ed3e855..d519930 100644
    if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
 diff --git a/recomp/runtime/skill_tree.c b/recomp/runtime/skill_tree.c
 new file mode 100644
-index 0000000..6281190
+index 0000000..8d37b66
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.c
-@@ -0,0 +1,936 @@
+@@ -0,0 +1,1011 @@
 +// Skill trees of the Bands. Each Band has nine nodes, chosen by what it does: its effect script is read as the game has it
 +// in memory. Its points are the average level of those who take part, and any node can be bought, for its own cost; they
 +// add up. What is bought is kept in skill_trees.txt, beside the options' file: it's apart from the saved games, and the
@@ -5327,19 +5327,21 @@ index 0000000..6281190
 +// A combatant.
 +enum { WHO = 8, HP = 0x14, DEFENSE = 0x30, MULTIPLIER = 0x60, DEPTH = 0x4f4, MOST_HP = 0x8c, PENDING = 0xb4, GAUGE = 0x34c, GAUGE_FULL = 0x350, ATTACK = 0x24, MAGIC_DEFENSE = 0x3c, INTELLECT = 0x84, SPIRIT = 0x88, SPELL = 0x374, AS_IT_IS = 16 };
 +
-+typedef enum { NOTHING, DAMAGE_UP, PLUS_DAMAGE, HEALING_UP, PLUS_HEALING, BREAK_LIMIT,
++typedef enum { NOTHING, DAMAGE_UP, PLUS_DAMAGE, TEAMWORK, DARKNESS, HEALING_UP, PLUS_HEALING, BREAK_LIMIT,
 +               HEAL_CHANCE, DAMAGE_CHANCE, STRIKE_CHANCE, PLUS_STRIKE, TWIN_CHANCE, CURE_CHANCE, FIRE_CHANCE, THUNDER_CHANCE, ICE_CHANCE, LAST_CHANCE, SLOW_CHANCE, DEATH_CHANCE, STRONG_MAGIC,
 +               FIREBURST_CHANCE, COMET_CHANCE, X_DEATH, METEOR_CHANCE, ATTACK_WALTZ, SONG_WALTZ, STATUS_CHANCE, HOLD_CHANCE,
 +               IRON_DEATH, FINISHER_CHANCE, HOLY_FLARE, BREAK_CHANCE,
 +               FULL_POWER, LAST_STAND, OUTNUMBERED, STAGGER, TREASURE_UP, RARE_UP, ASTRA, ASTRAL_GUARD, BRACE,
 +               // For each stat (Attack, Defense, Magic, Magic Defense): a Break and an Up.
-+               ATTACK_BREAK, DEFENSE_BREAK, MAGIC_BREAK, WARD_BREAK,
++               ATTACK_BREAK, DEFENSE_BREAK, MAGIC_BREAK, WARD_BREAK, ATTACK_CRUSH, DEFENSE_CRUSH, MAGIC_CRUSH, WARD_CRUSH,
 +               ATTACK_UP, DEFENSE_UP, MAGIC_UP, WARD_UP, BULWARK, CRITICAL_UP, ENFIRE, ENBLIZZARD, ENTHUNDER, ENLIGHT,
 +               MP_COST, PLUS_MP, FAST_CHARGE, PLUS_CHARGE, ADRENALINE, MOMENTUM, PLUS_MOMENTUM, EFFECTS } Effect;
 +
 +static const struct { const char *label, *note; int cost; } effects[EFFECTS] = {
 +  [DAMAGE_UP] = {"Surge", "10 % more damage, but 10 % more MP.", 10},
 +  [PLUS_DAMAGE] = {"Surge", "10 % more damage, but 10 % more MP.", 10},
++  [TEAMWORK] = {"Teamwork", "5 % more damage.", 5},
++  [DARKNESS] = {"Darkness", "10 % more damage, but members lose 10 % of their max HP.", 10},
 +  [HEALING_UP] = {"Healing Up", "The Band heals 10 % more.", 10},
 +  [PLUS_HEALING] = {"Healing Up", "The Band heals 10 % more.", 10},
 +  [BREAK_LIMIT] = {"Break Limit", "Damage can go over 9999.", 20},
@@ -5383,6 +5385,10 @@ index 0000000..6281190
 +  [WARD_BREAK] = {"M.Def Break", "Enemies hit lose 25 % of their Magic Defense for 2 turns.", 15},
 +  [WARD_UP] = {"M.Defense Up", "After the Band, all allies get 25 % more Magic Defense for 2 turns.", 15},
 +  [BULWARK] = {"Bulwark", "Coverer and covered ally get 25 % more of both Defenses for 2 turns.", 15},
++  [ATTACK_CRUSH] = {"Attack Crush", "Enemies hit lose 30 % of a stat for 2 turns.", 15},
++  [DEFENSE_CRUSH] = {"Defense Crush", "Enemies hit lose 30 % of a stat for 2 turns.", 15},
++  [MAGIC_CRUSH] = {"Magic Crush", "Enemies hit lose 30 % of a stat for 2 turns.", 15},
++  [WARD_CRUSH] = {"M.Def Crush", "Enemies hit lose 30 % of a stat for 2 turns.", 15},
 +  [CRITICAL_UP] = {"Critical Up", "All allies get 20 % more critical chance for 2 turns.", 15},
 +  [ENFIRE] = {"Enfire", "Fire does 25 % more until the battle ends, for enemies too.", 15},
 +  [ENBLIZZARD] = {"Enblizzard", "Ice does 25 % more until the battle ends, for enemies too.", 15},
@@ -5465,8 +5471,6 @@ index 0000000..6281190
 +
 +static int has(int band, Effect effect);
 +
-+static int stat_percent(int band);
-+
 +// Breaks and Ups last some turns of the combatant that has them.
 +enum { MOST_TIMED = 128, CRITICAL = 0, WARDED = 1 };  // The critical chance and Astra are no fields of the combatant: at is one of these, and they are kept here.
 +static struct { uint32_t who, at, written; int32_t added; int left; } timed[MOST_TIMED];  // Unused if left is 0.
@@ -5542,16 +5546,17 @@ index 0000000..6281190
 +  return 0;
 +}
 +
++enum { CHANGE = 20, CRUSH = 30 };  // What a Break, an Up, Critical Up, Bulwark or Brace does, and a Crush.
 +// The Breaks or Ups that a Band has, on a combatant. Bulwark is the Ups of both Defenses for some; it doesn't add up with them.
 +static void change_stats(int band, uint32_t who, Effect base, int sign) {
-+  int bulwark = base == ATTACK_UP && has(band, BULWARK) && guarded(band, who) ? stat_percent(band) : 0;
++  int bulwark = base == ATTACK_UP && has(band, BULWARK) && guarded(band, who) ? CHANGE : 0;
 +  static const uint32_t stats[4][2] = {{ATTACK, 0}, {DEFENSE, 0}, {INTELLECT, SPIRIT}, {MAGIC_DEFENSE, 0}};
 +  for (int s = 0; s < 4; s++) {
-+    int percent = has(band, (Effect)(base + s)) ? stat_percent(band) : 0;
-+    if (bulwark && (s == 1 || s == 3)) percent = bulwark;
++    int percent = base == ATTACK_BREAK && has(band, (Effect)(ATTACK_CRUSH + s)) ? CRUSH : has(band, (Effect)(base + s)) ? CHANGE : 0;
++    if (s == 1 || s == 3) percent = percent ? percent : bulwark;
 +    for (int i = 0; percent && i < 2; i++) if (stats[s][i]) change_stat(who, stats[s][i], sign * percent);
 +  }
-+  if (base == ATTACK_UP && has(band, CRITICAL_UP)) give(who, CRITICAL, stat_percent(band));
++  if (base == ATTACK_UP && has(band, CRITICAL_UP)) give(who, CRITICAL, CHANGE);
 +  if (base == ATTACK_UP && (has(band, ASTRA) || (has(band, ASTRAL_GUARD) && guarded(band, who)))) give(who, WARDED, 0);
 +}
 +
@@ -5669,7 +5674,7 @@ index 0000000..6281190
 +}
 +
 +// What a Band costs and how long it charges with so many nodes of MP Saver or Fast Charge. The first always takes something off.
-+enum { DAMAGE_MORE = 10, HEALING_MORE = 10, MP_LESS = 10 };  // Each node, for every Band.
++enum { DAMAGE_MORE = 10, TEAMWORK_MORE = 5, DARKNESS_MORE = 10, DARKNESS_COST = 10, HEALING_MORE = 10, MP_LESS = 10 };  // Each node, for every Band.
 +static uint32_t scaled(uint32_t value, int percent);
 +static int mp_with(int number, int nodes) {
 +  int mp = bands[number].mp, less = (int)scaled((uint32_t)mp, 100 - nodes * MP_LESS);
@@ -5692,14 +5697,32 @@ index 0000000..6281190
 +  {30, ENTHUNDER}, {33, ENTHUNDER}, {38, ENTHUNDER}, {54, ENLIGHT}, {61, ENLIGHT}, {62, ENLIGHT},
 +  {9, ENFIRE}, {9, ENBLIZZARD}, {9, ENTHUNDER}, {26, ENFIRE}, {26, ENBLIZZARD}, {26, ENTHUNDER}, {63, ENFIRE}, {63, ENBLIZZARD}, {63, ENTHUNDER}};
 +
-+// The Bands with Brace, and the node it takes the place of.
-+static const struct { uint8_t band, instead; } braced[] = {
-+  {2, FULL_POWER}, {21, LAST_STAND}, {34, FULL_POWER}, {36, LAST_STAND}, {37, FULL_POWER}, {42, FULL_POWER}, {55, PLUS_MP}, {58, STAGGER}, {62, PLUS_MOMENTUM}, {68, LAST_STAND}};
++// The Break of each Band that attacks with one of the support, by who that is: Attack or Defense for Cid, Magic for Tsukinowa,
++// Attack for Gekkou, Magic Defense for Zangetsu, and Defense or Magic Defense for Edward, Calca and Brina. A Crush is
++// a stronger Break, only for those of four or five members.
++static const struct { uint8_t band, effect; } breaks[] = {
++  {3, ATTACK_BREAK}, {11, ATTACK_BREAK}, {12, ATTACK_BREAK}, {31, ATTACK_BREAK}, {67, ATTACK_BREAK}, {79, ATTACK_CRUSH},
++  {22, DEFENSE_BREAK}, {25, DEFENSE_BREAK}, {41, DEFENSE_BREAK}, {51, DEFENSE_BREAK}, {52, DEFENSE_CRUSH}, {53, DEFENSE_BREAK}, {73, DEFENSE_BREAK},
++  {14, MAGIC_BREAK}, {18, MAGIC_CRUSH}, {32, MAGIC_BREAK}, {45, MAGIC_BREAK}, {77, MAGIC_BREAK},
++  {6, WARD_BREAK}, {13, WARD_BREAK}, {17, WARD_CRUSH}, {33, WARD_BREAK}, {66, WARD_CRUSH}, {74, WARD_BREAK}};
++
++// The Bands with Brace: two nodes, and those they take the place of.
++static const struct { uint8_t band, instead[2]; } braced[] = {
++  {2, {FULL_POWER, LAST_STAND}}, {21, {LAST_STAND, STAGGER}}, {34, {FULL_POWER, STAGGER}}, {36, {LAST_STAND, STAGGER}}, {37, {FULL_POWER, STAGGER}},
++  {42, {FULL_POWER, STAGGER}}, {55, {PLUS_MP, PLUS_HEALING}}, {58, {STAGGER, PLUS_DAMAGE}}, {62, {PLUS_MOMENTUM, PLUS_MP}}, {68, {LAST_STAND, STAGGER}}};
 +
 +// And those with Outnumbered, all of which hit every enemy.
 +static const struct { uint8_t band, instead; } outnumbered[] = {
 +  {13, PLUS_MP}, {14, PLUS_MP}, {17, FULL_POWER}, {20, PLUS_MP}, {27, STAGGER}, {28, FULL_POWER}, {29, PLUS_MOMENTUM}, {30, FULL_POWER}, {32, FULL_POWER},
 +  {33, LAST_STAND}, {38, STAGGER}, {48, FULL_POWER}, {49, FULL_POWER}, {59, FULL_POWER}, {61, PLUS_DAMAGE}, {63, PLUS_MP}, {67, FULL_POWER}};
++
++// Teamwork is for some of the Bands of two or three members, in place of their second Surge.
++static const uint8_t teams[] = {0, 1, 4, 7, 10, 23, 47, 54, 65, 82};
++
++// Darkness is for some of the Bands of Cecil and Golbez, and that of the Hooded Man: two nodes, and those they take the place of.
++static const struct { uint8_t band, instead[2]; } dark[] = {
++  {2, {PLUS_DAMAGE, MP_COST}}, {26, {PLUS_DAMAGE, MOMENTUM}}, {40, {FULL_POWER, PLUS_CHARGE}}, {44, {FULL_POWER, STAGGER}}, {46, {STAGGER, PLUS_MP}},
++  {50, {FULL_POWER, PLUS_CHARGE}}, {69, {FULL_POWER, STAGGER}}, {70, {FULL_POWER, PLUS_CHARGE}}, {71, {PLUS_DAMAGE, PLUS_MP}}, {76, {STAGGER, PLUS_CHARGE}}};
 +
 +// The nine nodes of a Band: what makes it stronger in what it does and its chances, then what every Band has, and
 +// whatever fills the rest.
@@ -5726,12 +5749,11 @@ index 0000000..6281190
 +    // A pair of the pool, by the number of the Band.
 +    static const Effect pool[5][2] = {{FULL_POWER, LAST_STAND}, {LAST_STAND, STAGGER}, {STAGGER, FULL_POWER}, {STAGGER, LAST_STAND}, {FULL_POWER, STAGGER}};
 +    Effect first = pool[number % 5][0], second = pool[number % 5][1];
-+    int stat = number % 4;
-+    if (number == CROSS_SLASH) first = FULL_POWER, second = LAST_STAND, stat = 1;
-+    if (number == PRIME) first = LAST_STAND, second = STAGGER, stat = 0;
-+    if (number == ROCKET) first = STAGGER, second = FULL_POWER, stat = 1;
++    if (number == CROSS_SLASH) first = FULL_POWER, second = LAST_STAND;
++    if (number == PRIME) first = LAST_STAND, second = STAGGER;
++    if (number == ROCKET) first = STAGGER, second = FULL_POWER;
 +    // A Break for those that attack with one of the support, in place of nodes that only fill.
-+    if (has_support(band)) add(nodes, &count, (Effect)(ATTACK_BREAK + stat));
++    for (int i = 0; i < (int)(sizeof breaks / sizeof *breaks); i++) if (breaks[i].band == number) add(nodes, &count, (Effect)breaks[i].effect);
 +    static const uint8_t sharp[] = {13, 22, 31, 51, 73, 74, 79};  // Critical Up is only for some of them.
 +    for (int i = 0; i < (int)sizeof sharp; i++) if (number == sharp[i]) second = CRITICAL_UP;
 +    if (number == TWIN_DRIVE) second = BULWARK;
@@ -5764,23 +5786,25 @@ index 0000000..6281190
 +  // What is left in those that don't attack.
 +  if (number == GALE_RUSH || number == MIRAGE_SONG) add(nodes, &count, CRITICAL_UP);
 +  if (number == DOUBLE_PRESSURE) add(nodes, &count, ATTACK_UP), add(nodes, &count, MAGIC_UP), add(nodes, &count, ASTRAL_GUARD), add(nodes, &count, PLUS_MOMENTUM);
-+  if (number == SYLPH_PROTECTION) add(nodes, &count, WARD_UP);
++  if (number == SYLPH_PROTECTION) add(nodes, &count, PLUS_MOMENTUM);
 +  if (kinds & HAS_DAMAGE) add(nodes, &count, FULL_POWER);
 +  for (int i = 0; i < (int)(sizeof braced / sizeof *braced); i++)
-+    for (int n = 0; n < count; n++) if (braced[i].band == number && nodes[n] == braced[i].instead) nodes[n] = BRACE;
++    for (int n = 0; n < count; n++) if (braced[i].band == number && (nodes[n] == braced[i].instead[0] || nodes[n] == braced[i].instead[1])) nodes[n] = BRACE;
 +  for (int i = 0; i < (int)(sizeof outnumbered / sizeof *outnumbered); i++)
 +    for (int n = 0; n < count; n++) if (outnumbered[i].band == number && nodes[n] == outnumbered[i].instead) nodes[n] = OUTNUMBERED;
++  for (int i = 0; i < (int)(sizeof teams); i++)
++    for (int n = 0; n < count; n++) if (teams[i] == number && nodes[n] == PLUS_DAMAGE) nodes[n] = TEAMWORK;
++  for (int i = 0; i < (int)(sizeof dark / sizeof *dark); i++)
++    for (int n = 0; n < count; n++) if (dark[i].band == number && (nodes[n] == dark[i].instead[0] || nodes[n] == dark[i].instead[1])) nodes[n] = DARKNESS;
 +  // In the order of the list of effects, so that those of a kind are together.
 +  for (int i = 1; i < count; i++) for (int j = i; j && nodes[j] < nodes[j - 1]; j--) { uint8_t swap = nodes[j]; nodes[j] = nodes[j - 1], nodes[j - 1] = swap; }
 +}
 +
-+// The more members a Band has, the more its Breaks and Ups do.
-+static int extra(int band) { int members = bands[band].members; return members < 2 ? 0 : 2 * ((members > 5 ? 5 : members) - 2); }
-+static int stat_percent(int band) { return 20 + extra(band); }
-+
++// How many nodes of an effect are bought: 0 or 1, or up to 2 for Darkness and Brace.
 +static int has(int band, Effect effect) {
-+  for (int i = 0; i < NODES; i++) if (bands[band].effects[i] == effect) return applied[band] >> i & 1;
-+  return 0;
++  int count = 0;
++  for (int i = 0; i < NODES; i++) if (bands[band].effects[i] == effect) count += applied[band] >> i & 1;
++  return count;
 +}
 +
 +static int spent_in(int band) {
@@ -5817,14 +5841,16 @@ index 0000000..6281190
 +static const char *note_of(int band, int effect, char *text, size_t room) {
 +  static const char *const stats[] = {"Attack", "Defense", "Magic power", "Magic Defense"};
 +  if (effect == DAMAGE_UP || effect == PLUS_DAMAGE) snprintf(text, room, "%d %% more damage, but %d %% more MP.", DAMAGE_MORE, DAMAGE_MP);
++  else if (effect == TEAMWORK) snprintf(text, room, "%d %% more damage.", TEAMWORK_MORE);
++  else if (effect == DARKNESS) snprintf(text, room, "%d %% more damage, but members lose %d %% of their max HP. They add up.", DARKNESS_MORE, DARKNESS_COST);
 +  else if (effect == HEALING_UP || effect == PLUS_HEALING) snprintf(text, room, "%d %% more healing.", HEALING_MORE);
 +  else if (effect == MP_COST || effect == PLUS_MP) snprintf(text, room, "%d %% less MP.", MP_LESS);
-+  else if (effect >= ATTACK_BREAK && effect <= WARD_BREAK)
-+    snprintf(text, room, "Enemies hit lose %d %% of their %s for %d turns.", stat_percent(band), stats[effect - ATTACK_BREAK], STAT_TURNS);
-+  else if (effect == BULWARK) snprintf(text, room, "Coverer and covered ally get %d %% more of both Defenses for %d turns.", stat_percent(band), STAT_TURNS);
-+  else if (effect == CRITICAL_UP) snprintf(text, room, "All allies get %d %% more critical chance for %d turns.", stat_percent(band), STAT_TURNS);
-+  else if (effect >= ATTACK_UP && effect <= WARD_UP)
-+    snprintf(text, room, "All allies get %d %% more %s for %d turns.", stat_percent(band), stats[effect - ATTACK_UP], STAT_TURNS);
++  else if (effect >= ATTACK_BREAK && effect <= WARD_CRUSH)
++    snprintf(text, room, "Enemies hit lose %d %% of their %s for %d turns.", effect >= ATTACK_CRUSH ? CRUSH : CHANGE, stats[(effect - ATTACK_BREAK) % 4], STAT_TURNS);
++  else if (effect == BRACE) snprintf(text, room, "Members take %d %% less damage while the Band charges. They add up.", CHANGE);
++  else if (effect == BULWARK) snprintf(text, room, "Coverer and covered ally get %d %% more of both Defenses for %d turns.", CHANGE, STAT_TURNS);
++  else if (effect >= ATTACK_UP && effect <= CRITICAL_UP)
++    snprintf(text, room, "All allies get %d %% more %s for %d turns.", CHANGE, effect == CRITICAL_UP ? "critical chance" : stats[effect - ATTACK_UP], STAT_TURNS);
 +  else return effects[effect].note;
 +  return text;
 +}
@@ -5880,7 +5906,7 @@ index 0000000..6281190
 +}
 +
 +static uint32_t scaled(uint32_t value, int percent) { return (value * (uint32_t)percent + 50) / 100; }
-+static int damage_percent(int band) { return 100 + (has(band, DAMAGE_UP) ? DAMAGE_MORE : 0) + (has(band, PLUS_DAMAGE) ? DAMAGE_MORE : 0); }
++static int damage_percent(int band) { return 100 + (has(band, DAMAGE_UP) ? DAMAGE_MORE : 0) + (has(band, PLUS_DAMAGE) ? DAMAGE_MORE : 0) + has(band, DARKNESS) * DARKNESS_MORE + has(band, TEAMWORK) * TEAMWORK_MORE; }
 +static int healing_percent(int band) { return 100 + (has(band, HEALING_UP) ? HEALING_MORE : 0) + (has(band, PLUS_HEALING) ? HEALING_MORE : 0); }
 +
 +// Copies the section of the Bands from the scripts' file, once it's there, and finds what each Band can do.
@@ -6050,12 +6076,14 @@ index 0000000..6281190
 +// 5 %) and that of the rare ones (50 takes the rarest of the four from 13 of 256 to 44).
 +uint32_t skill_tree_drops(int rare) { return rare ? (dropping & RARER_DROPS ? 50 : 0) : dropping & MORE_DROPS ? 200 : 0; }
 +
++static void forget_darkness(void);
 +void skill_tree_frame(uint32_t game) {
 +  if (!game || !battle_at || (!scripts_at && !read_scripts())) return;
 +  end_queued(0);
 +  show_icons();
 +  static int was_fighting;
 +  int fighting = in_battle();
++  if (!fighting) forget_darkness();
 +  if (fighting && !was_fighting) memset(marked, 0, sizeof marked), dropping = 0;  // Not at the end: the last ones may still drop.
 +  was_fighting = fighting;
 +  static int level[CHARACTERS];
@@ -6092,10 +6120,54 @@ index 0000000..6281190
 +
 +static int band_now(uint32_t battle) { return band_of(rd32(battle + LEADER)); }  // The one being done.
 +
++// What Darkness costs is paid once for each Band: a bit for each member still to pay, and whether this Band has asked for it.
++static int dark_band = -1, dark_asked;
++static uint32_t dark_left;
++
++static void forget_darkness(void) { dark_asked = 0, dark_left = 0; }
++static void ask_darkness(int band) {
++  if (dark_asked || !has(band, DARKNESS)) return;
++  dark_band = band, dark_asked = 1, dark_left = (1u << bands[band].members) - 1;
++}
++
++// How much a member pays, with what already waits for it. It's left with 1 HP at least.
++static int32_t darkness_of(uint32_t who) {
++  enum { SHOWN = 0xb8 };
++  int32_t hp = (int32_t)rd32(who + HP), left = hp + (int32_t)rd32(who + PENDING) + (int32_t)rd32(who + SHOWN);
++  int32_t cost = (int32_t)rd32(who + MOST_HP) * DARKNESS_COST * has(dark_band, DARKNESS) / 100;
++  if (cost > left - 1) cost = left - 1;
++  return hp > 0 && cost > 0 ? cost : 0;
++}
++
++// With the first damage that the Band shows, so that its number is seen too.
++static void pay_darkness(uint32_t first) {
++  enum { SHOWS = 0xa0, HP_CHANGES = 0x11 };  // As the game marks one that poison hurts (0x800AA79C).
++  for (uint32_t i = 0; first && dark_left && i < PARTY; i++) {
++    uint32_t who = first + i * COMBATANT_BYTES;
++    int member = rd32(who) ? member_of(dark_band, rd32(who + WHO)) : -1;
++    if (member < 0 || !(dark_left >> member & 1)) continue;
++    int32_t cost = darkness_of(who);
++    dark_left &= ~(1u << member);
++    if (!cost) continue;
++    wr32(who + PENDING, rd32(who + PENDING) - (uint32_t)cost), wr32(who + SHOWS, rd32(who + SHOWS) | HP_CHANGES);
++    fprintf(stderr, "skill tree: darkness takes %d from %u\n", (int)cost, (unsigned)rd32(who + WHO));
++  }
++}
++
++// A member ends the Band: what it has not paid, if no damage was shown.
++static void end_darkness(uint32_t who) {
++  int member = dark_left ? member_of(dark_band, rd32(who + WHO)) : -1;
++  if (member >= 0 && dark_left >> member & 1) {
++    wr32(who + HP, rd32(who + HP) - (uint32_t)darkness_of(who));
++    dark_left &= ~(1u << member);
++  }
++  dark_asked = 0;
++}
++
 +// The damage that waits for each combatant is about to be shown, and then taken from its HP: less of it for those with
 +// Brace. From when the Band is chosen until it is over, they have the mark of its leader or of the others.
 +void skill_tree_damage(uint32_t battle) {
-+  enum { FLAGS = 0x9c, LEADS = 0x4000000, JOINS = 0x8000000, LED_BY = 0x3f8, LESS = 15 };
++  enum { FLAGS = 0x9c, LEADS = 0x4000000, JOINS = 0x8000000, LED_BY = 0x3f8 };
 +  uint32_t first = battle == battle_at ? rd32(battle + COMBATANTS) : 0;
 +  for (uint32_t i = 0; first && i < PARTY; i++) {
 +    uint32_t who = first + i * COMBATANT_BYTES, flags = rd32(who + FLAGS);
@@ -6103,14 +6175,16 @@ index 0000000..6281190
 +    if (!rd32(who) || change >= 0 || !(flags & (LEADS | JOINS))) continue;
 +    int band = band_of(flags & LEADS ? who : rd32(who + LED_BY));
 +    if (band < 0 || !has(band, BRACE) || member_of(band, rd32(who + WHO)) < 0) continue;
-+    int32_t less = -(int32_t)scaled((uint32_t)-change, 100 - LESS);
++    int32_t less = -(int32_t)scaled((uint32_t)-change, 100 - CHANGE * has(band, BRACE));
 +    wr32(who + PENDING, (uint32_t)less);
 +    fprintf(stderr, "skill tree: brace of %u, %d is %d\n", (unsigned)rd32(who + WHO), (int)change, (int)less);
 +  }
++  pay_darkness(first);  // Brace does not make it any less.
 +}
 +
 +// As the Band hits or casts: what comes after it is waiting for each member.
 +static void expect_momentum(int band) {
++  ask_darkness(band);
 +  int after = has(band, MOMENTUM) || has(band, PLUS_MOMENTUM) || has(band, ASTRA) || has(band, ASTRAL_GUARD);
 +  for (int e = ATTACK_UP; e <= ENLIGHT; e++) after |= has(band, (Effect)e);
 +  if (after) momentum_band = band, momentum_left = (1u << bands[band].members) - 1;
@@ -6227,6 +6301,7 @@ index 0000000..6281190
 +
 +// The speed that divides the wait for the next turn.
 +uint32_t skill_tree_momentum(uint32_t actor, uint32_t speed) {
++  if (actor) end_darkness(actor);
 +  int member = momentum_band >= 0 && actor ? member_of(momentum_band, rd32(actor + WHO)) : -1;
 +  if (member < 0 || !(momentum_left >> member & 1)) return speed;
 +  if (momentum_left == (1u << bands[momentum_band].members) - 1) raise_others(momentum_band), start_field(momentum_band);

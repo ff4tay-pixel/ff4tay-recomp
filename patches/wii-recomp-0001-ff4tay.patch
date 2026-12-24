@@ -2381,7 +2381,7 @@ index e6cdd1b..d16724b 100644
    if (key->bump_alpha) gx_text_add(text, "  int bump_alpha = 0;\n");
    if (key->no_coordinates) gx_text_add(text, "  vec2 uv0 = vec2(0.0);\n");
 diff --git a/recomp/runtime/gx_vulkan.c b/recomp/runtime/gx_vulkan.c
-index 8c397e5..bdaf064 100644
+index 8c397e5..5d29f5f 100644
 --- a/recomp/runtime/gx_vulkan.c
 +++ b/recomp/runtime/gx_vulkan.c
 @@ -11,6 +11,9 @@
@@ -2403,7 +2403,7 @@ index 8c397e5..bdaf064 100644
    // The raster must be the vertex color itself, unlit, for the white check to mean white.
    if (!s->reads_raster || s->raster != 0 || s->raster_swap != SWAP_IDENTITY || !gx_light_plain(0)) return 0;
    return c->red == GX_CHANNEL_RED && c->green == GX_CHANNEL_GREEN && c->blue == GX_CHANNEL_BLUE && c->alpha == GX_CHANNEL_ALPHA;
-@@ -1629,6 +1632,77 @@ static void copy_depth_requested(GxTexture *to, const GxRectangle *from, int wid
+@@ -1629,6 +1632,83 @@ static void copy_depth_requested(GxTexture *to, const GxRectangle *from, int wid
    }
  }
  
@@ -2452,8 +2452,14 @@ index 8c397e5..bdaf064 100644
 +  }
 +  barrier(commands, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 +          VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
-+  VkBufferImageCopy regions[2];
++  VkBufferImageCopy regions[128];
 +  uint32_t used = 0;
++  for (int i = 0; i < picture->piece_count && used < 128; i++) {
++    const short *piece = picture->pieces[i];
++    regions[used++] = (VkBufferImageCopy){.bufferOffset = ((VkDeviceSize)piece[1] * (VkDeviceSize)picture->width + (VkDeviceSize)piece[0]) * BYTES_PER_PIXEL, .bufferRowLength = (uint32_t)picture->width,
++                                          .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageOffset = {picture->x + piece[0], picture->y + piece[1], 0},
++                                          .imageExtent = {(uint32_t)(piece[2] - piece[0]), (uint32_t)(piece[3] - piece[1]), 1}};
++  }
 +  for (int i = 0; i < 2; i++) {
 +    int top = picture->rows[i][0], bottom = picture->rows[i][1];
 +    if (bottom <= top) continue;
@@ -2481,7 +2487,7 @@ index 8c397e5..bdaf064 100644
  static void blit_to_window(VkCommandBuffer commands, uint32_t image_index, const GxRectangle *from) {
    VkImage image = vk.swap_images[image_index];
    barrier(commands, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-@@ -1636,8 +1710,10 @@ static void blit_to_window(VkCommandBuffer commands, uint32_t image_index, const
+@@ -1636,8 +1716,10 @@ static void blit_to_window(VkCommandBuffer commands, uint32_t image_index, const
    efb_color_to_source(commands);
    VkImageBlit blit = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}};
    blit_areas(from, (int)vk.swap_extent.width, (int)vk.swap_extent.height, blit.srcOffsets, blit.dstOffsets);
@@ -2493,7 +2499,7 @@ index 8c397e5..bdaf064 100644
    barrier(commands, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0);
  }
-@@ -1727,6 +1803,7 @@ static void present(const GxRectangle *from) {
+@@ -1727,6 +1809,7 @@ static void present(const GxRectangle *from) {
    leave_strip();
    Frame *frame = vk.frame;
    end_pass();
@@ -3965,7 +3971,7 @@ index 0000000..d261155
 +uint32_t mods_scan_boss(uint32_t boss);  // Whether Libra and Bestiary do, to hide its HP.
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
 new file mode 100644
-index 0000000..34612a8
+index 0000000..bdb6b0c
 --- /dev/null
 +++ b/recomp/runtime/options.h
 @@ -0,0 +1,45 @@
@@ -4007,7 +4013,7 @@ index 0000000..34612a8
 +void options_screen_see(const uint8_t *rgba, unsigned format, unsigned width, unsigned height, const uint8_t *other, unsigned other_width, unsigned other_height);
 +// What to lay over a window of this size, or 0 for nothing. Only the rows between each pair are drawn on.
 +// The pixels are 0xAABBGGRR, last until the next call, and are the same while the version is.
-+typedef struct { const uint32_t *pixels; unsigned version; int x, y, width, height, rows[2][2]; } OptionsPicture;
++typedef struct { const uint32_t *pixels; unsigned version; int x, y, width, height, rows[2][2]; const short (*pieces)[4]; int piece_count; } OptionsPicture;  // Copied whole from row to row, or only its pieces (x0, y0, x1, y1).
 +int options_screen_picture(int width, int height, OptionsPicture *out);
 +
 +// window.c: player 1's controller at each poll, by pad_map.h's buttons, with the left stick as directions too. Pressed: since the last.
@@ -5286,10 +5292,10 @@ index ed3e855..d519930 100644
    if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
 diff --git a/recomp/runtime/skill_tree.c b/recomp/runtime/skill_tree.c
 new file mode 100644
-index 0000000..32d6915
+index 0000000..f1e30c4
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.c
-@@ -0,0 +1,824 @@
+@@ -0,0 +1,863 @@
 +// Skill trees of the Bands. Each Band has nine nodes, chosen by what it does: its effect script is read as the game has it
 +// in memory. Its points are the average level of those who take part, and any node can be bought, for its own cost; they
 +// add up. What is bought is kept in skill_trees.txt, beside the options' file: it's apart from the saved games, and the
@@ -5313,7 +5319,7 @@ index 0000000..32d6915
 +enum { SECTION_AT = 5, MOST_SECTION = 0x3000 };
 +enum { OWN = 0xff, OP_TARGETS = 0x03, OP_PHYSICAL = 0x09, OP_INTELLECT = 0x0a, OP_SPIRIT = 0x0b, OP_CAST = 0x0c, OP_CAST_WAIT = 0x0d, OP_HP_PERCENT = 0x0e, OP_HP = 0x10, OP_CAST_TIMES = 0x11, OP_IF = 0x1e, OP_END = 0xff, RANDOM = 0x64 };
 +// In a battle: the leader of the Band has the list of what it chose.
-+enum { COMBATANTS = 0x358, COMBATANT_BYTES = 0x6b0, PARTY = 5, MODE = 0xad8, FIGHTING = 1, OBJECT = 0x558, ACTING = 0x4868, LEADER = 0x485c, CHOSEN_AT = 0x364, CHOSEN = 0x380 };
++enum { COMBATANTS = 0x358, COMBATANT_BYTES = 0x6b0, PARTY = 5, MODE = 0xad8, FIGHTING = 1, PAUSED = 4, OBJECT = 0x558, ACTING = 0x4868, LEADER = 0x485c, CHOSEN_AT = 0x364, CHOSEN = 0x380 };
 +// A combatant.
 +enum { WHO = 8, HP = 0x14, DEFENSE = 0x30, MULTIPLIER = 0x60, DEPTH = 0x4f4, MOST_HP = 0x8c, PENDING = 0xb4, GAUGE = 0x34c, GAUGE_FULL = 0x350, ATTACK = 0x24, MAGIC_DEFENSE = 0x3c, INTELLECT = 0x84, SPIRIT = 0x88, SPELL = 0x374, AS_IT_IS = 16 };
 +
@@ -5329,8 +5335,8 @@ index 0000000..32d6915
 +               MP_COST, PLUS_MP, FAST_CHARGE, PLUS_CHARGE, MOMENTUM, PLUS_MOMENTUM, EFFECTS } Effect;
 +
 +static const struct { const char *label, *note; int cost; } effects[EFFECTS] = {
-+  [DAMAGE_UP] = {"Damage Up", "The Band does 10 % more damage.", 10},
-+  [PLUS_DAMAGE] = {"Damage Up", "The Band does 10 % more damage.", 10},
++  [DAMAGE_UP] = {"Damage Up", "10 % more damage, but 10 % more MP.", 10},
++  [PLUS_DAMAGE] = {"Damage Up", "10 % more damage, but 10 % more MP.", 10},
 +  [HEALING_UP] = {"Healing Up", "The Band heals 10 % more.", 10},
 +  [PLUS_HEALING] = {"Healing Up", "The Band heals 10 % more.", 10},
 +  [BREAK_LIMIT] = {"Break Limit", "Damage can go over 9999.", 20},
@@ -5528,10 +5534,17 @@ index 0000000..32d6915
 +  if (base == ATTACK_UP && has(band, ASTRA)) give(who, WARDED, 0);
 +}
 +
-+// The combatant has ended a turn.
++// The gauge of a combatant's turn is about to go back to 0. That ends a turn if it was full; the end of a command and that
++// of an enemy's script may both do it.
 +void skill_tree_turn(uint32_t who) {
-+  for (int n = 0; who && n < MOST_TIMED; n++)
-+    if (timed[n].left && timed[n].who == who && !--timed[n].left) end_timed(n);
++  enum { TURN = 0x34c, TURN_FULL = 0x350 };
++  if (!who || (int32_t)rd32(who + TURN) < (int32_t)rd32(who + TURN_FULL)) return;
++  for (int n = 0; n < MOST_TIMED; n++) {
++    if (!timed[n].left || timed[n].who != who) continue;
++    timed[n].left--;
++    fprintf(stderr, "skill tree: turn of %u, +0x%x has %d left\n", (unsigned)rd32(who + WHO), (unsigned)timed[n].at, timed[n].left);
++    if (!timed[n].left) end_timed(n);
++  }
 +}
 +
 +// Called with the lock held.
@@ -5640,6 +5653,12 @@ index 0000000..32d6915
 +static int mp_with(int number, int nodes) {
 +  int mp = bands[number].mp, less = (int)scaled((uint32_t)mp, 100 - nodes * power(number));
 +  return nodes && mp > 1 && less == mp ? mp - 1 : less;
++}
++// And what each node of Damage Up adds to the cost, whatever the others take off: at least 1.
++enum { DAMAGE_MP = 10 };
++static int mp_added(int number, int nodes) {
++  int mp = bands[number].mp, more = (int)scaled((uint32_t)mp, nodes * DAMAGE_MP);
++  return mp && more < nodes ? nodes : more;
 +}
 +static int charge_with(int number, int nodes) {
 +  int percent = 100 + 25 * nodes;
@@ -5756,7 +5775,7 @@ index 0000000..32d6915
 +// What a node does, with the numbers of the Band.
 +static const char *note_of(int band, int effect, char *text, size_t room) {
 +  static const char *const stats[] = {"Attack", "Defense", "Magic power", "Magic Defense"};
-+  if (effect == DAMAGE_UP || effect == PLUS_DAMAGE) snprintf(text, room, "%d %% more damage.", power(band));
++  if (effect == DAMAGE_UP || effect == PLUS_DAMAGE) snprintf(text, room, "%d %% more damage, but %d %% more MP.", power(band), DAMAGE_MP);
 +  else if (effect == HEALING_UP || effect == PLUS_HEALING) snprintf(text, room, "%d %% more healing.", power(band));
 +  else if (effect == MP_COST || effect == PLUS_MP) snprintf(text, room, "%d %% less MP.", power(band));
 +  else if (effect >= ATTACK_BREAK && effect <= WARD_BREAK)
@@ -5853,8 +5872,8 @@ index 0000000..32d6915
 +static void apply(int number) {
 +  const Band *band = &bands[number];
 +  uint32_t at = rd32(battle_at + BAND_RECORDS) + (uint32_t)number * BAND_BYTES;
-+  int mp = mp_with(number, has(number, MP_COST) + has(number, PLUS_MP)), charge = charge_with(number, has(number, FAST_CHARGE) + has(number, PLUS_CHARGE));
-+  wr8(at + BAND_MP, (uint8_t)mp), wr8(at + BAND_CHARGE, (uint8_t)charge);
++  int mp = mp_with(number, has(number, MP_COST) + has(number, PLUS_MP)) + mp_added(number, has(number, DAMAGE_UP) + has(number, PLUS_DAMAGE)), charge = charge_with(number, has(number, FAST_CHARGE) + has(number, PLUS_CHARGE));
++  wr8(at + BAND_MP, (uint8_t)(mp > 255 ? 255 : mp)), wr8(at + BAND_CHARGE, (uint8_t)charge);
 +  wr8(at + BAND_FLAGS, (uint8_t)(band->flags | (has(number, BREAK_LIMIT) ? LIMIT_BREAK : 0)));
 +  int end, ifs = 0, targets = 0;
 +  for (int i = script_at((int)rd8(at + BAND_SCRIPT), &end); i >= 0 && i < end;) {
@@ -5905,12 +5924,33 @@ index 0000000..32d6915
 +void skill_tree_elements(uint32_t mask) { attack_elements = mask; }
 +uint32_t skill_tree_element(uint32_t multiplier) { return attack_elements & field ? multiplier * 5 / 4 : multiplier; }
 +
-+// Where the badges go: above the sprite, at the place of the game's countdown of Doom (0x8007BBC8). Out of battle the
-+// changes end.
++// The game changes the mode while it is paused; the battle is still the same.
++static int in_battle(void) { uint32_t mode = rd32(battle_at + MODE); return mode == FIGHTING || mode == PAUSED; }
++
++// The windows drawn over the party's (0x80090D20) in the last picture of the battle, and whether that one was drawn.
++enum { MOST_WINDOWS = 32 };
++static struct { int x0, y0, x1, y1; } windows[MOST_WINDOWS];
++static int window_count, party_drawn;
++
++void skill_tree_drawing(int party) { window_count = 0, party_drawn = party; }
++void skill_tree_window(uint32_t x, uint32_t y, uint32_t wide, uint32_t high) {
++  if (window_count == MOST_WINDOWS) return;
++  windows[window_count].x0 = (int)x, windows[window_count].y0 = (int)y;
++  windows[window_count].x1 = (int)(x + wide), windows[window_count++].y1 = (int)(y + high);
++}
++static int covered(int x0, int y0, int x1, int y1) {
++  for (int n = 0; n < window_count; n++) if (windows[n].x0 < x1 && windows[n].x1 > x0 && windows[n].y0 < y1 && windows[n].y1 > y0) return 1;
++  return 0;
++}
++
++// Where the badges go: those of a member in its row of the party's window, between the name and the HP, and those of an
++// enemy under its sprite. The arrow of the one who acts goes over the heads. Out of battle the changes end.
 +static void show_icons(void) {
-+  enum { SDA = 0x802b0d40 };  // r13, which the game never changes.
++  enum { SDA = 0x802b0d40, SDA2 = 0x802b20e0, ROW_OF = SDA2 - 0x7c80 };  // r13 and r2, which the game never changes.
++  int broad = rd32(SDA - 0x76d4) != 0;  // 16:9. The numbers are those of 0x80090D20.
++  int hp_at = broad ? 56 + 322 + 14 + 131 : 16 + 230 + 10 + 128;
 +  StatIcon icons[STAT_ICONS];
-+  int count = 0, fighting = rd32(battle_at + MODE) == FIGHTING;
++  int count = 0, fighting = in_battle();
 +  for (int i = 0; i < MOST_TIMED; i++) {
 +    if (!timed[i].left) continue;
 +    if (!fighting) { end_timed(i); continue; }
@@ -5918,10 +5958,16 @@ index 0000000..32d6915
 +    if (at == SPIRIT || (at > WARDED && rd32(who + at) != timed[i].written) || (int32_t)rd32(who + HP) <= 0 || !rd32(who + OBJECT)) continue;  // Spirit goes with Intellect.
 +    uint32_t sprite = rd32(rd32(who + OBJECT) + 0x78);
 +    if (!sprite || count == STAT_ICONS) continue;
-+    StatIcon *icon = &icons[count++];
-+    int32_t x = (int32_t)rd32(sprite + 0x4c), y = (int32_t)(rd32(sprite + 0x50) + rd32(sprite + 0x58)) - (int32_t)rd32(sprite + 0x48) / 2;
++    int32_t x = (int32_t)rd32(sprite + 0x4c), y = (int32_t)(rd32(sprite + 0x50) + rd32(sprite + 0x58)) + (int32_t)rd32(sprite + 0x48) / 2;
 +    if (rd32(sprite + 0x80) & 1) x = (int32_t)rd32(SDA - 0x7ff4) - x;  // Mirrored.
-+    *icon = (StatIcon){.x = x, .y = y, .up = timed[i].added > 0 || at == WARDED, .turns = (uint8_t)timed[i].left,
++    uint32_t slot = (who - rd32(battle_at + COMBATANTS)) / COMBATANT_BYTES;
++    int place = ICONS_BELOW;
++    if (slot < PARTY) {
++      place = ICONS_IN_ROW, x = hp_at - 5, y = 302 + 10 + 29 * (int8_t)rd8(ROW_OF + slot) + 13;
++      if (!party_drawn || covered(x - 80, y - 12, x, y + 12)) continue;
++    } else if (covered(2 * x - 16, 2 * y, 2 * x + 16, 2 * y + 24)) continue;
++    StatIcon *icon = &icons[count++];
++    *icon = (StatIcon){.x = x, .y = y, .place = (uint8_t)place, .up = timed[i].added > 0 || at == WARDED, .turns = (uint8_t)timed[i].left,
 +                       .stat = at == ATTACK ? STAT_ATTACK : at == DEFENSE ? STAT_DEFENSE : at == INTELLECT ? STAT_MAGIC : at == CRITICAL ? STAT_CRITICAL : at == WARDED ? STAT_ASTRA : STAT_WARD};
 +    for (int j = 0; j < MOST_TIMED; j++) {
 +      if (!timed[j].left || timed[j].who != who || timed[j].at == SPIRIT) continue;
@@ -5933,7 +5979,7 @@ index 0000000..32d6915
 +  for (int e = 0; e < 4; e++) elements += (field & element_of[e]) != 0;
 +  for (int e = 0; e < 4; e++)  // In the top left corner.
 +    if (field & element_of[e] && count < STAT_ICONS) icons[count++] = (StatIcon){.x = 4 + 6 * elements, .y = 20, .column = shown++, .columns = elements, .stat = (uint8_t)(STAT_FIRE + e)};
-+  stat_icons_set(icons, count, (int)rd32(SDA - 0x7ff4));  // The width that sprites are mirrored in.
++  stat_icons_set(icons, count, (int)rd32(SDA - 0x7ff4), broad ? 854 : 640);  // The width that sprites are mirrored in.
 +}
 +
 +// The enemies whose drops are better, until they are beaten or the battle is over.
@@ -5964,7 +6010,7 @@ index 0000000..32d6915
 +  end_queued(0);
 +  show_icons();
 +  static int was_fighting;
-+  int fighting = rd32(battle_at + MODE) == FIGHTING;
++  int fighting = in_battle();
 +  if (fighting && !was_fighting) memset(marked, 0, sizeof marked), dropping = 0;  // Not at the end: the last ones may still drop.
 +  was_fighting = fighting;
 +  static int level[CHARACTERS];
@@ -6103,7 +6149,6 @@ index 0000000..32d6915
 +
 +// The speed that divides the wait for the next turn.
 +uint32_t skill_tree_momentum(uint32_t actor, uint32_t speed) {
-+  skill_tree_turn(actor);  // Those in a Band end their turn here, not where the others do.
 +  int member = momentum_band >= 0 && actor ? member_of(momentum_band, rd32(actor + WHO)) : -1;
 +  if (member < 0 || !(momentum_left >> member & 1)) return speed;
 +  if (momentum_left == (1u << bands[momentum_band].members) - 1) raise_others(momentum_band), start_field(momentum_band);
@@ -6116,10 +6161,10 @@ index 0000000..32d6915
 +}
 diff --git a/recomp/runtime/skill_tree.h b/recomp/runtime/skill_tree.h
 new file mode 100644
-index 0000000..2ec0387
+index 0000000..613ab7f
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.h
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,37 @@
 +// Skill trees of the Bands: see skill_tree.c.
 +// The game's thread changes the battle and the gil; the window's and the drawing thread ask and buy.
 +#pragma once
@@ -6146,7 +6191,9 @@ index 0000000..2ec0387
 +void skill_tree_after(uint32_t battle, uint32_t actor, uint32_t target, uint32_t pending);  // and after it, with the target's HP change from before.
 +void skill_tree_cast(uint32_t battle, uint32_t actor);  // Before each spell of a Band.
 +void skill_tree_queued(uint32_t battle);  // As a Band queues a spell as an action of the caster.
-+void skill_tree_turn(uint32_t who);  // A combatant has ended a turn.
++void skill_tree_drawing(int party);  // The battle starts to be drawn (0), or the window of the party has just been drawn (1).
++void skill_tree_window(uint32_t x, uint32_t y, uint32_t wide, uint32_t high);  // A window is drawn, 480 high the screen.
++void skill_tree_turn(uint32_t who);  // The gauge of its turn is about to go back to 0.
 +void skill_tree_beaten(uint32_t who);  // An enemy is beaten, before its drop is drawn.
 +uint32_t skill_tree_drops(int rare);  // What to add to the percentage of the chance of a drop, or of a rare one.
 +void skill_tree_elements(uint32_t mask);  // As damage is worked out: the elements of the attack or spell,
@@ -6410,19 +6457,22 @@ index 0000000..3f9f077
 +}
 diff --git a/recomp/runtime/stat_icons.c b/recomp/runtime/stat_icons.c
 new file mode 100644
-index 0000000..557967e
+index 0000000..f71983c
 --- /dev/null
 +++ b/recomp/runtime/stat_icons.c
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,111 @@
 +// Badges of the changed stats. See stat_icons.h.
 +#include <pthread.h>
++#include <math.h>
 +#include <string.h>
++#include <time.h>
 +
 +#include "stat_icons.h"
 +
-+enum { WIDE = 15, HIGH = 19, SIDE = 11, MOST_CELL = 6, SCREEN_HIGH = 240 };  // In the art's pixels.
++enum { WIDE = 13, HIGH = 14, SIDE = 11, MOST_PIECES = HIGH * (WIDE + 1) / 2, MOST_CELL = 6, SCREEN_HIGH = 240, WINDOWS_HIGH = 480, ROW_HIGH = 29, ROW_WIDE = 82, FIELD_HIGH = 152, FADES = 32 };  // In the art's pixels.
 +// Colors are red in the low byte.
 +#define RGB(r, g, b) (0xff000000u | (uint32_t)(r) | (uint32_t)(g) << 8 | (uint32_t)(b) << 16)
++#define EDGE RGB(16, 16, 40)
 +
 +static const char *const art[STAT_KINDS][SIDE] = {
 +  { "........###", ".......#oo#", "......#ooo#", ".....#ooo#.", "#...#ooo#..", "##.#ooo#...", ".##ooo#....", "..##o#.....", ".#####.....", "###..##....", "##........." },  // A sword.
@@ -6441,70 +6491,95 @@ index 0000000..557967e
 +
 +static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 +static StatIcon shown[STAT_ICONS];
-+static int shown_count, shown_width = 432;
++static int shown_count, shown_width = 432, shown_window_width = 854;
 +
-+void stat_icons_set(const StatIcon *icons, int count, int screen_width) {
++void stat_icons_set(const StatIcon *icons, int count, int screen_width, int window_width) {
 +  pthread_mutex_lock(&lock);
-+  shown_count = count < STAT_ICONS ? count : STAT_ICONS, shown_width = screen_width;
++  shown_count = count < STAT_ICONS ? count : STAT_ICONS, shown_width = screen_width, shown_window_width = window_width;
 +  if (shown_count > 0) memcpy(shown, icons, (size_t)shown_count * sizeof *icons);
 +  pthread_mutex_unlock(&lock);
 +}
 +
-+static uint32_t element_pixel(int stat, int x, int y) {
++// The symbol alone, 0 where there is nothing: the art, and the arrow over a corner of it.
++static uint32_t symbol(const StatIcon *icon, int x, int y) {
 +  static const uint32_t colors[4][2] = {{RGB(255, 110, 40), RGB(255, 210, 80)}, {RGB(130, 205, 255), RGB(225, 245, 255)}, {RGB(255, 215, 50), RGB(255, 250, 190)}, {RGB(255, 255, 255), RGB(255, 235, 150)}};
-+  const uint32_t *color = colors[stat - STAT_FIRE];
-+  if (x == 0 || y == 0 || x == WIDE - 1 || y == HIGH - 1) return color[0];
-+  char dot = x >= 2 && x < 2 + SIDE && y >= 4 && y < 4 + SIDE ? art[stat][y - 4][x - 2] : '.';
-+  return dot == '#' ? color[0] : dot == 'o' ? color[1] : RGB(24, 24, 64);
++  int element = icon->stat >= STAT_FIRE;
++  if (!element && icon->stat != STAT_ASTRA && x >= 6 && x < 11 && y >= 6 && y < 12) {
++    char dot = arrow[icon->up][y - 6][x - 6];
++    if (dot == 'o') return icon->up ? RGB(80, 230, 100) : RGB(255, 80, 70);
++    if (dot == '#') return EDGE;
++  }
++  char dot = x >= 0 && x < SIDE && y >= 0 && y < SIDE ? art[icon->stat][y][x] : '.';
++  if (element) return dot == '#' ? colors[icon->stat - STAT_FIRE][0] : dot == 'o' ? colors[icon->stat - STAT_FIRE][1] : 0;
++  return dot == '#' ? RGB(235, 235, 245) : dot == 'o' ? RGB(150, 160, 190) : 0;
 +}
 +
++// With a dark edge, to be seen over anything.
 +static uint32_t pixel(const StatIcon *icon, int x, int y) {
-+  if (icon->stat >= STAT_FIRE) return element_pixel(icon->stat, x, y);
-+  uint32_t tone = icon->up ? RGB(80, 230, 100) : RGB(255, 80, 70);
-+  if (x == 0 || y == 0 || x == WIDE - 1 || y == HIGH - 1) return tone;  // The frame tells up from down too.
-+  if (icon->stat != STAT_ASTRA && x >= 8 && x < 13 && y >= 8 && y < 14) {  // The arrow, over a corner of the icon.
-+    char dot = arrow[icon->up][y - 8][x - 8];
-+    if (dot == 'o') return tone;
-+    if (dot == '#') return RGB(0, 0, 0);
-+  }
-+  if (x >= 2 && x < 2 + SIDE && y >= 2 && y < 2 + SIDE) {
-+    char dot = art[icon->stat][y - 2][x - 2];
-+    if (dot == '#') return RGB(235, 235, 245);
-+    if (dot == 'o') return RGB(150, 160, 190);
-+  }
-+  if (y >= 15 && y < 17 && x >= 3 && x < 12 && x != 7) return (x > 7) < icon->turns ? RGB(255, 220, 60) : RGB(80, 80, 110);
-+  return RGB(24, 24, 64);
++  uint32_t color = symbol(icon, x - 1, y - 1);
++  for (int j = -1; j <= 1 && !color; j++) for (int i = -1; i <= 1; i++) if (symbol(icon, x - 1 + i, y - 1 + j)) color = EDGE;
++  return color;
++}
++
++// They fade softly, all together: how much of their color is left, up to FADES.
++static int fade_now(void) {
++  struct timespec now;
++  clock_gettime(CLOCK_MONOTONIC, &now);
++  double turn = (double)(now.tv_sec % 2) + (double)now.tv_nsec / 1e9;  // One fade every 2 seconds.
++  return (int)(FADES * (0.8 + 0.2 * cos(turn * 3.14159265)) + 0.5);
++}
++
++static uint32_t faded(uint32_t color, int fade) {
++  static const int ground[3] = {24, 24, 64};
++  uint32_t out = 0xff000000u;
++  for (int i = 0; i < 3; i++) out |= (uint32_t)(ground[i] + ((int)(color >> 8 * i & 255) - ground[i]) * fade / FADES) << 8 * i;
++  return out;
 +}
 +
 +int stat_icons_picture(int n, int x0, int y0, int x1, int y1, OptionsPicture *out) {
 +  static uint32_t pixels[STAT_ICONS][WIDE * MOST_CELL * HIGH * MOST_CELL];
 +  StatIcon icon;
-+  int screen_width;
++  int screen_width, window_width;
 +  pthread_mutex_lock(&lock);
 +  int there = n >= 0 && n < shown_count;
-+  if (there) icon = shown[n], screen_width = shown_width;
++  if (there) icon = shown[n], screen_width = shown_width, window_width = shown_window_width;
 +  pthread_mutex_unlock(&lock);
 +  if (!there || x1 - x0 < 320 || y1 - y0 < 240) return 0;
 +  int cell = (y1 - y0) / 360;
 +  cell = cell < 2 ? 2 : cell > MOST_CELL ? MOST_CELL : cell;
++  int in_row = icon.place == ICONS_IN_ROW;
++  if (in_row) {  // As big as fit in the member's row, between the name and the HP.
++    int row_high = ROW_HIGH * (y1 - y0) / WINDOWS_HIGH, row_wide = ROW_WIDE * (x1 - x0) / window_width;
++    cell = MOST_CELL;
++    while (cell > 1 && (HIGH * cell > row_high * 3 / 4 || icon.columns * (WIDE + 1) * cell > row_wide)) cell--;
++  }
 +  int wide = WIDE * cell, high = HIGH * cell, row = icon.columns * (wide + cell) - cell;
-+  int x = x0 + (int)((long long)icon.x * (x1 - x0) / screen_width) - row / 2 + icon.column * (wide + cell);
-+  int y = y0 + (int)((long long)icon.y * (y1 - y0) / SCREEN_HIGH) - high - cell;
++  int x = x0 + (int)((long long)icon.x * (x1 - x0) / (in_row ? window_width : screen_width)) - (in_row ? row : row / 2) + icon.column * (wide + cell);
++  int y = y0 + (int)((long long)icon.y * (y1 - y0) / (in_row ? WINDOWS_HIGH : SCREEN_HIGH)) + (in_row ? -high / 2 : icon.place == ICONS_BELOW ? cell : -high - cell);
++  int bottom = y0 + FIELD_HIGH * (y1 - y0) / SCREEN_HIGH - cell;  // Where the windows start.
++  if (icon.place == ICONS_BELOW && y > bottom - high) y = bottom - high;
 +  x = x < x0 ? x0 : x > x1 - wide ? x1 - wide : x;
 +  y = y < y0 ? y0 : y > y1 - high ? y1 - high : y;
-+  for (int j = 0; j < high; j++) for (int i = 0; i < wide; i++) pixels[n][j * wide + i] = pixel(&icon, i / cell, j / cell);
-+  unsigned version = 1u + (unsigned)(icon.stat | icon.up << 4 | icon.turns << 5);
-+  *out = (OptionsPicture){.pixels = pixels[n], .version = version, .x = x, .y = y, .width = wide, .height = high, .rows = {{0, high}, {0, 0}}};
++  static short pieces[STAT_ICONS][MOST_PIECES][4];
++  int fade = fade_now(), used = 0;
++  for (int j = 0; j < HIGH; j++) for (int i = 0; i < WIDE; i++) {  // Only the symbol is copied, a run of its pixels at a time.
++    int from = i;
++    while (i < WIDE && pixel(&icon, i, j)) i++;
++    if (i > from) pieces[n][used][0] = (short)(from * cell), pieces[n][used][1] = (short)(j * cell), pieces[n][used][2] = (short)(i * cell), pieces[n][used++][3] = (short)((j + 1) * cell);
++  }
++  for (int j = 0; j < high; j++) for (int i = 0; i < wide; i++) pixels[n][j * wide + i] = faded(pixel(&icon, i / cell, j / cell), fade);
++  unsigned version = 1u + (unsigned)(icon.stat | icon.up << 4 | fade << 5);
++  *out = (OptionsPicture){.pixels = pixels[n], .version = version, .x = x, .y = y, .width = wide, .height = high, .pieces = pieces[n], .piece_count = used};
 +  return 1;
 +}
 diff --git a/recomp/runtime/stat_icons.h b/recomp/runtime/stat_icons.h
 new file mode 100644
-index 0000000..60576b3
+index 0000000..e16fb45
 --- /dev/null
 +++ b/recomp/runtime/stat_icons.h
-@@ -0,0 +1,17 @@
-+// Small badges over the combatants whose stats are changed for some turns (skill_tree.c): the stat, up or down, and the
-+// turns left. Drawn over the game's picture, as the minimap is.
+@@ -0,0 +1,19 @@
++// Small badges for the combatants whose stats are changed for some turns (skill_tree.c): a symbol of the stat, up or
++// down. Drawn over the game's picture, as the minimap is.
 +#pragma once
 +#include <stdint.h>
 +
@@ -6512,12 +6587,14 @@ index 0000000..60576b3
 +
 +enum { STAT_ATTACK, STAT_DEFENSE, STAT_MAGIC, STAT_WARD, STAT_CRITICAL, STAT_ASTRA, STAT_FIRE, STAT_ICE, STAT_THUNDER, STAT_HOLY, STAT_KINDS, STAT_TURNS = 2, STAT_ICONS = 64 };
 +typedef struct {
-+  int x, y;  // Above the combatant, in the game's coordinates: the middle and the top of its sprite.
++  int x, y;  // Of the row of badges; what they are is told by its place.
 +  int column, columns;  // Those of a combatant go side by side.
-+  uint8_t stat, up, turns;  // From STAT_FIRE on they are elements that do more: neither up nor turns.
++  uint8_t place;  // ICONS_ABOVE: its middle and bottom, and ICONS_BELOW: its middle and top, in the sprites' screen. ICONS_IN_ROW: its right end and middle, in the windows' screen.
++  uint8_t stat, up, turns;  // From STAT_FIRE on they are elements that do more: neither up nor turns. The turns are not shown.
 +} StatIcon;
++enum { ICONS_ABOVE, ICONS_BELOW, ICONS_IN_ROW };
 +
-+void stat_icons_set(const StatIcon *icons, int count, int screen_width);  // Game thread: those to show, in the sprites' screen, that wide and 240 high.
++void stat_icons_set(const StatIcon *icons, int count, int screen_width, int window_width);  // Game thread: those to show; the sprites' screen is that wide and 240 high, and the windows' one 480 high.
 +// Window thread: the n-th badge, to copy over the picture of the game, which went from x0,y0 to x1,y1. 0 when there are no more.
 +int stat_icons_picture(int n, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/textures.c b/recomp/runtime/textures.c

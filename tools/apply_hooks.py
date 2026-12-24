@@ -266,13 +266,24 @@ EVERYWHERE = (
      'void skill_tree_hit(uint32_t, uint32_t, uint32_t); void skill_tree_after(uint32_t, uint32_t, uint32_t, uint32_t);'),
     # 0x800ABB80: a spell of the Band's script that is done as an action of the caster.
     ('L_800abb80:;', 'L_800abb80:; skill_tree_queued(cpu.r[15]);', 'void skill_tree_queued(uint32_t);'),
+    # An enemy's script puts back the gauge of its turn.
+    ('wr32((cpu.r[14] + 844), cpu.r[31]);', 'skill_tree_turn(cpu.r[14]); wr32((cpu.r[14] + 844), cpu.r[31]);', 'void skill_tree_turn(uint32_t);'),
 )
 everywhere = {before for before, _, _ in EVERYWHERE}
 # The menu of Bands, 0x8004E400 (r30 = the menu): A with one marked (r31 = the character's record), before the two are swapped.
 PATCHES[0x8004E400] = ('L_8004e4fc:;', 'L_8004e4fc:; mods_band_picked(cpu.r[30], cpu.r[31]);', 'void mods_band_picked(uint32_t, uint32_t);')
 PATCHES[0x800A7668] += ('cpu.r[0] = mods_turn_speed(cpu.r[0], 60);', 'cpu.r[0] = mods_turn_speed(cpu.r[0], 60); cpu.r[0] = skill_tree_momentum(cpu.r[26], cpu.r[0]);', 'uint32_t skill_tree_momentum(uint32_t, uint32_t);')
-# 0x8008F1C0: the end of a turn (r4 = the combatant), for the stats changed for some turns.
-PATCHES[0x8008F1C0] = ('cpu.r[31] = cpu.r[4] | cpu.r[4];', 'cpu.r[31] = cpu.r[4] | cpu.r[4]; skill_tree_turn(cpu.r[4]);', 'void skill_tree_turn(uint32_t);')
+# The ends of a turn, for the stats changed for some turns: each command has its own copy of the code that puts the gauge
+# (combatant+0x34C) back to 0. The interpreter of the enemies' scripts (0x800AD390) has four, and is in EVERYWHERE.
+for function, who, zero in ((0x8008F1C0, 4, 5),  # The null action.
+                            (0x800988AC, 31, 3),  # Action 0x36, that ends Attack and most commands.
+                            (0x8009FB88, 4, 5),  # Escape.
+                            (0x800A6EFC, 4, 5),  # Defend.
+                            (0x800A718C, 4, 5),  # Swap Rows.
+                            (0x800A7668, 26, 29),  # A Band, for each member; before skill_tree_momentum.
+                            (0x800A9E80, 26, 29)):  # Action 0x42.
+    reset = 'wr32((cpu.r[%d] + 844), cpu.r[%d]);' % (who, zero)
+    PATCHES[function] = PATCHES.get(function, ()) + (reset, 'skill_tree_turn(cpu.r[%d]); ' % who + reset, 'void skill_tree_turn(uint32_t);')
 # 0x800917F0: the roll for a critical (r4 = the combatant, r31 = the chance, in 99ths), for Critical Up.
 PATCHES[0x80091780] = ('L_800917f0:;', 'L_800917f0:; cpu.r[31] += skill_tree_critical(cpu.r[4]);', 'uint32_t skill_tree_critical(uint32_t);')
 # 0x8008EF1C: the drop of an enemy (r31 = the combatant at first), and the percentages of the accessories: more drops and rarer ones.
@@ -294,6 +305,11 @@ PATCHES[0x80093F58] = (('cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200));\
                        + ('cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200));\ncpu.r[0] = rotl(cpu.r[0], 0) & 0x2u;', 'cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200)); if (cpu.r[0] & 0x2u && skill_tree_astra(cpu.r[30])) cpu.r[0] = 0;\ncpu.r[0] = rotl(cpu.r[0], 0) & 0x2u;', 'int skill_tree_astra(uint32_t);')
                        + ('cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200));\ncpu.r[0] = rotl(cpu.r[0], 0) & 0x20u;', 'cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200)); if (cpu.r[0] & 0x20u && skill_tree_astra(cpu.r[30])) cpu.r[0] = 0;\ncpu.r[0] = rotl(cpu.r[0], 0) & 0x20u;', 'int skill_tree_astra(uint32_t);')
                        + ('cpu.r[0] = rd32((cpu.r[30] + 204));\ncpu.r[0] = cpu.r[0] - cpu.r[3];', 'cpu.r[0] = rd32((cpu.r[30] + 204));\nif (!skill_tree_astra(cpu.r[30])) cpu.r[0] = cpu.r[0] - cpu.r[3];', 'int skill_tree_astra(uint32_t);'))
+# What the windows of a battle cover, for the badges of the skill trees: 0x80079828 draws the battle, 0x80090DD8 the window of
+# the party, and 0x800438AC any window (r4 = x, r5 = y, r6 = width, r7 = height).
+PATCHES[0x80079828] = ('cpu.lr = 0x80079854u;', 'skill_tree_drawing(0); cpu.lr = 0x80079854u;', 'void skill_tree_drawing(int);')
+PATCHES[0x80090D20] = ('cpu.lr = 0x80090ddcu; f_800438ac();', 'cpu.lr = 0x80090ddcu; f_800438ac(); skill_tree_drawing(1);', 'void skill_tree_drawing(int);')
+PATCHES[0x800438AC] = ('cpu.r[16] = cpu.r[4] | cpu.r[4];', 'cpu.r[16] = cpu.r[4] | cpu.r[4]; skill_tree_window(cpu.r[4], cpu.r[5], cpu.r[6], cpu.r[7]);', 'void skill_tree_window(uint32_t, uint32_t, uint32_t, uint32_t);')
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):

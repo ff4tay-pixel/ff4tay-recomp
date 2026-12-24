@@ -2381,18 +2381,19 @@ index e6cdd1b..d16724b 100644
    if (key->bump_alpha) gx_text_add(text, "  int bump_alpha = 0;\n");
    if (key->no_coordinates) gx_text_add(text, "  vec2 uv0 = vec2(0.0);\n");
 diff --git a/recomp/runtime/gx_vulkan.c b/recomp/runtime/gx_vulkan.c
-index 8c397e5..5a9d323 100644
+index 8c397e5..00a5992 100644
 --- a/recomp/runtime/gx_vulkan.c
 +++ b/recomp/runtime/gx_vulkan.c
-@@ -11,6 +11,7 @@
+@@ -11,6 +11,8 @@
  #include <time.h>
  
  #include "gx_vulkan.h"
++#include "minimap.h"
 +#include "options.h"
  #include "debug.h"
  #include "timeline.h"
  
-@@ -1067,7 +1068,7 @@ static int passes_texture_through(const TevKey *key, const GxChannels *c) {
+@@ -1067,7 +1069,7 @@ static int passes_texture_through(const TevKey *key, const GxChannels *c) {
    if (s->alpha_in[0] != 7 || s->alpha_in[1] != 4 || s->alpha_in[2] != 5 || s->alpha_in[3] != 7) return 0;
    if (s->color_bias || s->color_subtract || s->color_scale || s->color_target) return 0;
    if (s->alpha_bias || s->alpha_subtract || s->alpha_scale || s->alpha_target || s->map != 0 || s->coordinate != 0) return 0;
@@ -2401,7 +2402,7 @@ index 8c397e5..5a9d323 100644
    // The raster must be the vertex color itself, unlit, for the white check to mean white.
    if (!s->reads_raster || s->raster != 0 || s->raster_swap != SWAP_IDENTITY || !gx_light_plain(0)) return 0;
    return c->red == GX_CHANNEL_RED && c->green == GX_CHANNEL_GREEN && c->blue == GX_CHANNEL_BLUE && c->alpha == GX_CHANNEL_ALPHA;
-@@ -1629,6 +1630,61 @@ static void copy_depth_requested(GxTexture *to, const GxRectangle *from, int wid
+@@ -1629,6 +1631,71 @@ static void copy_depth_requested(GxTexture *to, const GxRectangle *from, int wid
    }
  }
  
@@ -2422,48 +2423,58 @@ index 8c397e5..5a9d323 100644
 +  still.made = 1;
 +}
 +
-+// The options, laid over the finished picture in the window's own pixels. Each frame has its
-+// own copy in memory the card reads, written again only when the options change.
-+static void options_to_window(VkCommandBuffer commands, VkImage image) {
-+  static struct { Ring ring; unsigned version; int width, height, swapped; } copies[FRAMES_IN_FLIGHT];
-+  OptionsPicture picture;
-+  if (!options_screen_picture((int)vk.swap_extent.width, (int)vk.swap_extent.height, &picture)) return;
++// A picture of the options' or the mods', laid over the finished picture in the window's own pixels. Each frame has its
++// own copy in memory the card reads, written again only when the picture changes.
++typedef struct { Ring ring; unsigned version; int width, height, swapped; } PictureCopy;
++
++static void picture_to_window(VkCommandBuffer commands, VkImage image, const OptionsPicture *picture, PictureCopy *copies) {
 +  int slot = (int)(vk.frame - vk.frames), swapped = vk.swap_format == VK_FORMAT_B8G8R8A8_UNORM || vk.swap_format == VK_FORMAT_B8G8R8A8_SRGB;
-+  size_t count = (size_t)picture.width * (size_t)picture.height;
-+  Ring *ring = &copies[slot].ring;
++  size_t count = (size_t)picture->width * (size_t)picture->height;
++  PictureCopy *copy = &copies[slot];
++  Ring *ring = &copy->ring;
 +  if (ring->size < count * BYTES_PER_PIXEL) {
 +    if (ring->buffer) {  // The frame's last turn is over, so the card is done with it.
 +      vkDestroyBuffer(vk.device, ring->buffer, 0);
 +      vkFreeMemory(vk.device, ring->memory, 0);
 +    }
 +    *ring = vk_create_ring(count * BYTES_PER_PIXEL, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-+    copies[slot].version = 0;
++    copy->version = 0;
 +  }
-+  if (copies[slot].version != picture.version || copies[slot].width != picture.width || copies[slot].height != picture.height || copies[slot].swapped != swapped) {
++  if (copy->version != picture->version || copy->width != picture->width || copy->height != picture->height || copy->swapped != swapped) {
 +    uint32_t *to = (uint32_t *)ring->mapped;
-+    if (!swapped) memcpy(to, picture.pixels, count * BYTES_PER_PIXEL);
++    if (!swapped) memcpy(to, picture->pixels, count * BYTES_PER_PIXEL);
 +    else for (size_t i = 0; i < count; i++) {
-+      uint32_t color = picture.pixels[i];
++      uint32_t color = picture->pixels[i];
 +      to[i] = (color & 0xff00ff00u) | (color >> 16 & 255) | (color & 255) << 16;
 +    }
-+    copies[slot].version = picture.version, copies[slot].width = picture.width, copies[slot].height = picture.height, copies[slot].swapped = swapped;
++    copy->version = picture->version, copy->width = picture->width, copy->height = picture->height, copy->swapped = swapped;
 +  }
 +  barrier(commands, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 +          VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
 +  VkBufferImageCopy regions[2];
++  uint32_t used = 0;
 +  for (int i = 0; i < 2; i++) {
-+    int top = picture.rows[i][0], bottom = picture.rows[i][1];
-+    regions[i] = (VkBufferImageCopy){.bufferOffset = (VkDeviceSize)top * (VkDeviceSize)picture.width * BYTES_PER_PIXEL, .bufferRowLength = (uint32_t)picture.width,
-+                                     .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageOffset = {picture.x, picture.y + top, 0},
-+                                     .imageExtent = {(uint32_t)picture.width, (uint32_t)(bottom - top), 1}};
++    int top = picture->rows[i][0], bottom = picture->rows[i][1];
++    if (bottom <= top) continue;
++    regions[used++] = (VkBufferImageCopy){.bufferOffset = (VkDeviceSize)top * (VkDeviceSize)picture->width * BYTES_PER_PIXEL, .bufferRowLength = (uint32_t)picture->width,
++                                          .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageOffset = {picture->x, picture->y + top, 0},
++                                          .imageExtent = {(uint32_t)picture->width, (uint32_t)(bottom - top), 1}};
 +  }
-+  vkCmdCopyBufferToImage(commands, ring->buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 2, regions);
++  if (used) vkCmdCopyBufferToImage(commands, ring->buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, used, regions);
++}
++
++// The options if they are open, else the minimap, which sits at the top right of where the game's picture went.
++static void options_to_window(VkCommandBuffer commands, VkImage image, const VkOffset3D game[2]) {
++  static PictureCopy options_copies[FRAMES_IN_FLIGHT], minimap_copies[FRAMES_IN_FLIGHT];
++  OptionsPicture picture;
++  if (options_screen_picture((int)vk.swap_extent.width, (int)vk.swap_extent.height, &picture)) picture_to_window(commands, image, &picture, options_copies);
++  else if (minimap_picture((int)vk.swap_extent.width, (int)vk.swap_extent.height, game[0].x, game[0].y, game[1].x, game[1].y, &picture)) picture_to_window(commands, image, &picture, minimap_copies);
 +}
 +
  static void blit_to_window(VkCommandBuffer commands, uint32_t image_index, const GxRectangle *from) {
    VkImage image = vk.swap_images[image_index];
    barrier(commands, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-@@ -1636,8 +1692,10 @@ static void blit_to_window(VkCommandBuffer commands, uint32_t image_index, const
+@@ -1636,8 +1703,10 @@ static void blit_to_window(VkCommandBuffer commands, uint32_t image_index, const
    efb_color_to_source(commands);
    VkImageBlit blit = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}};
    blit_areas(from, (int)vk.swap_extent.width, (int)vk.swap_extent.height, blit.srcOffsets, blit.dstOffsets);
@@ -2471,11 +2482,11 @@ index 8c397e5..5a9d323 100644
 +  vkCmdBlitImage(commands, gx_picture == GX_PICTURE_STILL && still.made ? still.image : vk.efb_color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 +                 image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
    efb_color_to_target(commands);
-+  options_to_window(commands, image);
++  options_to_window(commands, image, blit.dstOffsets);
    barrier(commands, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0);
  }
-@@ -1727,6 +1785,7 @@ static void present(const GxRectangle *from) {
+@@ -1727,6 +1796,7 @@ static void present(const GxRectangle *from) {
    leave_strip();
    Frame *frame = vk.frame;
    end_pass();
@@ -2566,12 +2577,360 @@ index 1fce4fb..f83d761 100644
  // A host controller's share of a player's buttons, kept apart from the keyboard's holds so
  // each lets go of only its own.
  void input_pad_buttons(int player, uint32_t buttons);
+diff --git a/recomp/runtime/minimap.c b/recomp/runtime/minimap.c
+new file mode 100644
+index 0000000..75ac81e
+--- /dev/null
++++ b/recomp/runtime/minimap.c
+@@ -0,0 +1,324 @@
++// A minimap of the map the party is on, at the top right of the picture, with how many of its chests are open (mod_minimap).
++// It shows the 17 x 17 tiles around the player, and only the ground that can be walked to from where the party has been, so
++// the empty parts of a map, outside its walls, stay dark.
++//
++// The game's thread reads the map as the game keeps it, once a frame (minimap_frame), and makes the 17 x 17 tiles; the drawing thread
++// makes the picture from those (minimap_picture), so neither reads the game's memory while it changes. What's read, of the
++// field's context (the game + 0x6C994):
++//   what says the party is free to walk (the game's own check, 0x8001F3D4-0x8001F424, that lets the player's character move): +0x270 = 0 (1 and 3: a menu
++//   is open, set where the game opens one, 0x8004C2D4; 2: after it, until it's closed), +0x3224 = 0 (4: the field menu) and +0x2C4 = -1 (the event that
++//   runs: what people say, chests, scenes by themselves; +0x2C8 its line). Otherwise the minimap is hidden, so it doesn't get in the way of them,
++//   +0x274 the map, +0x28C / +0x290 its width and height, +0x2B0 its flags (bit 3: a second layer of walls),
++//   +0x378 a table of pointers to the layers of walls, a byte for each tile, a row after another (what the game's walk check, 0x800207C4,
++//   makes of them: 1 and 7 block, 0x20-0x3F block (a chest or a person stands there), 0x12 blocks all but the player; 2 takes
++//   the one who steps there to the second layer and 3 back to the first, if the map has two; 0x13 = save point; the rest is free),
++//   +0x368 / +0x36C the number of events and a table of pointers to them: +1 / +2 the tile, +3 / +4 the size, +5 the kind (3 = chest,
++//   4 = door), +0x15 the layer a chest is on (0x800208F0), and a chest's +0x16 is its flag: a bit of the chests the game remembers,
++//   the word of flag / 32 at +0xA4 (read by the game at 0x80029AB4),
++//   the objects from +0x504, 0x70 bytes each: +0 its kind (0x7D = the player), +8 its layer, +0xC / +0x10 the tile it's on.
++// The game's mode (game + 0xA8) is 3 while the party walks on a map: not in battles, nor in menus, nor on the world map.
++#include <pthread.h>
++#include <stddef.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "cpu.h"
++#include "minimap.h"
++
++enum { MOST_SIDE = 255, MOST_EVENTS = 255, OBJECTS_MOST = 16, SIDE = 17, HALF = SIDE / 2 };
++enum { GAME_MODE = 0xa8, NEXT_MODE = 0xac, FIELD_MODE = 3, FIELD = 0x6c994 };
++enum { STATE = 0x270, EVENT_RUNNING = 0x2c4, MENU_STATE = 0x3224, NO_EVENT = -1, MAP = 0x274, WIDTH = 0x28c, HEIGHT = 0x290, MAP_FLAGS = 0x2b0, SECOND_WALLS = 8, EVENT_COUNT = 0x368, EVENTS = 0x36c,
++       WALLS = 0x378, FOLLOWED = 0x2d8, OBJECTS = 0x504, OBJECT_BYTES = 0x70, OBJECT_KIND = 0, OBJECT_LAYER = 8, OBJECT_X = 0xc, OBJECT_Y = 0x10, PLAYER = 0x7d, CHESTS = 0xa4 };
++enum { EVENT_X = 1, EVENT_Y = 2, EVENT_WIDTH = 3, EVENT_HEIGHT = 4, EVENT_KIND = 5, EVENT_LAYER = 0x15, EVENT_FLAG = 0x16, CHEST = 3, DOOR = 4 };
++enum { FREE, BLOCKED, STAIRS, SAVE, EXIT };  // What a tile is, in the game's walls.
++enum { VOID, WALL, FLOOR, STEPS, SAVING, EXITS };  // What a tile of the minimap is.
++enum { NOTHING, CLOSED, OPENED, DOORWAY };  // What's on it.
++
++typedef struct {
++  int shown, map, chests, opened, direction;  // The direction: 0 up, 1 right, 2 down, 3 left.
++  uint8_t tile[SIDE * SIDE], mark[SIDE * SIDE];
++} Snapshot;
++
++static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++static Snapshot shared;  // What the drawing thread reads.
++static unsigned shared_version;
++
++// The game's thread's: the walls of the map it's on, and which parts can be walked to.
++static struct {
++  int map, width, height, layers;
++  uint32_t table, events;
++  uint8_t kind[2][MOST_SIDE * MOST_SIDE], kept[2 * MOST_SIDE * MOST_SIDE];  // Kept: by the first node of a part.
++  uint32_t parent[2 * MOST_SIDE * MOST_SIDE];
++} known;
++
++static int guest(uint32_t address, uint32_t bytes) {
++  return (address >= 0x80000000u && address + bytes <= 0x81800000u) || (address >= 0x90000000u && address + bytes <= 0x94000000u);
++}
++
++static uint32_t find(uint32_t node) {
++  while (known.parent[node] != node) known.parent[node] = known.parent[known.parent[node]], node = known.parent[node];
++  return node;
++}
++
++static void join(uint32_t a, uint32_t b) { known.parent[find(a)] = find(b); }
++
++static uint32_t node(int layer, int x, int y) { return (uint32_t)(layer * known.width * known.height + y * known.width + x); }
++
++static int free_tile(int layer, int x, int y) { return x >= 0 && y >= 0 && x < known.width && y < known.height && known.kind[layer][y * known.width + x] != BLOCKED; }
++
++static void read_walls(uint32_t context) {
++  uint32_t table = rd32(context + WALLS), tiles = (uint32_t)(known.width * known.height);
++  uint32_t layer[2] = {guest(table, 8) ? rd32(table) : 0, 0};
++  if (known.layers == 2) layer[1] = rd32(table + 4);
++  for (int l = 0; l < known.layers; l++) {
++    if (!guest(layer[l], tiles)) { memset(known.kind[l], BLOCKED, tiles); continue; }
++    for (uint32_t i = 0; i < tiles; i++) {
++      unsigned v = rd8(layer[l] + i);
++      known.kind[l][i] = v == 1 || v == 7 || (v >= 0x20 && v < 0x40) ? BLOCKED : v == 0x13 ? SAVE : known.layers == 2 && (v == 2 || v == 3) ? STAIRS : v >= 0x40 && v < 0x50 ? EXIT : FREE;
++    }
++  }
++  memset(known.kept, 0, sizeof known.kept);
++  for (uint32_t i = 0; i < 2 * tiles; i++) known.parent[i] = i;
++  for (int l = 0; l < known.layers; l++) {
++    for (int y = 0; y < known.height; y++) {
++      for (int x = 0; x < known.width; x++) {
++        if (!free_tile(l, x, y)) continue;
++        if (free_tile(l, x + 1, y)) join(node(l, x, y), node(l, x + 1, y));
++        if (free_tile(l, x, y + 1)) join(node(l, x, y), node(l, x, y + 1));
++        if (known.layers == 2 && known.kind[l][y * known.width + x] == STAIRS) {
++          unsigned v = rd8(layer[l] + (uint32_t)(y * known.width + x));
++          int to = v == 2 ? 1 : 0;
++          if (to != l && free_tile(to, x, y)) join(node(l, x, y), node(to, x, y));
++        }
++      }
++    }
++  }
++  for (int l = 0; l < known.layers; l++) for (int i = 0; i < known.width * known.height; i++) if (known.kind[l][i] == SAVE) known.kept[find((uint32_t)(l * known.width * known.height + i))] = 1;
++}
++
++// The part of the map around this tile can be walked to: its neighbors too.
++static void keep_around(int layer, int x, int y) {
++  static const int around[5][2] = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
++  for (int n = 0; n < 5; n++) if (free_tile(layer, x + around[n][0], y + around[n][1])) known.kept[find(node(layer, x + around[n][0], y + around[n][1]))] = 1;
++}
++
++static int is_kept(int layer, int x, int y) { return free_tile(layer, x, y) && known.kept[find(node(layer, x, y))]; }
++
++static int player(uint32_t context, int *x, int *y, int *layer) {
++  uint32_t object = 0;
++  for (int i = 0; i < OBJECTS_MOST && !object; i++) if (rd32(context + OBJECTS + (uint32_t)i * OBJECT_BYTES + OBJECT_KIND) == PLAYER) object = context + OBJECTS + (uint32_t)i * OBJECT_BYTES;
++  if (!object) {
++    int32_t followed = (int32_t)rd32(context + FOLLOWED);
++    object = context + OBJECTS + (uint32_t)(followed >= 0 && followed < OBJECTS_MOST ? followed : 0) * OBJECT_BYTES;
++  }
++  int32_t tile_x = (int32_t)rd32(object + OBJECT_X), tile_y = (int32_t)rd32(object + OBJECT_Y), on = (int32_t)rd32(object + OBJECT_LAYER);
++  if (tile_x < 0 || tile_x >= known.width || tile_y < 0 || tile_y >= known.height) return 0;
++  *x = tile_x, *y = tile_y, *layer = on >= 0 && on < known.layers ? on : 0;
++  return 1;
++}
++
++static void hide(void) {
++  pthread_mutex_lock(&lock);
++  if (shared.shown) shared.shown = 0, shared_version++;
++  pthread_mutex_unlock(&lock);
++}
++
++void minimap_frame(uint32_t game, int on) {
++  uint32_t context = game + FIELD;
++  int width = 0, height = 0;
++  int busy = on && (rd32(context + STATE) != 0 || rd32(context + MENU_STATE) != 0 || (int32_t)rd32(context + EVENT_RUNNING) != NO_EVENT);
++  if (on && rd32(game + GAME_MODE) == FIELD_MODE && rd32(game + NEXT_MODE) == FIELD_MODE && !busy) width = (int)rd32(context + WIDTH), height = (int)rd32(context + HEIGHT);
++  if (width < 1 || width > MOST_SIDE || height < 1 || height > MOST_SIDE) { hide(); return; }
++  uint32_t table = rd32(context + WALLS), table_events = rd32(context + EVENTS);
++  int map = (int)rd32(context + MAP), layers = rd32(context + MAP_FLAGS) & SECOND_WALLS ? 2 : 1;
++  if (!guest(table, 8)) { hide(); return; }
++  int new_map = map != known.map || width != known.width || height != known.height || layers != known.layers || table != known.table || table_events != known.events;
++  if (new_map) {
++    known.map = map, known.width = width, known.height = height, known.layers = layers, known.table = table, known.events = table_events;
++    read_walls(context);
++  }
++  int x, y, layer;
++  if (!player(context, &x, &y, &layer)) { hide(); return; }
++  keep_around(layer, x, y);
++  static int last_x = -1, last_y, last_map, direction;
++  if (last_x >= 0 && map == last_map && (x != last_x || y != last_y) && abs(x - last_x) + abs(y - last_y) <= 2) {
++    direction = abs(x - last_x) > abs(y - last_y) ? (x > last_x ? 1 : 3) : (y > last_y ? 2 : 0);
++  }
++  last_x = x, last_y = y, last_map = map;
++  Snapshot next = {.shown = 1, .map = map, .direction = direction};
++  uint32_t count = rd32(context + EVENT_COUNT), events = rd32(context + EVENTS);
++  if (count > MOST_EVENTS || !guest(events, count * 4)) count = 0;
++  for (uint32_t i = 0; i < count; i++) {  // The chests and the doors: the ground by them can be walked to, and they are counted.
++    uint32_t event = rd32(events + 4 * i);
++    if (!guest(event, EVENT_FLAG + 1)) continue;
++    uint32_t kind = rd8(event + EVENT_KIND);
++    int ex = rd8(event + EVENT_X), ey = rd8(event + EVENT_Y), on_layer = rd8(event + EVENT_LAYER);
++    if (kind == CHEST && ex < width && ey < height) {
++      uint32_t flag = rd8(event + EVENT_FLAG);
++      int open = (int)(rd32(context + CHESTS + flag / 32 * 4) >> (flag % 32) & 1), at_layer = on_layer < layers ? on_layer : 0;
++      keep_around(at_layer, ex, ey);
++      next.chests++, next.opened += open;
++      int cx = ex - x + HALF, cy = ey - y + HALF;
++      if (at_layer == layer && cx >= 0 && cx < SIDE && cy >= 0 && cy < SIDE) next.mark[cy * SIDE + cx] = open ? OPENED : CLOSED;
++    } else if (kind == DOOR && ex < width && ey < height) {
++      for (int l = 0; l < layers; l++) keep_around(l, ex, ey);
++      int across = (int8_t)rd8(event + EVENT_WIDTH), down = (int8_t)rd8(event + EVENT_HEIGHT);
++      if (across < 1 || across > 8) across = 1;
++      if (down < 1 || down > 8) down = 1;
++      for (int dy = 0; dy < down; dy++) for (int dx = 0; dx < across; dx++) {
++        int cx = ex + dx - x + HALF, cy = ey + dy - y + HALF;
++        if (cx >= 0 && cx < SIDE && cy >= 0 && cy < SIDE && !next.mark[cy * SIDE + cx]) next.mark[cy * SIDE + cx] = DOORWAY;
++      }
++    }
++  }
++  for (int cy = 0; cy < SIDE; cy++) {
++    for (int cx = 0; cx < SIDE; cx++) {
++      int tx = x + cx - HALF, ty = y + cy - HALF;
++      uint8_t shown = VOID;
++      if (tx >= 0 && ty >= 0 && tx < width && ty < height) {
++        int kind = known.kind[layer][ty * width + tx];
++        if (kind == BLOCKED) {  // Only where it borders the ground: the walls of what can be walked to.
++          for (int dy = -1; dy <= 1 && shown == VOID; dy++) for (int dx = -1; dx <= 1; dx++) if (is_kept(layer, tx + dx, ty + dy)) { shown = WALL; break; }
++        } else if (is_kept(layer, tx, ty)) shown = kind == STAIRS ? STEPS : kind == SAVE ? SAVING : kind == EXIT ? EXITS : FLOOR;
++      }
++      next.tile[cy * SIDE + cx] = shown;
++    }
++  }
++  if (new_map) fprintf(stderr, "minimap: map %d, %dx%d tiles, %d layer(s), chests %d of %d open, player at %d,%d on layer %d\n", map, width, height, layers, next.opened, next.chests, x, y, layer);
++  pthread_mutex_lock(&lock);
++  if (!shared.shown || shared.map != next.map || shared.direction != next.direction || shared.chests != next.chests || shared.opened != next.opened || memcmp(shared.tile, next.tile, sizeof next.tile) || memcmp(shared.mark, next.mark, sizeof next.mark)) {
++    shared = next;
++    shared_version++;
++  }
++  pthread_mutex_unlock(&lock);
++}
++
++// Letters 3 x 5: the digits and the bar.
++static const char *const glyphs[11][5] = {
++  {"###", "# #", "# #", "# #", "###"}, {" # ", "## ", " # ", " # ", "###"}, {"###", "  #", "###", "#  ", "###"}, {"###", "  #", "###", "  #", "###"},
++  {"# #", "# #", "###", "  #", "  #"}, {"###", "#  ", "###", "  #", "###"}, {"###", "#  ", "###", "# #", "###"}, {"###", "  #", "  #", "  #", "  #"},
++  {"###", "# #", "###", "# #", "###"}, {"###", "# #", "###", "  #", "###"}, {"  #", "  #", " # ", "#  ", "#  "}};
++
++// The look of the Pixel Remaster's: a parchment frame, a sepia map with soft edges, a red arrow and a yellow triangle for the ways out.
++#define RGB(r, g, b) (0xff000000u | (uint32_t)(b) << 16 | (uint32_t)(g) << 8 | (uint32_t)(r))
++#define FRAME_OUT RGB(64, 50, 36)
++#define FRAME RGB(240, 230, 202)
++#define FRAME_IN RGB(150, 122, 86)
++#define TEXT_COLOR RGB(92, 64, 36)
++#define CHEST_CLOSED RGB(246, 196, 40)
++#define CHEST_OPEN RGB(150, 120, 70)
++#define CHEST_EDGE RGB(90, 50, 20)
++#define HERE RGB(224, 28, 28)
++#define HERE_EDGE RGB(255, 235, 220)
++#define WAY RGB(255, 216, 40)
++#define WAY_EDGE RGB(110, 80, 10)
++static const uint8_t colors[6][3] = {  // By what a tile is: void, wall, floor, steps, save point, way out.
++  {128, 116, 96}, {104, 78, 52}, {206, 188, 150}, {190, 156, 104}, {150, 190, 120}, {206, 188, 150}};
++
++typedef struct { uint32_t *pixels; int width, height; } Canvas;
++
++static void fill(Canvas *c, int x, int y, int width, int height, uint32_t color) {
++  for (int j = y < 0 ? 0 : y; j < y + height && j < c->height; j++) for (int i = x < 0 ? 0 : x; i < x + width && i < c->width; i++) c->pixels[j * c->width + i] = color;
++}
++
++static int text_width(const char *text, int scale) { return (int)strlen(text) * 4 * scale - scale; }
++
++static void write_text(Canvas *c, int x, int y, const char *text, int scale) {
++  for (; *text; text++, x += 4 * scale) {
++    int glyph = *text == '/' ? 10 : *text - '0';
++    if (glyph < 0 || glyph > 10) continue;
++    for (int row = 0; row < 5; row++) for (int column = 0; column < 3; column++) if (glyphs[glyph][row][column] == '#') fill(c, x + column * scale, y + row * scale, scale, scale, TEXT_COLOR);
++  }
++}
++
++// A triangle pointing in a direction (0 up, 1 right, 2 down, 3 left), `radius` pixels from its middle to its tip.
++static void triangle(Canvas *c, float cx, float cy, float radius, int direction, uint32_t color) {
++  int reach = (int)(radius * 1.2f) + 1;
++  for (int j = -reach; j <= reach; j++) {
++    for (int i = -reach; i <= reach; i++) {
++      float wx = ((float)i + 0.5f) / radius, wy = ((float)j + 0.5f) / radius, x = direction == 0 ? wx : direction == 1 ? wy : direction == 2 ? -wx : -wy;
++      float y = direction == 0 ? wy : direction == 1 ? -wx : direction == 2 ? -wy : wx;
++      if (y < -1 || y > 0.8f || x > 0.9f * (y + 1) / 1.8f || x < -0.9f * (y + 1) / 1.8f) continue;
++      int px = (int)cx + i, py = (int)cy + j;
++      if (px >= 0 && py >= 0 && px < c->width && py < c->height) c->pixels[py * c->width + px] = color;
++    }
++  }
++}
++
++static int most(int a, int b) { return a > b ? a : b; }
++static int least(int a, int b) { return a < b ? a : b; }
++
++// What a point of the map looks like: the colors of the four tiles around it, mixed by how near each is, so that edges are soft.
++static uint32_t ground(const Snapshot *s, int cell, int px, int py) {
++  float u = ((float)px + 0.5f) / (float)cell - 0.5f, v = ((float)py + 0.5f) / (float)cell - 0.5f;
++  int i0 = (int)(u < 0 ? u - 1 : u), j0 = (int)(v < 0 ? v - 1 : v);
++  float fu = u - (float)i0, fv = v - (float)j0;
++  fu = fu * fu * (3 - 2 * fu), fv = fv * fv * (3 - 2 * fv);
++  float sum[3] = {0, 0, 0};
++  for (int n = 0; n < 4; n++) {
++    int i = least(SIDE - 1, most(0, i0 + (n & 1))), j = least(SIDE - 1, most(0, j0 + (n >> 1)));
++    float weight = ((n & 1) ? fu : 1 - fu) * ((n >> 1) ? fv : 1 - fv);
++    int tile = s->tile[j * SIDE + i];
++    for (int k = 0; k < 3; k++) sum[k] += weight * colors[tile][k];
++  }
++  return RGB((int)(sum[0] + 0.5f), (int)(sum[1] + 0.5f), (int)(sum[2] + 0.5f));
++}
++
++int minimap_picture(int width, int height, int x0, int y0, int x1, int y1, OptionsPicture *out) {
++  static Canvas c;
++  static unsigned built, version_made;
++  static int made_for[3];
++  int game_height = y1 - y0;
++  pthread_mutex_lock(&lock);
++  if (!shared.shown || game_height < 240 || x1 - x0 < 320) { pthread_mutex_unlock(&lock); return 0; }
++  int cell = most(4, game_height * 26 / 100 / SIDE), margin = game_height / 40, unit = most(1, game_height / 300), border = 4 * unit, scale = most(2, game_height / 240);
++  char count[16];
++  snprintf(count, sizeof count, "%d/%d", shared.opened, shared.chests);
++  int icon = scale * 5, strip = shared.chests ? 5 * scale + 2 * scale : 0, text_total = shared.chests ? icon + 2 * scale + text_width(count, scale) : 0;
++  int map_size = SIDE * cell, panel_w = most(map_size, text_total + 2 * scale) + 2 * border, panel_h = map_size + strip + 2 * border;
++  int x = x1 - margin - panel_w, y = y0 + margin;
++  if (x < 0 || y < 0 || x + panel_w > width || y + panel_h > height) { pthread_mutex_unlock(&lock); return 0; }
++  int made_now[3] = {panel_w, panel_h, cell};
++  if (version_made != shared_version || memcmp(made_for, made_now, sizeof made_now) || c.width != panel_w || c.height != panel_h) {
++    uint32_t *larger = realloc(c.pixels, (size_t)panel_w * (size_t)panel_h * 4);
++    if (!larger) { pthread_mutex_unlock(&lock); return 0; }
++    c.pixels = larger, c.width = panel_w, c.height = panel_h;
++    fill(&c, 0, 0, panel_w, panel_h, FRAME);  // The frame, with its lines.
++    fill(&c, 0, 0, panel_w, unit, FRAME_OUT), fill(&c, 0, panel_h - unit, panel_w, unit, FRAME_OUT);
++    fill(&c, 0, 0, unit, panel_h, FRAME_OUT), fill(&c, panel_w - unit, 0, unit, panel_h, FRAME_OUT);
++    for (int j = 0; j < map_size; j++) for (int i = 0; i < map_size; i++) c.pixels[(border + j) * panel_w + border + i] = ground(&shared, cell, i, j);
++    for (int j = 0; j < SIDE; j++) {
++      for (int i = 0; i < SIDE; i++) {
++        int tile = shared.tile[j * SIDE + i], mark = shared.mark[j * SIDE + i];
++        float mx = (float)(border + i * cell) + (float)cell / 2, my = (float)(border + j * cell) + (float)cell / 2;
++        if (mark == DOORWAY || tile == EXITS) {
++          triangle(&c, mx, my + (float)cell * 0.1f, (float)cell * 0.62f, 0, WAY_EDGE);
++          triangle(&c, mx, my + (float)cell * 0.1f, (float)cell * 0.46f, 0, WAY);
++        } else if (mark) {
++          int size = most(3, cell * 7 / 10), left = border + i * cell + (cell - size) / 2, top = border + j * cell + (cell - size) / 2;
++          fill(&c, left - unit, top - unit, size + 2 * unit, size + 2 * unit, CHEST_EDGE);
++          fill(&c, left, top, size, size, mark == CLOSED ? CHEST_CLOSED : CHEST_OPEN);
++        }
++      }
++    }
++    float middle = (float)(border + HALF * cell) + (float)cell / 2;  // The player, in the middle, looking where they walk.
++    triangle(&c, middle, middle, (float)cell * 0.8f, shared.direction, HERE_EDGE);
++    triangle(&c, middle, middle, (float)cell * 0.62f, shared.direction, HERE);
++    if (shared.chests) {  // Under the map, on the frame.
++      int at = border + map_size + scale, left = border + scale;
++      fill(&c, left - unit, at - unit, icon + 2 * unit, icon + 2 * unit, CHEST_EDGE);
++      fill(&c, left, at, icon, icon, shared.opened == shared.chests ? CHEST_OPEN : CHEST_CLOSED);
++      write_text(&c, left + icon + 2 * scale, at, count, scale);
++    }
++    fill(&c, border - unit, border - unit, map_size + 2 * unit, unit, FRAME_IN), fill(&c, border - unit, border + map_size, map_size + 2 * unit, unit, FRAME_IN);
++    fill(&c, border - unit, border - unit, unit, map_size + 2 * unit, FRAME_IN), fill(&c, border + map_size, border - unit, unit, map_size + 2 * unit, FRAME_IN);
++    built++;
++    version_made = shared_version;
++    memcpy(made_for, made_now, sizeof made_now);
++  }
++  *out = (OptionsPicture){.pixels = c.pixels, .version = built, .x = x, .y = y, .width = panel_w, .height = panel_h, .rows = {{0, panel_h}, {0, 0}}};
++  pthread_mutex_unlock(&lock);
++  return 1;
++}
+diff --git a/recomp/runtime/minimap.h b/recomp/runtime/minimap.h
+new file mode 100644
+index 0000000..1263a11
+--- /dev/null
++++ b/recomp/runtime/minimap.h
+@@ -0,0 +1,12 @@
++// A minimap of the map the player is on, with the chests it has and those already opened: see minimap.c.
++#pragma once
++#include <stdint.h>
++#include "options.h"
++
++// The game's thread, once a frame, after the game has run it: reads the map the party is on. `game` is the game's context, and on
++// says whether the mod is on.
++void minimap_frame(uint32_t game, int on);
++// The drawing thread: what to lay over a window of this size, with the game's picture at x0,y0 - x1,y1 in it, or 0 for nothing.
++// As options_screen_picture does: the pixels are 0xAABBGGRR, last until the next call, and are the same while the version is. Only the first
++// pair of rows is used.
++int minimap_picture(int width, int height, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..8b64598
+index 0000000..dd6d17b
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,940 @@
+@@ -0,0 +1,944 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -2585,6 +2944,7 @@ index 0000000..8b64598
 +#include "cpu.h"
 +#include "crystals_dungeon.h"
 +#include "gx.h"
++#include "minimap.h"
 +#include "mods.h"
 +#include "options.h"
 +
@@ -3014,7 +3374,10 @@ index 0000000..8b64598
 +  return rd8(context + CAN_JOIN + character / 8) >> character % 8 & 1 ? flags : flags | STAYS;
 +}
 +
++// The game's context is where the sound manager is, less its offset in it.
++enum { SOUNDS_AT = 0x1de08 };
 +void mods_sounds_played(uint32_t sounds) {
++  minimap_frame(sounds - SOUNDS_AT, getenv("WII_RECOMP_MODS") && is_on("minimap"));
 +  party_button();
 +  play_music(sounds);
 +  see_bands();
@@ -3634,10 +3997,10 @@ index 0000000..f154a46
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..64cc9aa
+index 0000000..da09156
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,926 @@
+@@ -0,0 +1,941 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and blue.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -3658,7 +4021,7 @@ index 0000000..64cc9aa
 +
 +// Measured in the pixels the game's menus are made of: 400 by 228 to the screen.
 +enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, UNDER = 6, ROW = 14, CLOSER_ROW = 11, PADDING = 8, GAP = 2, LINE = 11 };
-+enum { LANGUAGE, FILTER, SATURATION, RESOLUTION, TEXT, VOLUME, FULL, ENCOUNTERS, CONTROLS, BESTIARY, BANDS, MUSIC, MODS, RESTART, CLOSE, ROWS };
++enum { LANGUAGE, FILTER, SATURATION, RESOLUTION, TEXT, VOLUME, FULL, ENCOUNTERS, MINIMAP, CONTROLS, BESTIARY, BANDS, MUSIC, MODS, RESTART, CLOSE, ROWS };
 +enum { PAGE_OPTIONS, PAGE_GROUPS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS, PAGE_TALES, PAGE_BESTIARY, PAGE_ENEMY, PAGE_BANDS, PAGE_BAND, PAGE_CATALOGS, PAGE_MUSIC };  // Groups: the kinds of mods.
 +enum { SOUND_MENU = 0, SOUND_REFUSED = 0x7d };  // The game's: the first as the hand moves, and to accept and go back.
 +enum { NO, YES, ANSWERS, ROWS_SEEN = 8, MOST_MODS = 64, MOD_NOTE_LINES = 3 };
@@ -3774,6 +4137,13 @@ index 0000000..64cc9aa
 +    int on = *parts[2] == '1';
 +    mods[mod_count++] = (Mod){.key = parts[0], .mod = parts[1], .group = parts[4], .label = parts[5], .note = parts[6], .on = on, .started_on = on, .live = *parts[3] == '1'};
 +  }
++}
++
++// The mod of the minimap, which has a row of its own, or 0 if the game wasn't started with a list of mods. Called with the lock held.
++static Mod *minimap_mod(void) {
++  if (mod_count < 0) read_mods();
++  for (int i = 0; i < mod_count; i++) if (!strcmp(mods[i].mod, "minimap")) return &mods[i];
++  return 0;
 +}
 +
 +// The first mod of a group, counted from 0, or the count of mods if there's no such group.
@@ -3937,6 +4307,12 @@ index 0000000..64cc9aa
 +    const Choice *next = &encounters[(mods_encounters() + way + ENCOUNTER_COUNT) % ENCOUNTER_COUNT];
 +    mods_choose_encounters(next->value);
 +    options_keep("encounters", next->word);
++  } else if (row == MINIMAP) {
++    Mod *mod = minimap_mod();
++    if (!mod) return;
++    mod->on = !mod->on;
++    options_keep(mod->key, mod->on ? "yes" : "no");
++    if (mod->live) mods_set(mod->mod, mod->on);
 +  } else if (row == FULL) full = !full;
 +}
 +
@@ -4234,7 +4610,7 @@ index 0000000..64cc9aa
 +}
 +
 +static const char *draw_options(Canvas *c) {
-+  static const char *const names[ROWS] = {"Language", "Filter", "Saturation", "Resolution", "High-Res Text", "Volume", "Full Screen", "Encounters", "Controls", "Bestiary", "Bands", "Music", "Mods", "Restart Game", "Close Game"};
++  static const char *const names[ROWS] = {"Language", "Filter", "Saturation", "Resolution", "High-Res Text", "Volume", "Full Screen", "Encounters", "Minimap", "Controls", "Bestiary", "Bands", "Music", "Mods", "Restart Game", "Close Game"};
 +  char text[64];
 +  for (int i = 0; i < ROWS; i++) {
 +    float y = (float)(PADDING + i * CLOSER_ROW) + 1;
@@ -4255,6 +4631,7 @@ index 0000000..64cc9aa
 +    } else if (i == VOLUME) snprintf(text, sizeof text, "%d %%", audio_volume()), bar_at(c, BAR_X, y + 3, (float)audio_volume() / MOST_VOLUME);
 +    else if (i == FULL) value = full ? "On" : "Off";
 +    else if (i == ENCOUNTERS) value = encounters[mods_encounters()].label;
++    else if (i == MINIMAP) value = !minimap_mod() ? "" : minimap_mod()->on ? "On" : "Off";
 +    else if (i == BANDS) band_count_text(text, sizeof text);
 +    else if (i == MODS) {
 +      int on = 0;
@@ -4275,6 +4652,7 @@ index 0000000..64cc9aa
 +  case VOLUME: return "Music and sound effects.";
 +  case FULL: return "F11 also changes it.";
 +  case ENCOUNTERS: return encounters[mods_encounters()].note;
++  case MINIMAP: return minimap_mod() ? "A map of the area at the top right, and the chests." : "Only when the game is started from the launcher.";
 +  case CONTROLS: return "Change the keys and the controller's buttons.";
 +  case BESTIARY: return bestiary_tales() ? "The enemies of each tale." : "The game hasn't read its enemies yet.";
 +  case BANDS: return band_list_rows() ? "The Bands your characters have learned." : "The game hasn't read its Bands yet.";

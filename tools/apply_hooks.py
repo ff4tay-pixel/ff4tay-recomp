@@ -290,6 +290,12 @@ for who, zero, mask in (16, 24, 29), (23, 25, 26):
     forget, keep = 'wr32((cpu.r[%d] + 1000), cpu.r[%d]);' % (who, zero), 'cpu.r[0] = cpu.r[%d] + (uint32_t)(-1);' % mask
     PATCHES[0x8008F548] += (forget, 'if (!mods_cover_stays()) ' + forget, 'uint32_t mods_cover_stays(void);',
                             keep, keep + ' cpu.r[0] |= mods_cover_stays();', 'uint32_t mods_cover_stays(void);')
+# 0x8008F874 and 0x8008FBB8: the charge in the Band's record, in the same two ways, for Adrenaline.
+for charge, record in (16, 3), (5, 22):
+    line = 'cpu.r[%d] = rd8((cpu.r[%d] + 194));' % (charge, record)
+    PATCHES[0x8008F548] += (line, 'cpu.r[%d] = skill_tree_charge(cpu.r[%d], rd8((cpu.r[%d] + 194)));' % (charge, record, record), 'uint32_t skill_tree_charge(uint32_t, uint32_t);')
+# 0x80095724: the first step of showing the damage of all the combatants (r28 = the battle), once each time, for Brace.
+PATCHES[0x800956DC] = ('L_80095724:;', 'L_80095724:; skill_tree_damage(cpu.r[28]);', 'void skill_tree_damage(uint32_t);')
 # 0x800917F0: the roll for a critical (r4 = the combatant, r31 = the chance, in 99ths), for Critical Up.
 PATCHES[0x80091780] = ('L_800917f0:;', 'L_800917f0:; cpu.r[31] += skill_tree_critical(cpu.r[4]);', 'uint32_t skill_tree_critical(uint32_t);')
 # 0x8008EF1C: the drop of an enemy (r31 = the combatant at first), and the percentages of the accessories: more drops and rarer ones.

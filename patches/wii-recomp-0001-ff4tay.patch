@@ -5296,10 +5296,10 @@ index ed3e855..d519930 100644
    if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
 diff --git a/recomp/runtime/skill_tree.c b/recomp/runtime/skill_tree.c
 new file mode 100644
-index 0000000..386f42f
+index 0000000..681d875
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.c
-@@ -0,0 +1,880 @@
+@@ -0,0 +1,918 @@
 +// Skill trees of the Bands. Each Band has nine nodes, chosen by what it does: its effect script is read as the game has it
 +// in memory. Its points are the average level of those who take part, and any node can be bought, for its own cost; they
 +// add up. What is bought is kept in skill_trees.txt, beside the options' file: it's apart from the saved games, and the
@@ -5331,11 +5331,11 @@ index 0000000..386f42f
 +               HEAL_CHANCE, DAMAGE_CHANCE, STRIKE_CHANCE, PLUS_STRIKE, TWIN_CHANCE, CURE_CHANCE, FIRE_CHANCE, THUNDER_CHANCE, ICE_CHANCE, LAST_CHANCE, SLOW_CHANCE, DEATH_CHANCE, STRONG_MAGIC,
 +               FIREBURST_CHANCE, COMET_CHANCE, X_DEATH, METEOR_CHANCE, ATTACK_WALTZ, SONG_WALTZ, STATUS_CHANCE, HOLD_CHANCE,
 +               IRON_DEATH, FINISHER_CHANCE, HOLY_FLARE, BREAK_CHANCE,
-+               FULL_POWER, LAST_STAND, STAGGER, TREASURE_UP, RARE_UP, ASTRA,
++               FULL_POWER, LAST_STAND, STAGGER, TREASURE_UP, RARE_UP, ASTRA, BRACE,
 +               // For each stat (Attack, Defense, Magic, Magic Defense): a Break and an Up.
 +               ATTACK_BREAK, DEFENSE_BREAK, MAGIC_BREAK, WARD_BREAK,
 +               ATTACK_UP, DEFENSE_UP, MAGIC_UP, WARD_UP, BULWARK, CRITICAL_UP, ENFIRE, ENBLIZZARD, ENTHUNDER, ENLIGHT,
-+               MP_COST, PLUS_MP, FAST_CHARGE, PLUS_CHARGE, MOMENTUM, PLUS_MOMENTUM, EFFECTS } Effect;
++               MP_COST, PLUS_MP, FAST_CHARGE, PLUS_CHARGE, ADRENALINE, MOMENTUM, PLUS_MOMENTUM, EFFECTS } Effect;
 +
 +static const struct { const char *label, *note; int cost; } effects[EFFECTS] = {
 +  [DAMAGE_UP] = {"Damage Up", "10 % more damage, but 10 % more MP.", 10},
@@ -5388,10 +5388,12 @@ index 0000000..386f42f
 +  [ENTHUNDER] = {"Enthunder", "Lightning does 25 % more until the battle ends, for enemies too.", 15},
 +  [ENLIGHT] = {"Enlight", "Holy does 25 % more until the battle ends, for enemies too.", 15},
 +  [ASTRA] = {"Astra", "Keeps the next ailment off each ally, for up to 2 turns.", 15},
++  [BRACE] = {"Brace", "Members take 15 % less damage while the Band charges.", 5},
 +  [MP_COST] = {"MP Cost", "10 % less MP.", 10},
 +  [PLUS_MP] = {"MP Cost", "10 % less MP.", 10},
 +  [FAST_CHARGE] = {"Fast Charge", "Charges 25 % faster.", 10},
 +  [PLUS_CHARGE] = {"Fast Charge", "Charges 25 % faster.", 10},
++  [ADRENALINE] = {"Adrenaline", "No charge time if a member is in critical HP when it's chosen.", 20},
 +  [MOMENTUM] = {"Momentum", "Next turn 25 % sooner for members.", 10},
 +  [PLUS_MOMENTUM] = {"Momentum", "Next turn 25 % sooner for members.", 10}};
 +
@@ -5423,7 +5425,7 @@ index 0000000..386f42f
 +enum { CHANCES = sizeof chances / sizeof chances[0] };
 +
 +// What was chosen by hand: the combat effects of some Bands.
-+enum { CROSS_SLASH = 2, PRIME = 21, ROCKET = 25, THUNDERSTORM = 38, DOUBLE_PRESSURE = 43, EFFECT_FORM = 55, TWIN_DRIVE = 71, GALE_RUSH = 16, MIRAGE_SONG = 64, SYLPH_PROTECTION = 72, CALCA_BRINA = 5, CALL_ME_QUEEN = 39, PETAL_WHIRLWIND = 78, TEMPTATION = 80 };
++enum { CROSS_SLASH = 2, PRIME = 21, ROCKET = 25, THUNDERSTORM = 38, DOUBLE_PRESSURE = 43, EFFECT_FORM = 55, TWIN_DRIVE = 71, FEAST = 19, PURE_WHITE = 35, ULTIMA_SPARK = 44, TWINCAST = 61, VIBRA_PRIME = 79, WEAPON = 81, GALE_RUSH = 16, MIRAGE_SONG = 64, SYLPH_PROTECTION = 72, CALCA_BRINA = 5, CALL_ME_QUEEN = 39, PETAL_WHIRLWIND = 78, TEMPTATION = 80 };
 +
 +typedef struct {
 +  char name[NAME_LETTERS];
@@ -5688,6 +5690,10 @@ index 0000000..386f42f
 +  {30, ENTHUNDER}, {33, ENTHUNDER}, {38, ENTHUNDER}, {54, ENLIGHT}, {61, ENLIGHT}, {62, ENLIGHT},
 +  {9, ENFIRE}, {9, ENBLIZZARD}, {9, ENTHUNDER}, {26, ENFIRE}, {26, ENBLIZZARD}, {26, ENTHUNDER}, {63, ENFIRE}, {63, ENBLIZZARD}, {63, ENTHUNDER}};
 +
++// The Bands with Brace, and the node it takes the place of.
++static const struct { uint8_t band, instead; } braced[] = {
++  {2, FULL_POWER}, {21, LAST_STAND}, {34, FULL_POWER}, {36, LAST_STAND}, {37, FULL_POWER}, {42, FULL_POWER}, {55, PLUS_MP}, {58, STAGGER}, {62, PLUS_MOMENTUM}, {68, LAST_STAND}};
++
 +// The nine nodes of a Band: what makes it stronger in what it does and its chances, then what every Band has, and
 +// whatever fills the rest.
 +static void choose(int number, Band *band, int script) {
@@ -5698,7 +5704,7 @@ index 0000000..386f42f
 +  if (kinds & HAS_HEALING) add(nodes, &count, HEALING_UP);
 +  if (number != CALCA_BRINA) {  // Its six chances leave no room for the second ones.
 +    if (kinds & HAS_DAMAGE) add(nodes, &count, PLUS_DAMAGE);
-+    if (kinds & HAS_HEALING) add(nodes, &count, PLUS_HEALING);
++    if (kinds & HAS_HEALING) add(nodes, &count, number == WEAPON ? ADRENALINE : PLUS_HEALING);
 +  }
 +  if (kinds & HAS_DAMAGE && band->members >= 4 && !(band->flags & LIMIT_BREAK)) add(nodes, &count, BREAK_LIMIT);
 +  // These two are all about weakening: the four Breaks.
@@ -5722,6 +5728,7 @@ index 0000000..386f42f
 +    static const uint8_t sharp[] = {13, 22, 31, 51, 73, 74, 79};  // Critical Up is only for some of them.
 +    for (int i = 0; i < (int)sizeof sharp; i++) if (number == sharp[i]) second = CRITICAL_UP;
 +    if (number == TWIN_DRIVE) second = BULWARK;
++    if (number == VIBRA_PRIME) first = ADRENALINE;
 +    // The two who steal: Edge gets more drops and Tsukinowa rarer ones. And another Band, as an exception.
 +    int edge = has_member(band, EDGE), tsukinowa = has_member(band, TSUKINOWA);
 +    if (edge && tsukinowa) first = TREASURE_UP, second = RARE_UP;
@@ -5744,14 +5751,18 @@ index 0000000..386f42f
 +    static const Effect others[] = {FULL_POWER, LAST_STAND, STAGGER};
 +    for (int i = 0, had = count; i < 3 && count == had; i++) add(nodes, &count, others[i]);
 +  }
-+  if (charge_with(number, 2) < charge_with(number, 1)) add(nodes, &count, PLUS_CHARGE);
++  // Adrenaline takes the place of the second Fast Charge in most of its Bands.
++  if (number == FEAST || number == ULTIMA_SPARK || number == EFFECT_FORM || number == TWINCAST || number == MIRAGE_SONG) add(nodes, &count, ADRENALINE);
++  else if (charge_with(number, 2) < charge_with(number, 1)) add(nodes, &count, PLUS_CHARGE);
 +  // Cecil and Yang can cover an ally: Bulwark is for some of their Bands.
-+  add(nodes, &count, number == DOUBLE_PRESSURE || number == EFFECT_FORM || number == SYLPH_PROTECTION ? BULWARK : PLUS_MOMENTUM);
++  add(nodes, &count, number == DOUBLE_PRESSURE || number == EFFECT_FORM || number == SYLPH_PROTECTION ? BULWARK : number == PURE_WHITE ? ADRENALINE : PLUS_MOMENTUM);
 +  // What is left in those that don't attack.
 +  if (number == GALE_RUSH || number == MIRAGE_SONG) add(nodes, &count, CRITICAL_UP);
 +  if (number == DOUBLE_PRESSURE) add(nodes, &count, ATTACK_UP), add(nodes, &count, MAGIC_UP);
 +  if (number == SYLPH_PROTECTION) add(nodes, &count, WARD_UP);
 +  if (kinds & HAS_DAMAGE) add(nodes, &count, FULL_POWER);
++  for (int i = 0; i < (int)(sizeof braced / sizeof *braced); i++)
++    for (int n = 0; n < count; n++) if (braced[i].band == number && nodes[n] == braced[i].instead) nodes[n] = BRACE;
 +  // In the order of the list of effects, so that those of a kind are together.
 +  for (int i = 1; i < count; i++) for (int j = i; j && nodes[j] < nodes[j - 1]; j--) { uint8_t swap = nodes[j]; nodes[j] = nodes[j - 1], nodes[j - 1] = swap; }
 +}
@@ -6065,13 +6076,31 @@ index 0000000..386f42f
 +
 +void skill_tree_battle(uint32_t battle) { battle_at = battle, scripts_at = 0, queued_actor = 0, field = 0, memset(timed, 0, sizeof timed); }  // The scripts come after the records.
 +
-+// The Band being done, if it has something bought, or -1.
-+static int band_now(uint32_t battle) {
-+  uint32_t leader = rd32(battle + LEADER);
++// The Band that its leader has chosen, if it has something bought, or -1.
++static int band_of(uint32_t leader) {
 +  if (!leader) return -1;
 +  uint32_t chosen = rd32(leader + CHOSEN_AT);
 +  int band = chosen < 8 ? (int)rd32(leader + CHOSEN + 4 * chosen) : -1;
 +  return band >= 0 && band < band_count && applied[band] ? band : -1;
++}
++
++static int band_now(uint32_t battle) { return band_of(rd32(battle + LEADER)); }  // The one being done.
++
++// The damage that waits for each combatant is about to be shown, and then taken from its HP: less of it for those with
++// Brace. From when the Band is chosen until it is over, they have the mark of its leader or of the others.
++void skill_tree_damage(uint32_t battle) {
++  enum { FLAGS = 0x9c, LEADS = 0x4000000, JOINS = 0x8000000, LED_BY = 0x3f8, LESS = 15 };
++  uint32_t first = battle == battle_at ? rd32(battle + COMBATANTS) : 0;
++  for (uint32_t i = 0; first && i < PARTY; i++) {
++    uint32_t who = first + i * COMBATANT_BYTES, flags = rd32(who + FLAGS);
++    int32_t change = (int32_t)rd32(who + PENDING);
++    if (!rd32(who) || change >= 0 || !(flags & (LEADS | JOINS))) continue;
++    int band = band_of(flags & LEADS ? who : rd32(who + LED_BY));
++    if (band < 0 || !has(band, BRACE) || member_of(band, rd32(who + WHO)) < 0) continue;
++    int32_t less = -(int32_t)scaled((uint32_t)-change, 100 - LESS);
++    wr32(who + PENDING, (uint32_t)less);
++    fprintf(stderr, "skill tree: brace of %u, %d is %d\n", (unsigned)rd32(who + WHO), (int)change, (int)less);
++  }
 +}
 +
 +// As the Band hits or casts: what comes after it is waiting for each member.
@@ -6096,6 +6125,15 @@ index 0000000..386f42f
 +    count += rd32(ally) && hp > 0 && (full ? hp >= most : hp <= most / 4) && member_of(band, rd32(ally + WHO)) >= 0;
 +  }
 +  return count;
++}
++
++// A Band has been chosen, and how long it charges is worked out from this number of its record.
++uint32_t skill_tree_charge(uint32_t record, uint32_t charge) {
++  uint32_t records = battle_at ? rd32(battle_at + BAND_RECORDS) : 0;
++  int band = records && record >= records ? (int)((record - records) / BAND_BYTES) : -1;
++  if (band < 0 || band >= band_count || !has(band, ADRENALINE) || !members_with(band, 0)) return charge;
++  fprintf(stderr, "skill tree: adrenaline, %s charges 0 and not %u\n", bands[band].name, (unsigned)charge);
++  return 0;
 +}
 +
 +// What a Band's damage is out of 100 at this moment, with its members as they are.

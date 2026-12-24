@@ -284,6 +284,12 @@ for function, who, zero in ((0x8008F1C0, 4, 5),  # The null action.
                             (0x800A9E80, 26, 29)):  # Action 0x42.
     reset = 'wr32((cpu.r[%d] + 844), cpu.r[%d]);' % (who, zero)
     PATCHES[function] = PATCHES.get(function, ()) + (reset, 'skill_tree_turn(cpu.r[%d]); ' % who + reset, 'void skill_tree_turn(uint32_t);')
+# 0x8008F638 and 0x8008F9E4: those who join a Band (r16 or r23) stop covering, in the two ways to start one; the leader doesn't.
+PATCHES[0x8008F548] = ()
+for who, zero, mask in (16, 24, 29), (23, 25, 26):
+    forget, keep = 'wr32((cpu.r[%d] + 1000), cpu.r[%d]);' % (who, zero), 'cpu.r[0] = cpu.r[%d] + (uint32_t)(-1);' % mask
+    PATCHES[0x8008F548] += (forget, 'if (!mods_cover_stays()) ' + forget, 'uint32_t mods_cover_stays(void);',
+                            keep, keep + ' cpu.r[0] |= mods_cover_stays();', 'uint32_t mods_cover_stays(void);')
 # 0x800917F0: the roll for a critical (r4 = the combatant, r31 = the chance, in 99ths), for Critical Up.
 PATCHES[0x80091780] = ('L_800917f0:;', 'L_800917f0:; cpu.r[31] += skill_tree_critical(cpu.r[4]);', 'uint32_t skill_tree_critical(uint32_t);')
 # 0x8008EF1C: the drop of an enemy (r31 = the combatant at first), and the percentages of the accessories: more drops and rarer ones.

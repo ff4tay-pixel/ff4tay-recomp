@@ -51,6 +51,8 @@ static const Mod mods[] = {
    L"The gauges of everyone, monsters too, wait while a character's command window is open, so the battle goes by turns. Changes the game's balance.", .live = 1},
   {L"Battle", L"mod_full_exp", L"full_exp", 0, L"Full EXP for everyone",
    L"Each character still standing gets all the experience of the battle, instead of a share. Levels go up faster.", .live = 1},
+  {L"Battle", L"mod_band_cover", L"band_cover", 0, L"Bug fix: Cover stays after a Band",
+   L"Cecil and Yang stop covering their ally when they join a Band chosen by someone else, though not when they choose it themselves. With this they go on covering.", .live = 1},
   {L"Commands", L"mod_piercing_sight", L"piercing_sight", 0, L"Piercing Sight works on bosses",
    L"Both its Dispel and its elemental weakness can work on bosses, with the usual chances. The Dispel spell works on them too. Changes the game's balance.", .live = 1},
   {L"Commands", L"mod_analyze", L"analyze", 0, L"Analyze works on bosses",

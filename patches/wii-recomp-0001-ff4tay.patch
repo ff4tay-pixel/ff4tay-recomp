@@ -2940,10 +2940,10 @@ index 0000000..1263a11
 +int minimap_picture(int width, int height, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..36a0cd3
+index 0000000..ceef8c3
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,955 @@
+@@ -0,0 +1,959 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -3426,6 +3426,10 @@ index 0000000..36a0cd3
 +uint32_t mods_turn_speed(uint32_t speed, uint32_t more) {
 +  return getenv("WII_RECOMP_MODS") && is_on("atb") ? (speed + more) >> 1 : speed;
 +}
++
++// Those who join a Band that another one chose stop covering their ally; the one who chose it, and whoever uses any other
++// command, don't. With the fix nobody does. It's the bit of who covers, to keep it in the mask of what is forgotten.
++uint32_t mods_cover_stays(void) { return getenv("WII_RECOMP_MODS") && is_on("band_cover") ? 0x20000 : 0; }
 +
 +// The gauges, of turns and of commands that charge, wait while the window of a character's commands is open.
 +enum { COMMANDS_OPEN = 0xaf8 };  // In the battle context.
@@ -5292,10 +5296,10 @@ index ed3e855..d519930 100644
    if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
 diff --git a/recomp/runtime/skill_tree.c b/recomp/runtime/skill_tree.c
 new file mode 100644
-index 0000000..f1e30c4
+index 0000000..386f42f
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.c
-@@ -0,0 +1,863 @@
+@@ -0,0 +1,880 @@
 +// Skill trees of the Bands. Each Band has nine nodes, chosen by what it does: its effect script is read as the game has it
 +// in memory. Its points are the average level of those who take part, and any node can be bought, for its own cost; they
 +// add up. What is bought is kept in skill_trees.txt, beside the options' file: it's apart from the saved games, and the
@@ -5330,8 +5334,7 @@ index 0000000..f1e30c4
 +               FULL_POWER, LAST_STAND, STAGGER, TREASURE_UP, RARE_UP, ASTRA,
 +               // For each stat (Attack, Defense, Magic, Magic Defense): a Break and an Up.
 +               ATTACK_BREAK, DEFENSE_BREAK, MAGIC_BREAK, WARD_BREAK,
-+               ATTACK_UP, DEFENSE_UP, MAGIC_UP, WARD_UP, CRITICAL_UP, ENFIRE, ENBLIZZARD, ENTHUNDER, ENLIGHT,
-+               SECOND_WIND, PLUS_WIND,
++               ATTACK_UP, DEFENSE_UP, MAGIC_UP, WARD_UP, BULWARK, CRITICAL_UP, ENFIRE, ENBLIZZARD, ENTHUNDER, ENLIGHT,
 +               MP_COST, PLUS_MP, FAST_CHARGE, PLUS_CHARGE, MOMENTUM, PLUS_MOMENTUM, EFFECTS } Effect;
 +
 +static const struct { const char *label, *note; int cost; } effects[EFFECTS] = {
@@ -5378,14 +5381,13 @@ index 0000000..f1e30c4
 +  [MAGIC_UP] = {"Magic Up", "After the Band, all allies get 25 % more Magic power for 2 turns.", 15},
 +  [WARD_BREAK] = {"M.Def Break", "Enemies hit lose 25 % of their Magic Defense for 2 turns.", 15},
 +  [WARD_UP] = {"M.Defense Up", "After the Band, all allies get 25 % more Magic Defense for 2 turns.", 15},
++  [BULWARK] = {"Bulwark", "Coverer and covered ally get 25 % more of both Defenses for 2 turns.", 15},
 +  [CRITICAL_UP] = {"Critical Up", "All allies get 20 % more critical chance for 2 turns.", 15},
 +  [ENFIRE] = {"Enfire", "Fire does 25 % more until the battle ends, for enemies too.", 15},
 +  [ENBLIZZARD] = {"Enblizzard", "Ice does 25 % more until the battle ends, for enemies too.", 15},
 +  [ENTHUNDER] = {"Enthunder", "Lightning does 25 % more until the battle ends, for enemies too.", 15},
 +  [ENLIGHT] = {"Enlight", "Holy does 25 % more until the battle ends, for enemies too.", 15},
 +  [ASTRA] = {"Astra", "Keeps the next ailment off each ally, for up to 2 turns.", 15},
-+  [SECOND_WIND] = {"Second Wind", "Members get back 10 % of their HP.", 10},
-+  [PLUS_WIND] = {"Second Wind", "Members get back 10 % of their HP.", 10},
 +  [MP_COST] = {"MP Cost", "10 % less MP.", 10},
 +  [PLUS_MP] = {"MP Cost", "10 % less MP.", 10},
 +  [FAST_CHARGE] = {"Fast Charge", "Charges 25 % faster.", 10},
@@ -5421,7 +5423,7 @@ index 0000000..f1e30c4
 +enum { CHANCES = sizeof chances / sizeof chances[0] };
 +
 +// What was chosen by hand: the combat effects of some Bands.
-+enum { CROSS_SLASH = 2, PRIME = 21, ROCKET = 25, THUNDERSTORM = 38, DOUBLE_PRESSURE = 43, CALCA_BRINA = 5, CALL_ME_QUEEN = 39, PETAL_WHIRLWIND = 78, TEMPTATION = 80 };
++enum { CROSS_SLASH = 2, PRIME = 21, ROCKET = 25, THUNDERSTORM = 38, DOUBLE_PRESSURE = 43, EFFECT_FORM = 55, TWIN_DRIVE = 71, GALE_RUSH = 16, MIRAGE_SONG = 64, SYLPH_PROTECTION = 72, CALCA_BRINA = 5, CALL_ME_QUEEN = 39, PETAL_WHIRLWIND = 78, TEMPTATION = 80 };
 +
 +typedef struct {
 +  char name[NAME_LETTERS];
@@ -5523,11 +5525,26 @@ index 0000000..f1e30c4
 +  return waiting;
 +}
 +
-+// The Breaks or Ups that a Band has, on a combatant.
++// Is this a member of the Band who covers an ally, or the ally one of them covers?
++static int member_of(int band, uint32_t who);
++static int guarded(int band, uint32_t who) {
++  enum { FLAGS = 0x9c, COVERING = 0x20000, COVERED = 0x3e8 };
++  uint32_t first = rd32(battle_at + COMBATANTS);
++  for (uint32_t i = 0; first && i < PARTY; i++) {
++    uint32_t ally = first + i * COMBATANT_BYTES;
++    if (!rd32(ally) || (int32_t)rd32(ally + HP) <= 0 || member_of(band, rd32(ally + WHO)) < 0) continue;
++    if (rd32(ally + FLAGS) & COVERING && rd32(ally + COVERED) && (ally == who || rd32(ally + COVERED) == who)) return 1;
++  }
++  return 0;
++}
++
++// The Breaks or Ups that a Band has, on a combatant. Bulwark adds up with the Ups of both Defenses.
 +static void change_stats(int band, uint32_t who, Effect base, int sign) {
++  int bulwark = base == ATTACK_UP && has(band, BULWARK) && guarded(band, who) ? stat_percent(band) : 0;
 +  static const uint32_t stats[4][2] = {{ATTACK, 0}, {DEFENSE, 0}, {INTELLECT, SPIRIT}, {MAGIC_DEFENSE, 0}};
 +  for (int s = 0; s < 4; s++) {
 +    int percent = has(band, (Effect)(base + s)) ? stat_percent(band) : 0;
++    if (s == 1 || s == 3) percent += bulwark;
 +    for (int i = 0; percent && i < 2; i++) if (stats[s][i]) change_stat(who, stats[s][i], sign * percent);
 +  }
 +  if (base == ATTACK_UP && has(band, CRITICAL_UP)) give(who, CRITICAL, stat_percent(band));
@@ -5700,8 +5717,11 @@ index 0000000..f1e30c4
 +    if (number == CROSS_SLASH) first = FULL_POWER, second = LAST_STAND, stat = 1;
 +    if (number == PRIME) first = LAST_STAND, second = STAGGER, stat = 0;
 +    if (number == ROCKET) first = STAGGER, second = FULL_POWER, stat = 1;
-+    // A Break for those that attack, in place of nodes that only fill, and Critical Up for all.
-+    if (has_support(band)) add(nodes, &count, (Effect)(ATTACK_BREAK + stat)), second = CRITICAL_UP;
++    // A Break for those that attack with one of the support, in place of nodes that only fill.
++    if (has_support(band)) add(nodes, &count, (Effect)(ATTACK_BREAK + stat));
++    static const uint8_t sharp[] = {13, 22, 31, 51, 73, 74, 79};  // Critical Up is only for some of them.
++    for (int i = 0; i < (int)sizeof sharp; i++) if (number == sharp[i]) second = CRITICAL_UP;
++    if (number == TWIN_DRIVE) second = BULWARK;
 +    // The two who steal: Edge gets more drops and Tsukinowa rarer ones. And another Band, as an exception.
 +    int edge = has_member(band, EDGE), tsukinowa = has_member(band, TSUKINOWA);
 +    if (edge && tsukinowa) first = TREASURE_UP, second = RARE_UP;
@@ -5725,9 +5745,13 @@ index 0000000..f1e30c4
 +    for (int i = 0, had = count; i < 3 && count == had; i++) add(nodes, &count, others[i]);
 +  }
 +  if (charge_with(number, 2) < charge_with(number, 1)) add(nodes, &count, PLUS_CHARGE);
-+  add(nodes, &count, PLUS_MOMENTUM);
-+  static const Effect rest[] = {SECOND_WIND, PLUS_WIND};
-+  for (int i = 0; i < 2; i++) add(nodes, &count, rest[i]);
++  // Cecil and Yang can cover an ally: Bulwark is for some of their Bands.
++  add(nodes, &count, number == DOUBLE_PRESSURE || number == EFFECT_FORM || number == SYLPH_PROTECTION ? BULWARK : PLUS_MOMENTUM);
++  // What is left in those that don't attack.
++  if (number == GALE_RUSH || number == MIRAGE_SONG) add(nodes, &count, CRITICAL_UP);
++  if (number == DOUBLE_PRESSURE) add(nodes, &count, ATTACK_UP), add(nodes, &count, MAGIC_UP);
++  if (number == SYLPH_PROTECTION) add(nodes, &count, WARD_UP);
++  if (kinds & HAS_DAMAGE) add(nodes, &count, FULL_POWER);
 +  // In the order of the list of effects, so that those of a kind are together.
 +  for (int i = 1; i < count; i++) for (int j = i; j && nodes[j] < nodes[j - 1]; j--) { uint8_t swap = nodes[j]; nodes[j] = nodes[j - 1], nodes[j - 1] = swap; }
 +}
@@ -5780,6 +5804,7 @@ index 0000000..f1e30c4
 +  else if (effect == MP_COST || effect == PLUS_MP) snprintf(text, room, "%d %% less MP.", power(band));
 +  else if (effect >= ATTACK_BREAK && effect <= WARD_BREAK)
 +    snprintf(text, room, "Enemies hit lose %d %% of their %s for %d turns.", stat_percent(band), stats[effect - ATTACK_BREAK], STAT_TURNS);
++  else if (effect == BULWARK) snprintf(text, room, "Coverer and covered ally get %d %% more of both Defenses for %d turns.", stat_percent(band), STAT_TURNS);
 +  else if (effect == CRITICAL_UP) snprintf(text, room, "All allies get %d %% more critical chance for %d turns.", stat_percent(band), STAT_TURNS);
 +  else if (effect >= ATTACK_UP && effect <= WARD_UP)
 +    snprintf(text, room, "All allies get %d %% more %s for %d turns.", stat_percent(band), stats[effect - ATTACK_UP], STAT_TURNS);
@@ -5965,7 +5990,10 @@ index 0000000..f1e30c4
 +    if (slot < PARTY) {
 +      place = ICONS_IN_ROW, x = hp_at - 5, y = 302 + 10 + 29 * (int8_t)rd8(ROW_OF + slot) + 13;
 +      if (!party_drawn || covered(x - 80, y - 12, x, y + 12)) continue;
-+    } else if (covered(2 * x - 16, 2 * y, 2 * x + 16, 2 * y + 24)) continue;
++    } else {
++      int top = 2 * y < 302 - 24 ? 2 * y : 302 - 24;  // They are drawn above the windows at the bottom, however low the feet are.
++      if (covered(2 * x - 16, top, 2 * x + 16, top + 24)) continue;
++    }
 +    StatIcon *icon = &icons[count++];
 +    *icon = (StatIcon){.x = x, .y = y, .place = (uint8_t)place, .up = timed[i].added > 0 || at == WARDED, .turns = (uint8_t)timed[i].left,
 +                       .stat = at == ATTACK ? STAT_ATTACK : at == DEFENSE ? STAT_DEFENSE : at == INTELLECT ? STAT_MAGIC : at == CRITICAL ? STAT_CRITICAL : at == WARDED ? STAT_ASTRA : STAT_WARD};
@@ -6048,17 +6076,9 @@ index 0000000..f1e30c4
 +
 +// As the Band hits or casts: what comes after it is waiting for each member.
 +static void expect_momentum(int band) {
-+  int after = has(band, MOMENTUM) || has(band, PLUS_MOMENTUM) || has(band, SECOND_WIND) || has(band, PLUS_WIND) || has(band, ASTRA);
++  int after = has(band, MOMENTUM) || has(band, PLUS_MOMENTUM) || has(band, ASTRA);
 +  for (int e = ATTACK_UP; e <= ENLIGHT; e++) after |= has(band, (Effect)e);
 +  if (after) momentum_band = band, momentum_left = (1u << bands[band].members) - 1;
-+}
-+
-+static void give_back_hp(uint32_t actor, int percent) {
-+  int32_t value = (int32_t)rd32(actor + HP), top = (int32_t)rd32(actor + MOST_HP);
-+  if (!percent || value >= top || value <= 0) return;
-+  int32_t raised = value + top * percent / 100;
-+  wr32(actor + HP, (uint32_t)(raised < top ? raised : top));
-+  fprintf(stderr, "skill tree: HP %d to %d\n", (int)value, (int)rd32(actor + HP));
 +}
 +
 +static uint32_t powered(uint32_t multiplier, int percent) {
@@ -6078,6 +6098,11 @@ index 0000000..f1e30c4
 +  return count;
 +}
 +
++// What a Band's damage is out of 100 at this moment, with its members as they are.
++static int damage_now(int band) {
++  return damage_percent(band) + (has(band, FULL_POWER) ? 5 * members_with(band, 1) : 0) + (has(band, LAST_STAND) ? 10 * members_with(band, 0) : 0);
++}
++
 +// What a hit does is changed once the game has worked it out: its power is a whole number of sixteenths, too coarse for
 +// this (Thunderstorm's is 1).
 +void skill_tree_hit(uint32_t battle, uint32_t actor, uint32_t target) {
@@ -6085,10 +6110,7 @@ index 0000000..f1e30c4
 +  hit_percent = 100;
 +  if (band < 0 || member_of(band, rd32(actor + WHO)) < 0) return;
 +  expect_momentum(band);
-+  int percent = damage_percent(band);
-+  if (has(band, FULL_POWER)) percent += 5 * members_with(band, 1);
-+  if (has(band, LAST_STAND)) percent += 10 * members_with(band, 0);
-+  hit_percent = percent;
++  hit_percent = damage_now(band);
 +}
 +
 +void skill_tree_after(uint32_t battle, uint32_t actor, uint32_t target, uint32_t pending) {
@@ -6123,7 +6145,7 @@ index 0000000..f1e30c4
 +  uint32_t spell = rd32(actor + SPELL);
 +  if (!heals(spell) && !hurts(spell)) return;
 +  queued_actor = actor, queued_multiplier = rd32(actor + MULTIPLIER), queued_depth = (int32_t)rd32(actor + DEPTH);
-+  wr32(actor + MULTIPLIER, powered(queued_multiplier, heals(spell) ? healing_percent(band) : damage_percent(band)));
++  wr32(actor + MULTIPLIER, powered(queued_multiplier, heals(spell) ? healing_percent(band) : damage_now(band)));
 +  fprintf(stderr, "skill tree: %s, queued spell %u, multiplier %u/16\n", bands[band].name, (unsigned)spell, (unsigned)rd32(actor + MULTIPLIER));
 +}
 +
@@ -6133,7 +6155,7 @@ index 0000000..f1e30c4
 +  if (band < 0 || member_of(band, rd32(actor + WHO)) < 0) return;
 +  expect_momentum(band);
 +  uint32_t spell = rd32(actor + SPELL);
-+  if (heals(spell) || hurts(spell)) wr32(actor + MULTIPLIER, powered(rd32(actor + MULTIPLIER), heals(spell) ? healing_percent(band) : damage_percent(band)));
++  if (heals(spell) || hurts(spell)) wr32(actor + MULTIPLIER, powered(rd32(actor + MULTIPLIER), heals(spell) ? healing_percent(band) : damage_now(band)));
 +  fprintf(stderr, "skill tree: %s, spell %u of %u, multiplier %u/16\n", bands[band].name, (unsigned)spell, (unsigned)rd32(actor + WHO), (unsigned)rd32(actor + MULTIPLIER));
 +}
 +
@@ -6153,7 +6175,6 @@ index 0000000..f1e30c4
 +  if (member < 0 || !(momentum_left >> member & 1)) return speed;
 +  if (momentum_left == (1u << bands[momentum_band].members) - 1) raise_others(momentum_band), start_field(momentum_band);
 +  momentum_left &= ~(1u << member);
-+  give_back_hp(actor, (has(momentum_band, SECOND_WIND) ? 10 : 0) + (has(momentum_band, PLUS_WIND) ? 10 : 0));
 +  change_stats(momentum_band, actor, ATTACK_UP, 1);
 +  int sooner = (has(momentum_band, MOMENTUM) ? 25 : 0) + (has(momentum_band, PLUS_MOMENTUM) ? 25 : 0);
 +  fprintf(stderr, "skill tree: momentum for %u, %d %%\n", (unsigned)rd32(actor + WHO), sooner);

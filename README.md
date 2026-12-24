@@ -14,7 +14,7 @@ It plays the whole game, the DLC tales included, with sound and saving, and adds
   party setup, the two hidden Bands can be learned, auto battle with Minus, Ceodore's Challenge Dungeon restored, and
   no opening logos.
 - **Optional mods** (on or off in the launcher or F1): an ATB rebalance, time stops while you choose (CTB), full EXP
-  for everyone, Piercing Sight, Analyze, Bluff and Payback Wave work on bosses, Pressure and Illusions on all enemies,
+  for everyone, a fix so that Cover stays after a Band, Piercing Sight, Analyze, Bluff and Payback Wave work on bosses, Pressure and Illusions on all enemies,
   party setup with Minus and before Challenge Dungeons, Optimize takes everything off, a new Challenge Dungeon for
   The Crystals Part 3 made from unused maps, and descriptions that say what Bands, commands and spells really do.
 - **Spanish and Portuguese (Brazil)** translations, downloaded when you choose the language

@@ -3997,10 +3997,10 @@ index 0000000..f154a46
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..da09156
+index 0000000..8521e42
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,941 @@
+@@ -0,0 +1,990 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and blue.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -4020,9 +4020,9 @@ index 0000000..da09156
 +#include "options.h"
 +
 +// Measured in the pixels the game's menus are made of: 400 by 228 to the screen.
-+enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, UNDER = 6, ROW = 14, CLOSER_ROW = 11, PADDING = 8, GAP = 2, LINE = 11 };
-+enum { LANGUAGE, FILTER, SATURATION, RESOLUTION, TEXT, VOLUME, FULL, ENCOUNTERS, MINIMAP, CONTROLS, BESTIARY, BANDS, MUSIC, MODS, RESTART, CLOSE, ROWS };
-+enum { PAGE_OPTIONS, PAGE_GROUPS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS, PAGE_TALES, PAGE_BESTIARY, PAGE_ENEMY, PAGE_BANDS, PAGE_BAND, PAGE_CATALOGS, PAGE_MUSIC };  // Groups: the kinds of mods.
++enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, UNDER = 6, ROW = 14, PADDING = 8, GAP = 2, LINE = 11 };
++enum { DISPLAY, GAME, EXTRAS, LANGUAGE, FILTER, SATURATION, RESOLUTION, TEXT, VOLUME, FULL, ENCOUNTERS, MINIMAP, CONTROLS, BESTIARY, BANDS, MUSIC, MODS, RESTART, CLOSE, ITEMS };
++enum { PAGE_OPTIONS, PAGE_GROUPS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS, PAGE_TALES, PAGE_BESTIARY, PAGE_ENEMY, PAGE_BANDS, PAGE_BAND, PAGE_CATALOGS, PAGE_MUSIC, PAGE_DISPLAY, PAGE_GAME, PAGE_EXTRAS };  // Groups: the kinds of mods.
 +enum { SOUND_MENU = 0, SOUND_REFUSED = 0x7d };  // The game's: the first as the hand moves, and to accept and go back.
 +enum { NO, YES, ANSWERS, ROWS_SEEN = 8, MOST_MODS = 64, MOD_NOTE_LINES = 3 };
 +enum { CELL = 24, CELLS = 21, SHEET = 512, LETTERS = 224, HAND = 36, STEP = 10, MOST_SATURATION = 200, MOST_VOLUME = 100 };
@@ -4053,6 +4053,17 @@ index 0000000..da09156
 +  {54, "Last Boss 1"}, {55, "Last Boss 2"}, {56, "Last Boss 3"}, {57, "Last Boss 4"}, {58, "Ending 1"}, {59, "Ending 2"}, {60, "Ending 3"},
 +  {45, "Ending 4"}, {62, "Rydia (short)"}, {63, "Damcyan (short)"}, {64, "Sorrow (short)"}, {65, "Town (short)"}};
 +enum { TRACK_COUNT = sizeof tracks / sizeof *tracks };
++
++// The menus, and the rows of each. A new option goes in one of them.
++static const int main_rows[] = {DISPLAY, VOLUME, LANGUAGE, CONTROLS, GAME, EXTRAS, RESTART, CLOSE};
++static const int display_rows[] = {FILTER, RESOLUTION, SATURATION, TEXT, FULL};
++static const int game_rows[] = {ENCOUNTERS, MINIMAP, MODS};
++static const int extras_rows[] = {BESTIARY, BANDS, MUSIC};
++typedef struct { int page; const char *title; const int *rows; int count; } Menu;
++#define MENU(page, title, rows) {page, title, rows, sizeof rows / sizeof *rows}
++static const Menu menus[] = {MENU(PAGE_OPTIONS, 0, main_rows), MENU(PAGE_DISPLAY, "Display", display_rows),
++                             MENU(PAGE_GAME, "Game", game_rows), MENU(PAGE_EXTRAS, "Extras", extras_rows)};
++enum { MENU_COUNT = sizeof menus / sizeof *menus };
 +
 +static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 +static int shown, page, row, first_row, full, scale, restart_wanted, close_wanted;
@@ -4260,6 +4271,14 @@ index 0000000..da09156
 +
 +// Called with the lock held.
 +static int page_rows(void);
++static const Menu *menu_of(int which) {
++  for (int i = 0; i < MENU_COUNT; i++) if (menus[i].page == which) return &menus[i];
++  return 0;
++}
++static int item_of_row(void) {  // The one under the hand, or -1 outside the menus.
++  const Menu *menu = menu_of(page);
++  return menu ? menu->rows[row] : -1;
++}
 +static void change(int way) {
 +  char word[16];
 +  if (page == PAGE_TALES || page == PAGE_CATALOGS) return;
@@ -4281,39 +4300,40 @@ index 0000000..da09156
 +    if (mod->live) mods_set(mod->mod, mod->on);
 +    return;
 +  }
-+  if (row == LANGUAGE) {
++  int item = item_of_row();
++  if (item == LANGUAGE) {
 +    language = (language + way + LANGUAGE_COUNT) % LANGUAGE_COUNT;
 +    options_keep("language", languages[language].word);
-+  } else if (row == FILTER) {
++  } else if (item == FILTER) {
 +    const Choice *next = &filters[(filter_index() + way + FILTER_COUNT) % FILTER_COUNT];
 +    gx_choose_pixel_filter(next->value);
 +    options_keep("filter", next->word);
-+  } else if (row == SATURATION) {
++  } else if (item == SATURATION) {
 +    gx_choose_saturation(stepped(gx_saturation(), way, MOST_SATURATION));
 +    snprintf(word, sizeof word, "%d", gx_saturation());
 +    options_keep("saturation", word);
-+  } else if (row == RESOLUTION) {
++  } else if (item == RESOLUTION) {
 +    scale = (scale - 1 + way + SCALE_COUNT) % SCALE_COUNT + 1;
 +    snprintf(word, sizeof word, "%d", scale);
 +    options_keep("resolution", word);
-+  } else if (row == TEXT) {
++  } else if (item == TEXT) {
 +    hd_text = !hd_text;
 +    options_keep("hd_text", hd_text ? "yes" : "no");
-+  } else if (row == VOLUME) {
++  } else if (item == VOLUME) {
 +    audio_set_volume(stepped(audio_volume(), way, MOST_VOLUME));
 +    snprintf(word, sizeof word, "%d", audio_volume());
 +    options_keep("volume", word);
-+  } else if (row == ENCOUNTERS) {
++  } else if (item == ENCOUNTERS) {
 +    const Choice *next = &encounters[(mods_encounters() + way + ENCOUNTER_COUNT) % ENCOUNTER_COUNT];
 +    mods_choose_encounters(next->value);
 +    options_keep("encounters", next->word);
-+  } else if (row == MINIMAP) {
++  } else if (item == MINIMAP) {
 +    Mod *mod = minimap_mod();
 +    if (!mod) return;
 +    mod->on = !mod->on;
 +    options_keep(mod->key, mod->on ? "yes" : "no");
 +    if (mod->live) mods_set(mod->mod, mod->on);
-+  } else if (row == FULL) full = !full;
++  } else if (item == FULL) full = !full;
 +}
 +
 +// Home has no row: the game never gets it.
@@ -4321,7 +4341,7 @@ index 0000000..da09156
 +static KeyControl control_of(int at) { return (KeyControl)(at >= KEY_HOME ? at + 1 : at); }
 +static int page_rows(void) {
 +  switch (page) {
-+  case PAGE_OPTIONS: return ROWS;
++  case PAGE_OPTIONS: case PAGE_DISPLAY: case PAGE_GAME: case PAGE_EXTRAS: return menu_of(page)->count;
 +  case PAGE_GROUPS: return group_count();
 +  case PAGE_MODS: return group_start(group + 1) - group_start(group);
 +  case PAGE_CONTROLS: return CONTROL_ROWS;
@@ -4334,18 +4354,25 @@ index 0000000..da09156
 +  default: return ANSWERS;
 +  }
 +}
-+static int most_seen(void) { return page == PAGE_OPTIONS ? ROWS : ROWS_SEEN; }
-+
 +static void go_to(int new_page, int new_row) { page = new_page, row = new_row, first_row = 0; }
 +
 +static int asks(void) { return page == PAGE_RESTART || page == PAGE_CLOSE; }
-+static int row_of_page(void) { return page == PAGE_GROUPS ? MODS : page == PAGE_CONTROLS ? CONTROLS : page == PAGE_TALES ? BESTIARY : page == PAGE_BANDS ? BANDS : page == PAGE_MUSIC ? MUSIC : page == PAGE_RESTART ? RESTART : CLOSE; }
++// Back to the menu that opens this one, with the hand where it was.
++static void go_back(void) {
++  int item = page == PAGE_DISPLAY ? DISPLAY : page == PAGE_GAME ? GAME : page == PAGE_EXTRAS ? EXTRAS : page == PAGE_GROUPS ? MODS :
++             page == PAGE_CONTROLS ? CONTROLS : page == PAGE_TALES ? BESTIARY : page == PAGE_BANDS ? BANDS : page == PAGE_MUSIC ? MUSIC :
++             page == PAGE_RESTART ? RESTART : CLOSE;
++  for (int m = 0; m < MENU_COUNT; m++)
++    for (int i = 0; i < menus[m].count; i++)
++      if (menus[m].rows[i] == item) { go_to(menus[m].page, i); return; }
++}
 +
 +// What the A button has nothing to show for.
 +static int refused(void) {
 +  BestiaryEnemy unused;
 +  Band unused_band;
-+  if (page == PAGE_OPTIONS) return (row == MODS && !mod_count) || (row == BESTIARY && !bestiary_tales()) || (row == BANDS && !band_list_rows());
++  int item = item_of_row();
++  if (item >= 0) return (item == MODS && !mod_count) || (item == BESTIARY && !bestiary_tales()) || (item == BANDS && !band_list_rows());
 +  if (page == PAGE_CATALOGS) return row == CATALOG_BESTIARY ? !bestiary_tales() : !band_list_rows();
 +  if (page == PAGE_BANDS) return !band_list_row(row, &unused_band);
 +  return page == PAGE_BESTIARY && !bestiary_row(row, &unused);
@@ -4358,29 +4385,35 @@ index 0000000..da09156
 +
 +static void accept(void) {
 +  if (refused() || page == PAGE_ENEMY || page == PAGE_BAND) return;
-+  if (page == PAGE_OPTIONS && row == MODS) go_to(PAGE_GROUPS, 0);
-+  else if (page == PAGE_OPTIONS && row == BESTIARY) go_to(PAGE_TALES, bestiary_playing());
++  int item = item_of_row();
++  if (item == DISPLAY) go_to(PAGE_DISPLAY, 0);
++  else if (item == GAME) go_to(PAGE_GAME, 0);
++  else if (item == EXTRAS) go_to(PAGE_EXTRAS, 0);
++  else if (item == MODS) go_to(PAGE_GROUPS, 0);
++  else if (item == BESTIARY) go_to(PAGE_TALES, bestiary_playing());
 +  else if (page == PAGE_CATALOGS && row == CATALOG_BESTIARY) go_to(PAGE_TALES, bestiary_playing());
 +  else if (page == PAGE_CATALOGS) go_to(PAGE_BANDS, 0);
-+  else if (page == PAGE_OPTIONS && row == BANDS) go_to(PAGE_BANDS, 0);
++  else if (item == BANDS) go_to(PAGE_BANDS, 0);
 +  else if (page == PAGE_BANDS) band = row, go_to(PAGE_BAND, 0);
-+  else if (page == PAGE_OPTIONS && row == MUSIC) go_to(PAGE_MUSIC, track_playing() < 0 ? 0 : track_playing());
++  else if (item == MUSIC) go_to(PAGE_MUSIC, track_playing() < 0 ? 0 : track_playing());
 +  else if (page == PAGE_MUSIC) mods_music(track_playing() == row ? MUSIC_NONE : tracks[row].number);
 +  else if (page == PAGE_TALES) tale = row, bestiary_show(tale), go_to(PAGE_BESTIARY, 0);
 +  else if (page == PAGE_BESTIARY) enemy = bestiary_first(row), go_to(PAGE_ENEMY, 0);
 +  else if (page == PAGE_GROUPS) group = row, go_to(PAGE_MODS, 0);
-+  else if (page == PAGE_OPTIONS && row == CONTROLS) go_to(PAGE_CONTROLS, 0), on_pad = 0;
++  else if (item == CONTROLS) go_to(PAGE_CONTROLS, 0), on_pad = 0;
 +  else if (page == PAGE_CONTROLS && row == CONTROLS_BACK) controllers_change_back();
 +  else if (page == PAGE_CONTROLS) waiting_for = on_pad ? OPTIONS_WAIT_PAD : OPTIONS_WAIT_KEY, waiting_until = 0;
-+  else if (page == PAGE_OPTIONS && row == RESTART) go_to(PAGE_RESTART, NO);
-+  else if (page == PAGE_OPTIONS && row == CLOSE) go_to(PAGE_CLOSE, NO);
++  else if (item == RESTART) go_to(PAGE_RESTART, NO);
++  else if (item == CLOSE) go_to(PAGE_CLOSE, NO);
 +  else if (asks() && row == YES) {
 +    if (page == PAGE_RESTART) restart_wanted = 1;
 +    else close_wanted = 1;
 +    close_screen();
-+  } else if (asks()) go_to(PAGE_OPTIONS, row_of_page());
++  } else if (asks()) go_back();
 +  else change(1);
 +}
++
++static int adjusts(int item) { return item >= LANGUAGE && item <= MINIMAP; }  // Left and right change it.
 +
 +int options_screen_press(uint32_t button, int fullscreen) {
 +  pthread_mutex_lock(&lock);
@@ -4388,7 +4421,7 @@ index 0000000..da09156
 +    full = fullscreen;
 +    int rows = page_rows(), across = (button & (BUTTON_LEFT | BUTTON_RIGHT)) && page != PAGE_GROUPS && page != PAGE_TALES && page != PAGE_CATALOGS;
 +    if ((button & BUTTON_A) && refused()) mods_play(SOUND_REFUSED);
-+    else if ((button & (BUTTON_A | BUTTON_B | BUTTON_UP | BUTTON_DOWN)) || (across && !asks() && (page != PAGE_OPTIONS || row < CONTROLS))) mods_play(SOUND_MENU);
++    else if ((button & (BUTTON_A | BUTTON_B | BUTTON_UP | BUTTON_DOWN)) || (across && !asks() && (!menu_of(page) || adjusts(item_of_row())))) mods_play(SOUND_MENU);
 +    if (button & BUTTON_B) {
 +      if (page == PAGE_OPTIONS || page == PAGE_CATALOGS) close_screen();
 +      else if (from_title && (page == PAGE_TALES || page == PAGE_BANDS)) go_to(PAGE_CATALOGS, page == PAGE_BANDS ? CATALOG_BANDS : CATALOG_BESTIARY);
@@ -4401,7 +4434,7 @@ index 0000000..da09156
 +      }
 +      else {
 +        if (page == PAGE_MUSIC) mods_music(MUSIC_OF_GAME);
-+        go_to(PAGE_OPTIONS, row_of_page());
++        go_back();
 +      }
 +    } else if ((page == PAGE_ENEMY || page == PAGE_BAND) && (button & (BUTTON_UP | BUTTON_DOWN))) change(button & BUTTON_UP ? -1 : 1);
 +    else if (button & BUTTON_UP) row = (row + rows - 1) % rows;
@@ -4410,7 +4443,7 @@ index 0000000..da09156
 +    else if ((button & (BUTTON_LEFT | BUTTON_RIGHT)) && page == PAGE_CONTROLS) on_pad = !on_pad;
 +    else if (across && !asks()) change(button & BUTTON_LEFT ? -1 : 1);
 +    if (row < first_row) first_row = row;
-+    if (row >= first_row + most_seen()) first_row = row - most_seen() + 1;
++    if (row >= first_row + ROWS_SEEN) first_row = row - ROWS_SEEN + 1;
 +    fullscreen = full;
 +    version++;
 +  }
@@ -4552,13 +4585,12 @@ index 0000000..da09156
 +
 +#define WHITE GRAY(0xff)
 +#define YELLOW 0xff00ffffu
-+enum { NAME_X = 28, VALUE_X = 120, BAR_X = 160, MOD_VALUE_X = 205, GROUP_VALUE_X = 160, MOD_WAITS_X = 235, NOTE_X = 10 };
++enum { NAME_X = 28, VALUE_X = 120, BAR_X = 160, MOD_VALUE_X = 205, GROUP_VALUE_X = 160, MOD_WAITS_X = 235, OPENS_X = 292, NOTE_X = 10 };
 +
-+static int heads(void) { return asks() || page == PAGE_CONTROLS || page == PAGE_MODS || page == PAGE_TALES || page == PAGE_BESTIARY || page == PAGE_ENEMY || page == PAGE_BANDS || page == PAGE_BAND || page == PAGE_CATALOGS || page == PAGE_MUSIC; }  // A line over the rows: the question, or names.
++static int heads(void) { return asks() || page == PAGE_CONTROLS || page == PAGE_MODS || page == PAGE_TALES || page == PAGE_BESTIARY || page == PAGE_ENEMY || page == PAGE_BANDS || page == PAGE_BAND || page == PAGE_CATALOGS || page == PAGE_MUSIC || page == PAGE_GROUPS || page == PAGE_DISPLAY || page == PAGE_GAME || page == PAGE_EXTRAS; }  // A line over the rows: the question, or names.
 +enum { ENEMY_LINES = 11, BAND_LINES = 11, BAND_NOTE_LINES = 2 };
-+static int rows_seen(void) { return page == PAGE_ENEMY ? ENEMY_LINES : page == PAGE_BAND ? BAND_LINES : page_rows() < most_seen() ? page_rows() : most_seen(); }
-+static int row_height(void) { return page == PAGE_OPTIONS ? CLOSER_ROW : ROW; }  // The options are many.
-+static int rows_height(void) { return (rows_seen() + heads()) * row_height() + 2 * PADDING; }
++static int rows_seen(void) { return page == PAGE_ENEMY ? ENEMY_LINES : page == PAGE_BAND ? BAND_LINES : page_rows() < ROWS_SEEN ? page_rows() : ROWS_SEEN; }
++static int rows_height(void) { return (rows_seen() + heads()) * ROW + 2 * PADDING; }
 +static int note_lines(void) { return page == PAGE_MODS ? MOD_NOTE_LINES : page == PAGE_BAND ? BAND_NOTE_LINES : 1; }
 +static int note_height(void) { return note_lines() * LINE + 13; }
 +
@@ -4609,41 +4641,56 @@ index 0000000..da09156
 +  return row == CATALOG_BESTIARY ? "The enemies of each tale." : "The Bands your characters have learned.";
 +}
 +
-+static const char *draw_options(Canvas *c) {
-+  static const char *const names[ROWS] = {"Language", "Filter", "Saturation", "Resolution", "High-Res Text", "Volume", "Full Screen", "Encounters", "Minimap", "Controls", "Bestiary", "Bands", "Music", "Mods", "Restart Game", "Close Game"};
++static int mod_waits(void) {
++  for (int m = 0; m < mod_count; m++) if (waits(&mods[m])) return 1;
++  return 0;
++}
++
++static const char *draw_menu(Canvas *c) {
++  static const char *const names[ITEMS] = {"Display", "Game", "Extras", "Language", "Filter", "Saturation", "Resolution", "High-Res Text", "Volume", "Full Screen", "Encounters", "Minimap", "Controls", "Bestiary", "Bands", "Music", "Mods", "Restart Game", "Close Game"};
++  const Menu *menu = menu_of(page);
 +  char text[64];
-+  for (int i = 0; i < ROWS; i++) {
-+    float y = (float)(PADDING + i * CLOSER_ROW) + 1;
++  if (menu->title) text_at(c, NOTE_X, PADDING + 2, menu->title, YELLOW);
++  for (int i = 0; i < menu->count; i++) {
++    int item = menu->rows[i], later = 0, opens = 0;
++    float y = (float)(PADDING + (i + heads()) * ROW) + 2;
 +    const char *value = text;
 +    uint32_t color = WHITE;
-+    text_at(c, NAME_X, y, names[i], WHITE);
-+    if (i == LANGUAGE) {
-+      value = languages[language].label;
-+      if (language != started_language) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
-+    } else if (i == FILTER) value = filters[filter_index()].label;
-+    else if (i == SATURATION) snprintf(text, sizeof text, "%d %%", gx_saturation()), bar_at(c, BAR_X, y + 3, (float)gx_saturation() / MOST_SATURATION);
-+    else if (i == RESOLUTION) {
-+      value = scales[scale - 1];
-+      if (scale_waits()) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
-+    } else if (i == TEXT) {
-+      value = hd_text ? "On" : "Off";
-+      if (hd_text != started_hd_text) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
-+    } else if (i == VOLUME) snprintf(text, sizeof text, "%d %%", audio_volume()), bar_at(c, BAR_X, y + 3, (float)audio_volume() / MOST_VOLUME);
-+    else if (i == FULL) value = full ? "On" : "Off";
-+    else if (i == ENCOUNTERS) value = encounters[mods_encounters()].label;
-+    else if (i == MINIMAP) value = !minimap_mod() ? "" : minimap_mod()->on ? "On" : "Off";
-+    else if (i == BANDS) band_count_text(text, sizeof text);
-+    else if (i == MODS) {
++    *text = 0;
++    text_at(c, NAME_X, y, names[item], WHITE);
++    switch (item) {
++    case DISPLAY: later = scale_waits() || hd_text != started_hd_text, opens = 1; break;
++    case GAME: later = mod_waits(), opens = 1; break;
++    case EXTRAS: case CONTROLS: opens = 1; break;
++    case LANGUAGE: value = languages[language].label, later = language != started_language; break;
++    case FILTER: value = filters[filter_index()].label; break;
++    case SATURATION: snprintf(text, sizeof text, "%d %%", gx_saturation()), bar_at(c, BAR_X, y + 3, (float)gx_saturation() / MOST_SATURATION); break;
++    case RESOLUTION: value = scales[scale - 1], later = scale_waits(); break;
++    case TEXT: value = hd_text ? "On" : "Off", later = hd_text != started_hd_text; break;
++    case VOLUME: snprintf(text, sizeof text, "%d %%", audio_volume()), bar_at(c, BAR_X, y + 3, (float)audio_volume() / MOST_VOLUME); break;
++    case FULL: value = full ? "On" : "Off"; break;
++    case ENCOUNTERS: value = encounters[mods_encounters()].label; break;
++    case MINIMAP: value = !minimap_mod() ? "" : minimap_mod()->on ? "On" : "Off"; break;
++    case BESTIARY: bestiary_count(text, sizeof text), opens = 1; break;
++    case BANDS: band_count_text(text, sizeof text), opens = 1; break;
++    case MUSIC: value = track_playing() < 0 ? "" : tracks[track_playing()].name, opens = 1; break;
++    case MODS: {
 +      int on = 0;
 +      for (int m = 0; m < mod_count; m++) on += mods[m].on;
 +      snprintf(text, sizeof text, "%d of %d on", on, mod_count);
-+    } else if (i == BESTIARY) bestiary_count(text, sizeof text);
-+    else if (i == MUSIC) value = track_playing() < 0 ? "" : tracks[track_playing()].name;
-+    else if (i == CLOSE || i == CONTROLS) value = "";
-+    else value = restart_needed() ? "To apply the changes" : "", color = YELLOW;
++      later = mod_waits(), opens = 1;
++      break;
++    }
++    case RESTART: value = restart_needed() ? "To apply the changes" : "", color = YELLOW; break;
++    }
 +    text_at(c, VALUE_X, y, value, color);
++    if (later) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
++    if (opens) text_at(c, OPENS_X, y, ">", WHITE);
 +  }
-+  switch (row) {
++  switch (item_of_row()) {
++  case DISPLAY: return "The picture: filter, size and colors.";
++  case GAME: return "Random battles, the minimap and the mods.";
++  case EXTRAS: return "The bestiary, the Bands and the music.";
 +  case LANGUAGE: return language != started_language ? "Changes when you restart the game." : "The language of the game.";
 +  case FILTER: return filters[filter_index()].note;
 +  case SATURATION: return "Strength of the colors. 100 % is the original.";
@@ -4666,14 +4713,16 @@ index 0000000..da09156
 +static const char *draw_groups(Canvas *c) {
 +  for (int i = 0; i < rows_seen(); i++) {
 +    int from = group_start(first_row + i), to = group_start(first_row + i + 1), on = 0, waiting = 0;
-+    float y = (float)(PADDING + i * ROW) + 2;
++    float y = (float)(PADDING + (i + 1) * ROW) + 2;
 +    char text[32];
 +    for (int m = from; m < to; m++) on += mods[m].on, waiting |= waits(&mods[m]);
 +    snprintf(text, sizeof text, "%d of %d on", on, to - from);
 +    text_at(c, NAME_X, y, mods[from].group, WHITE);
 +    text_at(c, GROUP_VALUE_X, y, text, WHITE);
 +    if (waiting) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
++    text_at(c, OPENS_X, y, ">", WHITE);
 +  }
++  text_at(c, NOTE_X, PADDING + 2, "Mods", YELLOW);
 +  return "A: See them.";
 +}
 +
@@ -4910,12 +4959,12 @@ index 0000000..da09156
 +  float under = (float)(rows_height() + GAP);
 +  window_at(c, 0, (float)rows_height());
 +  window_at(c, under, (float)note_height());
-+  const char *note = page == PAGE_OPTIONS ? draw_options(c) : page == PAGE_GROUPS ? draw_groups(c) : page == PAGE_MODS ? draw_mods(c) : page == PAGE_CONTROLS ? draw_controls(c) : page == PAGE_TALES ? draw_tales(c) : page == PAGE_BESTIARY ? draw_bestiary(c) : page == PAGE_ENEMY ? draw_enemy(c) : page == PAGE_BANDS ? draw_bands(c) : page == PAGE_BAND ? draw_band(c) : page == PAGE_CATALOGS ? draw_catalogs(c) : page == PAGE_MUSIC ? draw_music(c) : draw_question(c);
++  const char *note = menu_of(page) ? draw_menu(c) : page == PAGE_GROUPS ? draw_groups(c) : page == PAGE_MODS ? draw_mods(c) : page == PAGE_CONTROLS ? draw_controls(c) : page == PAGE_TALES ? draw_tales(c) : page == PAGE_BESTIARY ? draw_bestiary(c) : page == PAGE_ENEMY ? draw_enemy(c) : page == PAGE_BANDS ? draw_bands(c) : page == PAGE_BAND ? draw_band(c) : page == PAGE_CATALOGS ? draw_catalogs(c) : page == PAGE_MUSIC ? draw_music(c) : draw_question(c);
 +  note_at(c, NOTE_X, under + 7, WIDTH - 2 * NOTE_X - 45, note_lines(), note, page == PAGE_BAND ? GRAY(0xc0) : WHITE);
 +  text_at(c, WIDTH - NOTE_X - text_width(back), under + (float)note_height() - 17, back, YELLOW);
 +  if (page == PAGE_ENEMY || page == PAGE_BAND) return;
 +  float hand_x = page != PAGE_CONTROLS ? 10 : on_pad && row != CONTROLS_BACK ? PAD_X - 18 : KEY_X - 18;
-+  hand_at(c, hand_x, (float)(PADDING + (row - first_row + heads()) * row_height()) - (page == PAGE_OPTIONS ? 2 : 1));
++  hand_at(c, hand_x, (float)(PADDING + (row - first_row + heads()) * ROW) - 1);
 +}
 +
 +int options_screen_picture(int width, int height, OptionsPicture *out) {

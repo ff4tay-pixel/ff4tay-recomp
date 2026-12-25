@@ -2021,6 +2021,281 @@ index 0000000..54c38a5
 +  {2, {{506, 4, 24}, {507, 84, 60}}},
 +  {2, {{512, 16, 24}, {516, 88, 84}}},
 +};
+diff --git a/recomp/runtime/crystals_return.c b/recomp/runtime/crystals_return.c
+new file mode 100644
+index 0000000..907ba4e
+--- /dev/null
++++ b/recomp/runtime/crystals_return.c
+@@ -0,0 +1,251 @@
++// Back to the Blue Planet: the Crystal inside the Lunar Whale, in Part 2 of The Crystals, takes the party to the world map of Part 1.
++// The game only goes from Part 1 to Part 2 by starting the next tale. Between Parts 2, 3 and 4 it writes the whole game in a slot of its
++// own in memory, changes the tale and reads it again: this uses that way for 2 -> 1 and back. The story of each part uses the same flags,
++// chests and counters for other things, so those of Part 2 are taken out meanwhile and given back later.
++// The planet is as after the end of Part 1: its flags say that all has happened, and the scenes and battles of its story are off. What's
++// taken from its chests is remembered, also in the saved games. The Lunar Whale waits beside Baron: going in leads back to the moon.
++// A game saved there also keeps what belongs to the moon.
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "cpu.h"
++#include "crystals_return.h"
++#include "mods.h"
++
++enum { PART_1 = 9, PART_2 = 10, TALE_NOW = 30404 };  // The number of the tale is at r13 - TALE_NOW.
++enum { SLOTS_AT = 0x86498, SAVED_SLOTS = 30, CHANGE_SLOT = 31, USED = 0x30, SUM_BYTES = 0x1e80, SUM_AT = 0x37ff };
++enum { TALE_OF_SLOT = 0x85b5c + 0x38 };  // In system.bin, a byte for each saved game.
++// In a slot: flags, chests and counters, then the last maps, and where the ships are (8 of 5 bytes: map (2), direction, x, y).
++enum { STORY = 0x1d22, STORY_END = 0x1dae, FLAGS_1 = 0x1d26, FLAGS_1_BYTES = 64, SHIPS = 0x1e54, SHIP_BYTES = 5, SHIPS_END = SHIPS + 8 * SHIP_BYTES, FALCON = 2, LUNAR_WHALE = 3 };
++enum { RECORDS = 0x1844, RECORD_BYTES = 0x26c, MOST_LEVEL = 0x248, CHARACTERS = 40, FUSOYA = 10, GOLBEZ_THEN = 11, TOP = 99 };
++
++enum { TO_MOON = 551 };  // A map of Part 1, that of its end.
++static enum { STAYS, GOES, COMES_BACK } moving;
++static int visiting, landing;  // On the planet; back on the moon, until its map is there.
++static uint8_t moon[SHIPS_END - STORY];
++
++// The story of the planet as it was left, known since the first visit. In a saved game it goes after the skill trees, in the part
++// that the game leaves at zero and out of its sum: a mark, the bytes and their own sum.
++enum { ROOM = 0x3200, ROOM_MARK = 0x43525631 };
++static uint8_t planet[STORY_END - STORY];
++static int planet_known;
++// In one saved on the planet, what belongs to the moon goes next, in the same way.
++enum { MOON_ROOM = 0x3300, MOON_MARK = 0x43525632 };
++
++static void write_room(uint32_t at, uint32_t mark, const uint8_t *what, uint32_t size, int used) {
++  uint32_t sum = 0;
++  wr32(at, used ? mark : 0);
++  for (uint32_t i = 0; i < size; i++) wr8(at + 4 + i, used ? what[i] : 0), sum += used ? what[i] : 0;
++  wr32(at + 4 + size, sum);
++}
++static int read_room(uint32_t at, uint32_t mark, uint8_t *what, uint32_t size) {
++  uint32_t sum = 0;
++  for (uint32_t i = 0; i < size; i++) sum += what[i] = (uint8_t)rd8(at + 4 + i);
++  return rd32(at) == mark && rd32(at + 4 + size) == sum;
++}
++
++// The flags that the story of Part 1 leaves set. Any other would start something of it again.
++static const uint16_t happened[] = {111, 115, 120, 125, 127, 129, 130, 138, 140, 150, 151, 153, 154, 155, 157, 160, 161, 162, 165, 171, 181, 185, 211, 213, 215, 216, 218, 219, 220,
++  225, 226, 227, 230, 231, 250, 251, 252, 253, 254, 255, 256, 257, 265, 270, 271, 272, 280, 281, 282, 285, 286, 288, 290, 295, 296, 460, 462};
++
++static void finish_story(void) {
++  memset(planet, 0, FLAGS_1 - STORY + FLAGS_1_BYTES);
++  for (size_t i = 0; i < sizeof happened / sizeof *happened; i++) {  // Words of 32 flags, the first in the lowest bit.
++    uint32_t flag = happened[i];
++    planet[FLAGS_1 - STORY + flag / 32 * 4 + 3 - flag % 32 / 8] |= (uint8_t)(1u << flag % 8);
++  }
++}
++
++static uint32_t tale(void) { return rd32(cpu.r[13] - TALE_NOW); }
++
++uint32_t crystals_return_mode(uint32_t to, uint32_t from, uint32_t mode) {
++  moving = STAYS;
++  if (to == PART_1 && from == PART_2 && mods_crystals_return()) moving = GOES;
++  if (to == PART_2 && from == PART_1 && visiting) moving = COMES_BACK;
++  return moving == STAYS ? mode : 1;
++}
++
++// The saved game of Part 1 that has gone furthest, by its flags, for how the planet is. 0 if there's none.
++static uint32_t part_1_slot(uint32_t context) {
++  uint32_t best = 0;
++  int most = 0;
++  for (uint32_t i = 0; i < SAVED_SLOTS; i++) {
++    uint32_t slot = rd32(context + SLOTS_AT + 8 * i);
++    if (!slot || rd8(slot) != USED || rd8(context + TALE_OF_SLOT + i) != PART_1 || rd32(slot + MOON_ROOM) == MOON_MARK) continue;
++    int flags = 0;
++    for (uint32_t n = 0; n < FLAGS_1_BYTES; n++) for (uint32_t bits = rd8(slot + FLAGS_1 + n); bits; bits &= bits - 1) flags++;
++    if (flags > most) most = flags, best = slot;
++  }
++  return best;
++}
++
++void crystals_return_save(uint32_t slot) {
++  write_room(slot + ROOM, ROOM_MARK, planet, sizeof planet, planet_known);
++  write_room(slot + MOON_ROOM, MOON_MARK, moon, sizeof moon, visiting);
++}
++
++void crystals_return_slot(uint32_t context) {
++  if (moving == STAYS) return;
++  uint32_t slot = rd32(context + SLOTS_AT + 8 * CHANGE_SLOT);
++  if (!slot || rd8(slot) != USED) { fprintf(stderr, "mods: crystals_return: no slot for the change\n"); moving = STAYS; return; }
++  if (moving == GOES) {
++    static const uint8_t falcon[SHIP_BYTES] = {0, 1, 0, 107, 145}, whale[SHIP_BYTES] = {0, 1, 0, 110, 146};  // Beside Baron.
++    for (uint32_t i = 0; i < sizeof moon; i++) moon[i] = (uint8_t)rd8(slot + STORY + i);
++    uint32_t from = planet_known ? 0 : part_1_slot(context);  // The first time, the chests are those of a saved game of Part 1.
++    if (!planet_known) for (uint32_t i = 0; i < sizeof planet; i++) planet[i] = from ? (uint8_t)rd8(from + STORY + i) : 0;
++    const char *as = planet_known ? "as it was left" : from ? "with the chests of a saved game of Part 1" : "without a saved game of Part 1";
++    finish_story(), planet_known = 1;
++    for (uint32_t i = 0; i < sizeof planet; i++) wr8(slot + STORY + i, planet[i]);
++    for (uint32_t i = 0; i < SHIP_BYTES; i++) wr8(slot + SHIPS + FALCON * SHIP_BYTES + i, falcon[i]), wr8(slot + SHIPS + LUNAR_WHALE * SHIP_BYTES + i, whale[i]);
++    visiting = 1, landing = 0;
++    fprintf(stderr, "mods: crystals_return: to the Blue Planet, %s\n", as);
++  } else {
++    for (uint32_t i = 0; i < sizeof planet; i++) planet[i] = (uint8_t)rd8(slot + STORY + i);
++    for (uint32_t i = 0; i < sizeof moon; i++) wr8(slot + STORY + i, moon[i]);
++    visiting = 0, landing = 1;
++    fprintf(stderr, "mods: crystals_return: back to the moon\n");
++  }
++  crystals_return_save(slot);
++  uint32_t sum = 0;
++  for (uint32_t i = 1; i <= SUM_BYTES; i++) sum += rd8(slot + i);
++  wr8(slot + SUM_AT, (uint8_t)sum);
++}
++
++// Part 1 stops nearly everyone at level 50, and reading a game takes off the experience over that: here no one loses any.
++void crystals_return_load(uint32_t context, uint32_t slot) {
++  planet_known = read_room(slot + ROOM, ROOM_MARK, planet, sizeof planet);
++  visiting = read_room(slot + MOON_ROOM, MOON_MARK, moon, sizeof moon);
++  landing = moving == COMES_BACK;
++  if (visiting) {
++    for (uint32_t i = 0; i < CHARACTERS; i++) {
++      if (i != FUSOYA && i != GOLBEZ_THEN) wr32(context + RECORDS + i * RECORD_BYTES + MOST_LEVEL, TOP);
++    }
++  }
++  moving = STAYS;
++}
++
++void crystals_return_new_game(void) { if (moving == STAYS) visiting = landing = planet_known = 0; }
++
++// The Lunar Whale is in the ships of every tale, and leads to map 13, which Part 1 doesn't have: here it's the one that goes to the moon.
++uint32_t crystals_return_ship(uint32_t ship, uint32_t map) { return visiting && ship == LUNAR_WHALE ? TO_MOON : map; }
++
++// The maps. The game begins a tale on its map 0, whose first event goes on from there. The new ones are like it: a tile by two, all
++// dark, with what to do in the event under the party. A line of an event: its number, the size of the rest and the rest.
++enum { WHALE_BYTES = 8462, HEAD = 0x36, WIDTH = 0x25, HEIGHT = 0x26, MAP_FLAGS = 0x34, EVENTS = 0x35, EVENT_BYTES = 0x24, LINES_AT = 0x22 };
++enum { CRYSTAL_X = 7, CRYSTAL_Y = 9, CRYSTAL = 0x1c, PICTURE = 0x13, PERSON_FLAGS = 0x1a, TALKS = 8, NEW_TEXT = 1899 };
++static const uint32_t whale_print = 0x35df1086u, start_1_print = 0x460e9c39u, start_2_print = 0x98d042b4u;
++static const uint8_t small_head[HEAD] = {[0x22] = 0xff, [WIDTH] = 1, [HEIGHT] = 2, [0x29] = 0xff, 0xff, [MAP_FLAGS] = 1, [EVENTS] = 2};
++enum { SMALL_TILES = 4, SMALL_BEFORE = HEAD + SMALL_TILES + 1 };  // Tiles, walls and no battles.
++static const uint8_t dark_event[EVENT_BYTES] = {0, 0, 1, 1, 1, 5, [LINES_AT + 1] = 2}, dark_lines[] = {0x56, 0, 0x2a, 6, 0, 0, 0, 0, 0, 1};
++static const uint8_t to_world[] = {0x56, 0, 0x41, 6, 0, 1, 0, 107, 146, 0, 0x57, 0};
++static const uint8_t to_moon[] = {0x56, 0, 0x61, 2, PART_2, 0, 0x57, 0};
++static const uint8_t to_landing[] = {0x56, 0, 0x5e, 5, 0, 99, 0, 0x16, 0x1b, 0x41, 6, 0, 13, 0, 3, 12, 2, 0x57, 0};  // Where one comes aboard.
++
++typedef struct { uint32_t to, used; } Out;
++static void put(Out *out, const uint8_t *what, uint32_t size) {  // With to at 0 it only counts.
++  if (out->to) for (uint32_t i = 0; i < size; i++) wr8(out->to + out->used + i, what[i]);
++  out->used += size;
++}
++static void copy(Out *out, uint32_t from, uint32_t size) {
++  if (out->to) for (uint32_t i = 0; i < size; i++) wr8(out->to + out->used + i, (uint8_t)rd8(from + i));
++  out->used += size;
++}
++static uint32_t half(uint32_t at) { return rd8(at) << 8 | rd8(at + 1); }
++
++static uint32_t small_map(uint32_t to, const uint8_t *lines, uint32_t size) {
++  uint8_t before[SMALL_BEFORE] = {0}, event[EVENT_BYTES] = {1, 0, 0, 1, 1, 1};
++  Out out = {to, 0};
++  memcpy(before, small_head, HEAD);
++  for (uint32_t at = 0; at < size; at += 2u + lines[at + 1]) event[LINES_AT + 1]++;
++  put(&out, before, sizeof before), put(&out, dark_event, sizeof dark_event), put(&out, dark_lines, sizeof dark_lines);
++  put(&out, event, sizeof event), put(&out, lines, size);
++  return out.used;
++}
++
++// Where the events of a map start.
++static uint32_t events_at(uint32_t map) {
++  uint32_t tiles = rd8(map + WIDTH) * rd8(map + HEIGHT), flags = rd8(map + MAP_FLAGS), layers = (flags & 1) + (flags >> 1 & 1);
++  if (rd8(map + 0x22) != 0xff) layers = (flags & 3) == 3 ? 3 : 2;
++  uint32_t at = HEAD + tiles * (layers + 1 + (flags >> 3 & 1));
++  return at + 1 + 4 * rd8(map + at);
++}
++
++// The big Crystal of the Lunar Whale, which only is there to be seen, answers when spoken to.
++static uint32_t whale_map(uint32_t to, uint32_t map, uint32_t bytes) {
++  static const uint8_t lines[] = {0x56, 0, 0x3b, 6, 0, 5, 0, 2, NEW_TEXT >> 8, NEW_TEXT & 0xff, 0x56, 0, 0x31, 0, 0x57, 0,  // Yes: line 5. No: line 2.
++                                  0x56, 0, 0x31, 0, 0x36, 1, 0x0c, 0x2a, 6, 0, 0, 0xff, 0xff, 0xff, 6, 0x61, 2, PART_1, 0, 0x2a, 6, 1, 0, 0xff, 0xff, 0xff, 6, 0x57, 0};
++  enum { LINES = 12 };
++  uint32_t at = events_at(map);  // It's the first event, with no lines.
++  if (rd8(map + at + 1) != CRYSTAL_X || rd8(map + at + 2) != CRYSTAL_Y || rd8(map + at + PICTURE) != CRYSTAL || half(map + at + LINES_AT)) return 0;
++  Out out = {to, 0};
++  copy(&out, map, at + EVENT_BYTES), put(&out, lines, sizeof lines), copy(&out, map + at + EVENT_BYTES, bytes - at - EVENT_BYTES);
++  if (to) wr8(to + at + PERSON_FLAGS, (uint8_t)(rd8(to + at + PERSON_FLAGS) | TALKS)), wr8(to + at + LINES_AT + 1, LINES);
++  return out.used;
++}
++
++// A line of the story: who is in the party or what they carry changes, a battle, the next tale, or a map that only has scenes.
++static int of_story(uint32_t line) {
++  static const uint16_t scenes[] = {5, 6, 7, 8, 9, 550, 551, 1500, 1501, 1750, 1850, 2550};
++  switch (rd8(line)) {
++  case 0x0a: case 0x0b: case 0x0c: case 0x0d: case 0x0e: case 0x17: case 0x50: case 0x5b: case 0x61: return 1;
++  case 0x41: for (size_t i = 0; i < sizeof scenes / sizeof *scenes; i++) if (half(line + 2) == scenes[i]) return 1;
++  }
++  return 0;
++}
++
++// A map of the planet without the events of the story: they wait for a flag that nothing sets. 0 if it has none.
++static uint32_t quiet_map(uint32_t to, uint32_t map, uint32_t bytes) {
++  static const uint8_t never[] = {1, 1, 511 >> 8, 511 & 0xff, 0x81};  // A condition: a flag, its number, and bank 1, set.
++  uint32_t at = events_at(map), found = 0;
++  Out out = {to, 0};
++  if (to) copy(&out, map, bytes);
++  for (uint32_t e = rd8(map + EVENTS); e && at + EVENT_BYTES <= bytes; e--) {
++    uint32_t head = at, lines = half(map + at + LINES_AT), story = 0;
++    for (at += EVENT_BYTES; lines && at + 2 <= bytes; lines--) story |= (uint32_t)of_story(map + at), at += 2 + rd8(map + at + 1);
++    if (story && to) for (uint32_t i = 0; i < sizeof never; i++) wr8(to + head + 6 + i, never[i]);
++    found |= story;
++  }
++  return found ? bytes : 0;
++}
++
++static uint32_t made(uint32_t to, uint32_t map, uint32_t bytes, uint32_t print) {
++  if (tale() == PART_1 && visiting) {
++    if (print == start_1_print) return small_map(to, to_world, sizeof to_world);
++    if (print == 0x9fada5a7u || print == 0xdda7d617u) return small_map(to, to_moon, sizeof to_moon);  // 550 and 551: the end of Part 1.
++    return quiet_map(to, map, bytes);
++  }
++  if (tale() != PART_2) return 0;
++  if (landing && print == start_2_print) return small_map(to, to_landing, sizeof to_landing);
++  landing = 0;
++  return bytes == WHALE_BYTES && print == whale_print && mods_crystals_return() ? whale_map(to, map, bytes) : 0;
++}
++
++uint32_t crystals_return_map_bytes(uint32_t map, uint32_t bytes, uint32_t print) { return made(0, map, bytes, print); }
++int crystals_return_map_write(uint32_t to, uint32_t map, uint32_t bytes, uint32_t print) {
++  uint32_t size = made(to, map, bytes, print);
++  if (size) fprintf(stderr, "mods: crystals_return: a map of tale %u made again, %u bytes\n", tale(), size);
++  return size != 0;
++}
++
++uint8_t *crystals_return_text(const uint8_t *from, uint32_t *size) {
++  static const char text[] = "Travel to the Blue Planet?";
++  enum { LANGUAGES = 3, LETTERS = sizeof text - 1, ADDED = LANGUAGES * 2 * LETTERS };
++  uint32_t at = 0;
++  for (int i = 0; i < NEW_TEXT * LANGUAGES; i++) {
++    if (at + 2 > *size) return 0;
++    at += 2 + (uint32_t)(from[at] << 8 | from[at + 1]);
++  }
++  if (at + 2 * LANGUAGES > *size) return 0;
++  for (int i = 0; i < 2 * LANGUAGES; i++) if (from[at + i]) return 0;  // Not empty: another tale's.
++  uint8_t *to = malloc(*size + ADDED), *out;
++  if (!to) return 0;
++  memcpy(to, from, at), out = to + at;
++  for (int i = 0; i < LANGUAGES; i++) {
++    *out++ = 0, *out++ = 2 * LETTERS;
++    for (int n = 0; n < LETTERS; n++) *out++ = 0, *out++ = (uint8_t)text[n];
++  }
++  memcpy(out, from + at + 2 * LANGUAGES, *size - at - 2 * LANGUAGES);
++  *size += ADDED;
++  return to;
++}
+diff --git a/recomp/runtime/crystals_return.h b/recomp/runtime/crystals_return.h
+new file mode 100644
+index 0000000..41f96be
+--- /dev/null
++++ b/recomp/runtime/crystals_return.h
+@@ -0,0 +1,12 @@
++// Back to the Blue Planet, from Part 2 of The Crystals to Part 1 (mod crystals_return). See crystals_return.c.
++#pragma once
++#include <stdint.h>
++uint32_t crystals_return_mode(uint32_t to, uint32_t from, uint32_t mode);  // As the tale changes: 1 keeps the game as it is, 0 starts the next tale.
++void crystals_return_slot(uint32_t context);  // The game is in the slot for the change: what belongs to each part changes there.
++void crystals_return_load(uint32_t context, uint32_t slot);  // As a slot is read, before its characters.
++void crystals_return_new_game(void);
++uint32_t crystals_return_ship(uint32_t ship, uint32_t map);  // The map that a ship of the world map leads to.
++void crystals_return_save(uint32_t slot);  // Once a game is written in a slot.
++uint32_t crystals_return_map_bytes(uint32_t map, uint32_t bytes, uint32_t print);  // The size of a map once made again, or 0.
++int crystals_return_map_write(uint32_t to, uint32_t map, uint32_t bytes, uint32_t print);
++uint8_t *crystals_return_text(const uint8_t *from, uint32_t *size);  // fld/message.dat with one more text: new memory, or 0.
 diff --git a/recomp/runtime/gx.h b/recomp/runtime/gx.h
 index ce6e63d..892d9f0 100644
 --- a/recomp/runtime/gx.h
@@ -2940,10 +3215,10 @@ index 0000000..1263a11
 +int minimap_picture(int width, int height, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..a5ed811
+index 0000000..6d96b38
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,1065 @@
+@@ -0,0 +1,1070 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -2956,6 +3231,7 @@ index 0000000..a5ed811
 +#include "bestiary.h"
 +#include "cpu.h"
 +#include "crystals_dungeon.h"
++#include "crystals_return.h"
 +#include "gx.h"
 +#include "minimap.h"
 +#include "mods.h"
@@ -3741,6 +4017,7 @@ index 0000000..a5ed811
 +  return met;
 +}
 +
++int mods_crystals_return(void) { return getenv("WII_RECOMP_MODS") && is_on("crystals_return"); }
 +int mods_crystals_dungeon(void) { return getenv("WII_RECOMP_MODS") && is_on("crystals_dungeon"); }
 +
 +// Maps that start with no music (-1 in the byte at +0x29 of the header). The game leaves it to their events, but those that
@@ -3849,6 +4126,8 @@ index 0000000..a5ed811
 +  talk_map = NO_TALK, loading_print = 0;
 +  if (!map || !getenv("WII_RECOMP_MODS")) return 0;
 +  loading_print = map_print(map, bytes);
++  uint32_t planet = crystals_return_map_bytes(map, bytes, loading_print);
++  if (planet) return planet;
 +  uint32_t dungeon = mods_crystals_dungeon() ? crystals_dungeon_map_bytes(map, bytes) : 0;
 +  if (dungeon) return dungeon;
 +  const Talk *talk = talk_of(map, bytes);
@@ -3860,6 +4139,7 @@ index 0000000..a5ed811
 +}
 +
 +void mods_map_change(uint32_t to, uint32_t map, uint32_t bytes) {
++  if (crystals_return_map_write(to, map, bytes, loading_print)) return;
 +  if (mods_crystals_dungeon() && crystals_dungeon_map_write(to, map, bytes)) return;
 +  const Talk *talk = talk_map ? talk_of(map, bytes) : 0;
 +  if (talk) {
@@ -4011,10 +4291,10 @@ index 0000000..a5ed811
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..867b080
+index 0000000..be66a1e
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,69 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -4075,6 +4355,7 @@ index 0000000..867b080
 +uint32_t mods_targets(uint32_t targets, uint32_t command);  // Which targets a command can be moved to (definition+0xBB).
 +void mods_warning(uint32_t small_data);  // Before each step of the warning about the strap: ends it, to skip it. Given r13.
 +uint32_t mods_first_step(uint32_t context);  // The step the game starts at: the logos, or loading its files.
++int mods_crystals_return(void);  // Whether the crystal of Part 2 goes to the Blue Planet.
 +int mods_crystals_dungeon(void);  // Whether The Crystals Part 3 has its Challenge Dungeon.
 +// spanish.c: the game in Spanish or Portuguese.
 +uint32_t mods_language(uint32_t saved);  // The language to start in, given the one kept by the game.
@@ -5462,10 +5743,10 @@ index ed3e855..d519930 100644
    if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
 diff --git a/recomp/runtime/skill_tree.c b/recomp/runtime/skill_tree.c
 new file mode 100644
-index 0000000..332a42d
+index 0000000..4c20e2d
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.c
-@@ -0,0 +1,1080 @@
+@@ -0,0 +1,1083 @@
 +// Skill trees of the Bands. Each Band has nine nodes, chosen by what it does: its effect script is read as the game has it
 +// in memory. Its points are the average level of those who take part, and any node can be bought, for its own cost; they
 +// add up. What is bought is kept in each saved game. Before, all of them shared skill_trees.txt, beside the options'
@@ -5477,6 +5758,7 @@ index 0000000..332a42d
 +
 +#include "cpu.h"
 +#include "skill_tree.h"
++#include "crystals_return.h"
 +#include "stat_icons.h"
 +
 +enum { GIL_A_POINT = 40, MOST_BANDS = 128, MOST_MEMBERS = 5, NODES = TREE_BRANCHES * TREE_DEPTH, NAME_LETTERS = 48 };
@@ -5776,6 +6058,7 @@ index 0000000..332a42d
 +  for (uint32_t i = 0; i < MOST_BANDS; i++) wr8(slot + ROOM_NODES + 2 * i, (uint8_t)(owned[i] >> 8)), wr8(slot + ROOM_NODES + 2 * i + 1, (uint8_t)owned[i]), sum += owned[i] & 0xffff;
 +  wr32(slot + ROOM_SUM, sum);
 +  pthread_mutex_unlock(&lock);
++  crystals_return_save(slot);
 +}
 +
 +void skill_tree_load(uint32_t slot) {
@@ -5787,6 +6070,7 @@ index 0000000..332a42d
 +
 +void skill_tree_new_game(uint32_t game) {
 +  (void)game;
++  crystals_return_new_game();
 +  pthread_mutex_lock(&lock);
 +  memset(owned, 0, sizeof owned);
 +  changed = 1, to_pay = 0;
@@ -6596,10 +6880,10 @@ index 0000000..932e219
 +uint32_t skill_tree_momentum(uint32_t actor, uint32_t speed);  // As a Band ends, for each member's next turn.
 diff --git a/recomp/runtime/spanish.c b/recomp/runtime/spanish.c
 new file mode 100644
-index 0000000..3f9f077
+index 0000000..0f0ea6a
 --- /dev/null
 +++ b/recomp/runtime/spanish.c
-@@ -0,0 +1,247 @@
+@@ -0,0 +1,251 @@
 +// Final Fantasy IV: The After Years in Spanish or Portuguese. The game has its texts in Japanese, English and French, one after
 +// the other in each file. As the game reads a file, the French texts are changed for the translated ones of the folder
 +// WII_RECOMP_MODS/spanish or /portuguese, and the game is started in French. What has no translation is shown in English.
@@ -6612,6 +6896,7 @@ index 0000000..3f9f077
 +
 +#include "cpu.h"
 +#include "crystals_dungeon.h"
++#include "crystals_return.h"
 +#include "mods.h"
 +
 +enum { ENGLISH = 1, FRENCH = 3 };  // As the game counts them.
@@ -6822,17 +7107,20 @@ index 0000000..3f9f077
 +// The mod of the dungeon adds its own texts first, so that they can be translated as the others.
 +uint32_t mods_texts_bytes(uint32_t name, uint32_t from, uint32_t size) {
 +  char wanted[NAME_BYTES];
-+  int dungeon = mods_crystals_dungeon(), number = 0;
-+  if ((!mods_translated() && !dungeon) || !from || size < 2 || size > 0x400000) return 0;
++  int dungeon = mods_crystals_dungeon(), planet = mods_crystals_return(), number = 0;
++  if ((!mods_translated() && !dungeon && !planet) || !from || size < 2 || size > 0x400000) return 0;
 +  for (int i = 0; i < NAME_BYTES; i++) if (!(wanted[i] = (char)rd8(name + (uint32_t)i))) break;
 +  wanted[NAME_BYTES - 1] = 0;
 +  while (number < FILE_COUNT && strcmp(files[number].name, wanted)) number++;
++  planet = planet && !strcmp(wanted, "fld/message.dat");
 +  int translates = mods_translated() && number < FILE_COUNT;
-+  if (!translates && (!dungeon || (strcmp(wanted, "fld/message.dat") && strcmp(wanted, "btl/form.bin")))) return 0;
++  if (!translates && !planet && (!dungeon || (strcmp(wanted, "fld/message.dat") && strcmp(wanted, "btl/form.bin")))) return 0;
 +  uint8_t *copy = malloc(size), *more = 0;
 +  if (!copy) return 0;
 +  for (uint32_t n = 0; n < size; n++) copy[n] = rd8(from + n);
 +  if (dungeon && (more = crystals_dungeon_file(wanted, copy, &size))) free(copy), copy = more;
++  uint8_t *with_planet = planet ? crystals_return_text(copy, &size) : 0;
++  if (with_planet) free(copy), copy = more = with_planet;
 +  int done = 0;
 +  if (translates) {
 +    if (!tables[number]) read_texts(number);

@@ -352,6 +352,13 @@ for function in 0x80050B54, 0x800512D8:
 cpu.r[0] = rd32((cpu.r[3] + 28));''', 'uint32_t mods_save_erasing(uint32_t); uint32_t mods_save_blank(uint32_t, uint32_t); void mods_save_erased(uint32_t);')
 # 0x8005BD40: the title over the list (r3). It goes in the memory the function keeps for its texts.
 PATCHES[0x8005BC10] = ('L_8005bd40:;', 'L_8005bd40:; cpu.r[3] = mods_save_title(cpu.r[3], cpu.r[1] + 0x28);', 'uint32_t mods_save_title(uint32_t, uint32_t);')
+# From Part 2 of The Crystals to the Blue Planet and back (runtime/crystals_return.c). 0x800468D0 changes the tale (r26, from r25):
+# r7 = 1 takes the whole game along, in the slot that 0x80053434 fills.
+PATCHES[0x800468D0] = ('L_800469a4:;', 'L_800469a4:; cpu.r[7] = crystals_return_mode(cpu.r[26], cpu.r[25], cpu.r[7]);', 'uint32_t crystals_return_mode(uint32_t, uint32_t, uint32_t);',
+                       'cpu.lr = 0x80046cd8u; f_80053434();', 'cpu.lr = 0x80046cd8u; f_80053434(); crystals_return_slot(cpu.r[19]);', 'void crystals_return_slot(uint32_t);')
+PATCHES[0x80054A74] += ('skill_tree_load(cpu.r[4]);', 'skill_tree_load(cpu.r[4]); crystals_return_load(rd32(cpu.r[3]), cpu.r[4]);', 'void crystals_return_load(uint32_t, uint32_t);')
+# 0x8006BA94: the map that each ship of the world map leads to, as they are read (r28 + 0x1648 = which one).
+PATCHES[0x8006B940] = ('wr32((cpu.r[28] + 5724), cpu.r[0]);', 'wr32((cpu.r[28] + 5724), crystals_return_ship(rd32(cpu.r[28] + 5704), cpu.r[0]));', 'uint32_t crystals_return_ship(uint32_t, uint32_t);')
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):

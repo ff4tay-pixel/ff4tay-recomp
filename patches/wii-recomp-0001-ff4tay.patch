@@ -2940,10 +2940,10 @@ index 0000000..1263a11
 +int minimap_picture(int width, int height, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..a59cfcf
+index 0000000..6580ed7
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,1054 @@
+@@ -0,0 +1,1055 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -3493,7 +3493,10 @@ index 0000000..a59cfcf
 +  track = on, ticks = now, battle = 0;
 +}
 +
++static int auto_battle;  // On only until the battle ends: each one starts without it.
++
 +void mods_sounds_played(uint32_t sounds) {
++  if (rd32(sounds - SOUNDS_AT + MODE) != IN_BATTLE) auto_battle = 0;
 +  minimap_frame(sounds - SOUNDS_AT, getenv("WII_RECOMP_MODS") && is_on("minimap"));
 +  party_button();
 +  resume_music(sounds);
@@ -3532,14 +3535,12 @@ index 0000000..a59cfcf
 +  return rd32(context + COMMANDS_OPEN) && getenv("WII_RECOMP_MODS") && is_on("ctb") ? 0 : more;
 +}
 +
-+// Auto battle. Minus, which does nothing else in battle, turns it on and off, and it stays so for the next battles. Whoever gets a
++// Auto battle. Minus, which does nothing else in battle, turns it on and off, and it goes off once the battle ends. Whoever gets a
 +// turn attacks an enemy at random, as with Berserk but without its status, and the battle takes two steps for each
 +// one drawn. The sounds are played once a frame and the music on its own, so neither goes faster.
 +enum { BATTLE_MODE = 0xad8, NEXT_MODE = 0xadc, BATTLE_STAGE = 0xae8, FIGHTING = 1, TURNS = 2, MEMBER = 0xb08 };  // In the battle context.
 +enum { NUMBERS_SHOWN = 0x4108, NUMBERS_WORDS = 17, SOUNDS = 0x20000 - 0x21f8, OTHER_EFFECT = 8, PRESSED = 0x48, PADS = 4, AUTO_STEPS = 2 };
 +enum { STATES = 0x9c, DEFENDS = 0x200000, TARGET_ABILITY = 0x380, TARGET_KIND = 0x3a0, TARGET = 0x3c0, ROUND = 0x364, ROUNDS = 0x368, RANDOM_ENEMY = 6 };  // In a member.
-+static int auto_battle;
-+
 +uint32_t mods_auto(void) { return auto_battle && getenv("WII_RECOMP_MODS") && is_on("auto_battle"); }
 +
 +static int turns_go_on(uint32_t context) {

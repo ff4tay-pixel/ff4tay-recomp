@@ -104,6 +104,7 @@ Keys: arrows = move, Enter = A, Backspace = B, 1 = X, 2 = Y, X = L, C = R, Z = Z
 The options are kept in settings.ini.
 Minus erases a saved game in the lists of Save Game and Load Game, after asking.
 Saves: the "saves" folder. Copy it somewhere safe from time to time.
+Bosses of the Challenge Dungeon of The Crystals: their pictures are read from mods\\bosses as the game starts.
 If something fails: look at log.txt.
 
 The folder can be moved as a whole. It holds the game: don't share it.

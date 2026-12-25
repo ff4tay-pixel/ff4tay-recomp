@@ -72,7 +72,7 @@ static const Mod mods[] = {
   {L"Menus and exploration", L"mod_challenge_party", L"challenge_party", 0, L"Change the party for Challenge Dungeons",
    L"In each tale, Challengingway lets you choose the party before you go in, from those who play a part in it.", .live = 1},
   {L"Menus and exploration", L"mod_crystals_dungeon", L"crystals_dungeon", 0, L"Challenge Dungeon in The Crystals Part 3",
-   L"A light on Depths B29 leads to a new dungeon, made from maps left unused. It has three parts, and each needs a different party. Three guardians close the way, and two trials await at its end."},
+   L"A light on Depths B29 leads to a new dungeon, made from maps left unused. It has three parts, and each needs a different party. Three guardians close the way. On its last floor anyone can join the party, you can save, and five paths lead to five bosses from other Final Fantasies."},
   {L"Menus and exploration", L"mod_crystals_return", L"crystals_return", 0, L"Back to the Blue Planet",
    L"In The Crystals Part 2, the Crystal inside the Lunar Whale takes you to the world map of Part 1, with the Falcon. Its towns and dungeons are open. To go back to the moon, enter the Lunar Whale beside Baron."},
   {L"Menus and exploration", L"mod_map_music", L"map_music", 0, L"Music in silent maps",

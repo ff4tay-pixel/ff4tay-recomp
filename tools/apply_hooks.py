@@ -269,6 +269,20 @@ EVERYWHERE = (
     ('L_800abb80:;', 'L_800abb80:; skill_tree_queued(cpu.r[15]);', 'void skill_tree_queued(uint32_t);'),
     # An enemy's script puts back the gauge of its turn.
     ('wr32((cpu.r[14] + 844), cpu.r[31]);', 'skill_tree_turn(cpu.r[14]); wr32((cpu.r[14] + 844), cpu.r[31]);', 'void skill_tree_turn(uint32_t);'),
+    # 0x800AFA84: a script makes someone get up who isn't in the battle (r15). In the dungeon of The Crystals, it takes the place of
+    # one who fell: the game takes back the object of that one (0x80089258) and makes the new one there (0x8008CB78).
+    ('cpu.r[14] = (uint32_t)(0);\nL_800afa88:;', '''{
+  uint32_t numbers[4], place = crystals_dungeon_place(cpu.r[15], rd32(cpu.r[15] + 0x4884), numbers);
+  if (place) {
+    cpu.r[3] = cpu.r[15], cpu.r[4] = rd32(place + 0x558);
+    if (cpu.r[4]) f_80089258();
+    cpu.r[3] = cpu.r[15], cpu.r[4] = place, cpu.r[5] = numbers[0], cpu.r[6] = numbers[1], cpu.r[7] = numbers[2], cpu.r[8] = numbers[3];
+    f_8008cb78();
+    crystals_dungeon_came(place);
+  }
+  cpu.r[14] = place;
+ }
+L_800afa88:;''', 'uint32_t crystals_dungeon_place(uint32_t, uint32_t, uint32_t *); void crystals_dungeon_came(uint32_t);'),
 )
 everywhere = {before for before, _, _ in EVERYWHERE}
 # The menu of Bands, 0x8004E400 (r30 = the menu): A with one marked (r31 = the character's record), before the two are swapped.
@@ -397,14 +411,17 @@ for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.jo
                 print('patched %08X in %s' % (address, os.path.basename(path)))
             missing.pop(address, None)
     for before, after, declared in EVERYWHERE:
+        found = before
+        if '\r\n' in new:
+            before, after = before.replace('\n', '\r\n'), after.replace('\n', '\r\n')
         if after in new:
-            everywhere.discard(before)
+            everywhere.discard(found)
         elif before in new:
             print('patched %d of "%s" in %s' % (new.count(before), before, os.path.basename(path)))
             new = new.replace(before, after)
             first = re.search(r'^void ', new, re.M).start()  # After the includes.
             new = new[:first] + declared + '\n' + new[first:]
-            everywhere.discard(before)
+            everywhere.discard(found)
     if new != text:
         open(path, 'w', encoding='utf-8', newline='').write(new)
 if everywhere:

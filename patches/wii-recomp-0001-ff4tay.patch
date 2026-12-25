@@ -2940,10 +2940,10 @@ index 0000000..1263a11
 +int minimap_picture(int width, int height, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..13a2de2
+index 0000000..a59cfcf
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,1024 @@
+@@ -0,0 +1,1054 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -3464,9 +3464,39 @@ index 0000000..13a2de2
 +
 +// The game's context is where the sound manager is, less its offset in it.
 +enum { SOUNDS_AT = 0x1de08 };
++
++// The music of a map goes on after a battle from where it was, instead of from its beginning. The game's tracks are
++// sequences, which count their ticks and can run ahead without a sound up to one (SeqPlayer::Skip): the sound's thread
++// does 768 ticks each time it wakes up. So the count is kept while the map is on, and given to the track once it starts again.
++// A battle asks for its music and stops it in its own mode, so any change on the map itself is another music, and starts as usual.
++enum { MODE = 0xa8, ON_WORLD = 2, ON_MAP, IN_BATTLE, FADING = 6 };  // In the game's context. Fading: from the map to a battle, with the music still on.
++enum { MUSIC_SOUND = 0x801fb2fc, SEQUENCE = 0x801face8 };  // The sound of the music, and the table of functions of one that is a sequence.
++enum { SEQ_ACTIVE = 0x1e8, SEQ_SKIP = 0x1f8, SEQ_TICKS = 0x27c };  // In the sound; the player of sequences is at +0x100.
++enum { MOST_SILENT = 600 };  // Frames on the map without music after a battle, as in a scene: then it's not the same any more.
++static void resume_music(uint32_t sounds) {
++  static int track = MUSIC_NONE, battle, silent_frames;
++  static uint32_t ticks;
++  uint32_t mode = rd32(sounds - SOUNDS_AT + MODE);
++  if (mode == IN_BATTLE) { battle = track >= 0, silent_frames = 0; return; }
++  if (mode != ON_MAP && mode != ON_WORLD && mode != FADING) { track = MUSIC_NONE, battle = 0; return; }
++  int on = (int)rd32(sounds + MUSIC_ON);
++  if (battle && on < 0 && ++silent_frames < MOST_SILENT) return;
++  uint32_t sound = on < 0 ? 0 : rd32(MUSIC_SOUND);
++  if (!sound || rd32(sound) != SEQUENCE || !rd8(sound + SEQ_ACTIVE)) { track = MUSIC_NONE, battle = 0; return; }
++  uint32_t now = rd32(sound + SEQ_TICKS) + rd32(sound + SEQ_SKIP);
++  // If the battle had the same music, it never stopped, and is already further on.
++  if (battle && on == track && now < ticks && getenv("WII_RECOMP_MODS") && is_on("resume_music")) {
++    wr32(sound + SEQ_SKIP, rd32(sound + SEQ_SKIP) + ticks - now);
++    fprintf(stderr, "mods: resume_music: track %d goes on from tick %u\n", on, ticks);
++    now = ticks;
++  }
++  track = on, ticks = now, battle = 0;
++}
++
 +void mods_sounds_played(uint32_t sounds) {
 +  minimap_frame(sounds - SOUNDS_AT, getenv("WII_RECOMP_MODS") && is_on("minimap"));
 +  party_button();
++  resume_music(sounds);
 +  play_music(sounds);
 +  see_bands();
 +  skill_tree_frame(game);

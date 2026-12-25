@@ -75,6 +75,8 @@ static const Mod mods[] = {
    L"A light on Depths B29 leads to a new dungeon, made from maps left unused. It has three parts, and each needs a different party. Three guardians close the way, and two trials await at its end."},
   {L"Menus and exploration", L"mod_map_music", L"map_music", 0, L"Music in silent maps",
    L"Some 77 maps (Damcyan in Edward's tale, many castles and towns of The Crystals) start with no music, and their events play it only for some story flags. They start with the track their own events use, or one that suits the place.", .live = 1},
+  {L"Menus and exploration", L"mod_resume_music", L"resume_music", 0, L"Map music goes on after a battle",
+   L"After a battle, the music of the map goes on from where it was, instead of starting again.", .live = 1},
   {L"Menus and exploration", L"mod_minimap", L"minimap", 0, L"Minimap and chest count",
    L"A small map of the area at the top right while you explore towns and dungeons: walls, doors, save points, chests and where you are, with how many chests of the map are open (3/7). Large maps show the part around you.", .live = 1},
   {L"Descriptions", L"mod_bands", L"bands", L"mods\\bands.txt", L"Band descriptions",

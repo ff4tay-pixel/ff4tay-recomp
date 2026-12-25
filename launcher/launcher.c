@@ -15,7 +15,7 @@
 #include <wchar.h>
 
 static const wchar_t NAME[] = L"Final Fantasy IV: The After Years";
-enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, SAVES, KEYS, TEXT, VOLUME, MODS, MOD_LIST, MOD_EDIT, SATURATION, LANGUAGE, ADD_DLC };
+enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, SAVES, KEYS, TEXT, VOLUME, MODS, MOD_LIST, MOD_EDIT, SATURATION, LANGUAGE, ADD_DLC, BOSS_PICTURES };
 
 // What is kept in settings.ini, what the game is told, and what the window shows.
 typedef struct { const wchar_t *word, *value, *label, *note; } Choice;
@@ -577,6 +577,89 @@ static LRESULT CALLBACK on_list_message(HWND list, UINT message, WPARAM first, L
   return DefSubclassProc(list, message, first, second);
 }
 
+// The pictures of the bosses of the Challenge Dungeon of The Crystals aren't ours, so they don't come with the program: the player downloads the
+// sheets and chooses them here, and setup\\tools\\boss_pictures.py cuts them into mods\\bosses, with the Python of setup\\. The game reads them as it starts.
+static int choose_files(HWND window, const wchar_t *kinds, const wchar_t *title);
+static wchar_t *chosen_files(void);
+static const wchar_t *const picture_pages[] = {L"https://www.spriters-resource.com/mobile/finalfantasyrecordkeeper/", L"https://www.spriters-resource.com/snes/ff5/asset/5181/"};
+enum { OPEN_PAGES = 1000, CHOOSE_PICTURES };
+
+static HRESULT CALLBACK on_pictures_dialog(HWND dialog, UINT message, WPARAM first, LPARAM second, LONG_PTR data) {
+  (void)second, (void)data;
+  if (message != TDN_BUTTON_CLICKED || first != OPEN_PAGES) return S_OK;
+  for (size_t i = 0; i < sizeof picture_pages / sizeof *picture_pages; i++) ShellExecuteW(dialog, L"open", picture_pages[i], 0, 0, SW_SHOWNORMAL);
+  return S_FALSE;  // The dialog stays.
+}
+
+static void add_pictures(HWND window) {
+  static const wchar_t *const keys[] = {L"chaos", L"emperor", L"cloud_of_darkness", L"neo_exdeath_1", L"long_arm", L"kefka"};
+  int here = 0, count = sizeof keys / sizeof *keys, pressed = 0;
+  for (int i = 0; i < count; i++) {
+    wchar_t path[MAX_PATH];
+    swprintf(path, MAX_PATH, L"mods\\bosses\\%ls.ene", keys[i]);
+    here += GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES;
+  }
+  wchar_t state[96];
+  swprintf(state, 96, here == count ? L"All six pictures are installed." : L"Installed: %d of %d.", here, count);
+  const TASKDIALOG_BUTTON buttons[] = {
+    {OPEN_PAGES, L"1. Open the pages\nTwo pages of The Spriters Resource, in your browser. Download each picture there."},
+    {CHOOSE_PICTURES, L"2. Choose the pictures...\nThe PNG files you downloaded, all at once with Ctrl. Some of them is fine too."}};
+  TASKDIALOGCONFIG ask = {.cbSize = sizeof ask, .hwndParent = window, .dwFlags = TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW,
+    .dwCommonButtons = TDCBF_CLOSE_BUTTON, .pszWindowTitle = L"Boss pictures", .pszMainInstruction = L"Pictures for the five bosses",
+    .pszContent = L"The bosses of the new Challenge Dungeon of The Crystals Part 3 have pictures of the game's own enemies. Theirs can't come with this "
+                  L"program, but you can add them.\n\n"
+                  L"In Final Fantasy: Record Keeper, under Bosses:\n"
+                  L"    Final Fantasy: Chaos\n    Final Fantasy II: Emperor\n    Final Fantasy III: Cloud of Darkness\n"
+                  L"    Final Fantasy VI: Statue of the Gods\n    Final Fantasy VI: Kefka (Final Form)\n"
+                  L"In Final Fantasy V (SNES):\n    Bosses, for Neo Exdeath",
+    .cButtons = 2, .pButtons = buttons, .nDefaultButton = OPEN_PAGES, .pszFooter = state, .pfCallback = on_pictures_dialog, .cxWidth = 260};
+  if (FAILED(TaskDialogIndirect(&ask, &pressed, 0, 0)) || pressed != CHOOSE_PICTURES) return;
+  if (!choose_files(window, L"Pictures (*.png)\0*.png\0", L"Choose the pictures (several with Ctrl)")) return;
+
+  static wchar_t command[34000];
+  swprintf(command, sizeof command / sizeof *command, L"\"setup\\python\\python.exe\" -X utf8 setup\\tools\\boss_pictures.py --install mods\\bosses%ls", chosen_files());
+  *chosen_files() = 0;
+  SECURITY_ATTRIBUTES inherit = {sizeof inherit, 0, TRUE};
+  HANDLE from = 0, to = 0;
+  if (!CreatePipe(&from, &to, &inherit, 1 << 16)) { fail(window, L"The pictures couldn't be read."); return; }
+  SetHandleInformation(from, HANDLE_FLAG_INHERIT, 0);
+  STARTUPINFOW start = {.cb = sizeof start, .dwFlags = STARTF_USESTDHANDLES, .hStdOutput = to, .hStdError = to};
+  PROCESS_INFORMATION made;
+  int started = CreateProcessW(L"setup\\python\\python.exe", command, 0, 0, TRUE, CREATE_NO_WINDOW, 0, 0, &start, &made);
+  CloseHandle(to);
+  if (!started) { CloseHandle(from); fail(window, L"Can't start setup\\python\\python.exe. Was the whole folder extracted?"); return; }
+  // A few seconds: the window goes on being drawn, but nothing in it can be pressed.
+  HWND button = GetDlgItem(window, BOSS_PICTURES);
+  char said[8192];
+  DWORD length = 0, got, waiting, code = 1;
+  EnableWindow(window, FALSE);
+  SetWindowTextW(button, L"Working...");
+  for (int over = 0;;) {
+    while (PeekNamedPipe(from, 0, 0, 0, &waiting, 0) && waiting) {
+      char some[512];
+      if (!ReadFile(from, some, sizeof some, &got, 0)) break;
+      if (got > sizeof said - 1 - length) got = (DWORD)sizeof said - 1 - length;
+      memcpy(said + length, some, got), length += got;
+    }
+    if (over) break;
+    MSG one;
+    over = MsgWaitForMultipleObjects(1, &made.hProcess, FALSE, 100, QS_ALLINPUT) == WAIT_OBJECT_0;
+    while (PeekMessageW(&one, 0, 0, 0, PM_REMOVE)) {
+      if (one.message == WM_QUIT) { PostQuitMessage((int)one.wParam); break; }
+      TranslateMessage(&one), DispatchMessageW(&one);
+    }
+  }
+  GetExitCodeProcess(made.hProcess, &code);
+  CloseHandle(made.hThread), CloseHandle(made.hProcess), CloseHandle(from);
+  EnableWindow(window, TRUE);
+  SetWindowTextW(button, L"Boss pictures...");
+  SetFocus(button);
+  static wchar_t text[sizeof said];
+  said[length] = 0;
+  MultiByteToWideChar(CP_UTF8, 0, said, -1, text, sizeof said);
+  MessageBoxW(window, *text ? text : L"The pictures couldn't be read.", L"Boss pictures", MB_OK | (code ? MB_ICONWARNING : MB_ICONINFORMATION));
+}
+
 static const wchar_t *mod_note = L"";
 
 static LRESULT CALLBACK on_mods_message(HWND window, UINT message, WPARAM first, LPARAM second) {
@@ -603,7 +686,8 @@ static LRESULT CALLBACK on_mods_message(HWND window, UINT message, WPARAM first,
       SendMessageW(list, LVM_INSERTITEMW, 0, (LPARAM)&item);
       ListView_SetCheckState(list, i, read_yes(mods[i].key, L"yes"));
     }
-    add_button(window, L"Edit texts...", 12, 452, 180, 44, MOD_EDIT);
+    add_button(window, L"Edit texts...", 12, 452, 140, 44, MOD_EDIT);
+    add_button(window, L"Boss pictures...", 160, 452, 168, 44, BOSS_PICTURES);
     add_button(window, L"Close", 336, 452, 132, 44, IDCANCEL);
     filling = 0;
     ListView_SetItemState(list, 0, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
@@ -662,6 +746,7 @@ static LRESULT CALLBACK on_mods_message(HWND window, UINT message, WPARAM first,
   }
   case WM_COMMAND:
     if (LOWORD(first) == IDCANCEL) SendMessageW(window, WM_CLOSE, 0, 0);
+    if (LOWORD(first) == BOSS_PICTURES) add_pictures(window);
     if (LOWORD(first) == MOD_EDIT) {
       int chosen = ListView_GetNextItem(list, -1, LVNI_SELECTED);
       if (chosen >= 0 && mods[chosen].file) ShellExecuteW(window, L"open", L"notepad.exe", mods[chosen].file, 0, SW_SHOWNORMAL);
@@ -749,11 +834,13 @@ static void add_wad(const wchar_t *folder, const wchar_t *name) {
   if (used + length + wcslen(name) + 8 < SETUP_LIMIT) swprintf(setup_wads + used, SETUP_LIMIT - used, L" \"%ls%ls%ls\"", folder, between, name);
 }
 
-static int choose_wads(HWND window) {
+static wchar_t *chosen_files(void) { return setup_wads; }
+
+static int choose_files(HWND window, const wchar_t *kinds, const wchar_t *title) {
   static wchar_t chosen[SETUP_LIMIT];
   *chosen = 0;
-  OPENFILENAMEW ask = {.lStructSize = sizeof ask, .hwndOwner = window, .lpstrFilter = L"Wii titles (*.wad)\0*.wad\0", .lpstrFile = chosen, .nMaxFile = SETUP_LIMIT,
-                       .lpstrTitle = L"Choose the game's WAD (and the DLC's, with Ctrl)", .Flags = OFN_ALLOWMULTISELECT | OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY};
+  OPENFILENAMEW ask = {.lStructSize = sizeof ask, .hwndOwner = window, .lpstrFilter = kinds, .lpstrFile = chosen, .nMaxFile = SETUP_LIMIT,
+                       .lpstrTitle = title, .Flags = OFN_ALLOWMULTISELECT | OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY};
   if (!GetOpenFileNameW(&ask)) return 0;
   *setup_wads = 0;
   const wchar_t *name = chosen + wcslen(chosen) + 1;
@@ -761,6 +848,8 @@ static int choose_wads(HWND window) {
   for (; *name; name += wcslen(name) + 1) add_wad(chosen, name);
   return 1;
 }
+
+static int choose_wads(HWND window) { return choose_files(window, L"Wii titles (*.wad)\0*.wad\0", L"Choose the game's WAD (and the DLC's, with Ctrl)"); }
 
 static int choose_dlc(HWND window) {
   static wchar_t chosen[MAX_PATH * 4];

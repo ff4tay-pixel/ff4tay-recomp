@@ -2,8 +2,12 @@
 
 Usage:  python -I tools/boss_pictures.py [folder of the sheets] [folder for the pictures] [--preview picture.png]
         (default ../ff4tay-disassembly/temp and ../FF4-The-After-Years/mods/bosses)
+        python -I tools/boss_pictures.py --install <folder for the pictures> sheet.png...
+        (what the launcher's Boss pictures button does, with the sheets the player chose: some of them is fine)
 
-The sheets, known by a part of their names (SHEETS), are those of The Spriters Resource: Final Fantasy Record Keeper for Chaos, the Emperor,
+A sheet is known by its pixels (PRINTS), whatever its name, or else by its name and size.
+
+The sheets are those of The Spriters Resource: Final Fantasy Record Keeper for Chaos, the Emperor,
 the Cloud of Darkness, the Statue of the Gods and Kefka, and the bosses of Final Fantasy V for Neo Exdeath. Neither they nor what is made
 here goes in the repository: they aren't ours. The moving parts of the first ones aren't used: the whole figure is on each sheet.
 Neo Exdeath and the statue are divided, as each part is an enemy, and two tentacles of the Cloud of Darkness are taken from her back.
@@ -11,6 +15,7 @@ For each enemy it writes a .ene, which the game reads as it starts: width, heigh
 file of the game (ene/ene_<n>): offsets, a TPL of 8-bit pixels and 256 colors packed with Nintendo's LZ. The last offset is the end of the file.
 """
 import glob
+import hashlib
 import os
 import struct
 import sys
@@ -78,8 +83,13 @@ def read_png(path):
     return w, h, out
 
 
+FIRST_OF = {'cloud': 'cloud_of_darkness', 'ff5': 'neo_exdeath_1', 'statue': 'long_arm'}  # An enemy of the sheets that aren't called as theirs.
 SHEETS = {'chaos': 'Final Fantasy - Chaos', 'emperor': 'Final Fantasy II - Emperor', 'cloud': 'Cloud of Darkness', 'kefka': 'Kefka (Final Form)',
           'statue': 'Statue of the Gods', 'ff5': 'Final Fantasy V - Enemies & Bosses'}
+# SHA-1 of the size and the pixels of each sheet (sheet_print), its size, and the boss it's for.
+PRINTS = {'chaos': ('ca50834098532208b1c0cf56b7ce5de19efc7acc', (256, 256), 'Chaos'), 'emperor': ('5597e7dd30c87460c5f8ae091ecb0a185f793dca', (128, 128), 'The Emperor'),
+          'cloud': ('745a39138c641cf5b5976599ed612b8469277607', (256, 256), 'Cloud of Darkness'), 'ff5': ('32986ff230141fd8623707be57ed9b72594b7aed', (1128, 744), 'Neo Exdeath'),
+          'statue': ('27d1da1e2e72b7d4244eacf6c99dba8c2acdf9d6', (512, 512), 'Statue of the Gods'), 'kefka': ('4e360ab386e95a67cb4c7af23fbaeaa77bb53870', (256, 256), 'Kefka')}
 NEO = 136, 600, 336, 736  # Neo Exdeath in its sheet, on a plain color.
 # How it's divided, in pixels from its corner: the first shape a pixel is inside of, and what is in none is the last part.
 NEO_SHAPES = {
@@ -222,25 +232,82 @@ def without_tentacles(cells):
     return body, parts
 
 
+def sheet_print(sheet):
+    w, h, pixels = sheet
+    return hashlib.sha1(struct.pack('>II', w, h) + b''.join(bytes(c if c[3] else (0, 0, 0, 0)) for c in pixels)).hexdigest()
+
+
+def whose(path, sheet):
+    """Which sheet it is, or None."""
+    seen = sheet_print(sheet)
+    named = [key for key, name in SHEETS.items() if name in os.path.basename(path) and sheet[:2] == PRINTS[key][1]]
+    return next((key for key, one in PRINTS.items() if one[0] == seen), named[0] if named else None)
+
+
+def figures(key, sheet):
+    """{enemy: (cells, where they are in the battle or None)} of a sheet."""
+    if key == 'cloud':
+        body, tentacles = without_tentacles(largest(box(sheet, 118, 140, 256, 256)))
+        return {enemy: (cells, CLOUD_PLACE) for enemy, cells in [('cloud_of_darkness', body), *tentacles.items()]}
+    if key == 'ff5':
+        return {enemy: (cells, NEO_PLACE) for enemy, cells in divided(box(sheet, *NEO), NEO_SHAPES, NEO_LAST).items()}
+    if key != 'statue':
+        return {key: (largest(box(sheet, *{'chaos': (126, 0, 256, 130), 'emperor': (60, 0, 128, 90), 'kefka': (128, 0, 256, 160)}[key])), None)}
+    statue, out = largest(box(sheet, *STATUE)), {}
+    for tier, (place, first, end) in STATUE_PLACES.items():
+        cells = largest({(x, y): color for (x, y), color in statue.items() if first <= y < end and not (tier == 'foot' and inside(TIERS['middle'][0]['tiger'], x + 0.5, y + 0.5))})
+        out.update({enemy: (part, place) for enemy, part in divided(cells, *TIERS[tier], least=40).items()})
+    return out
+
+
 def pictures(folder):
-    """{key: (cells, where they are in the battle or None)}"""
-    sheets = {}
+    """{enemy: (cells, where they are in the battle or None)}, from a folder with all the sheets."""
+    out = {}
     for key, name in SHEETS.items():
         found = [p for p in glob.glob(os.path.join(glob.escape(folder), '*.png')) if name in os.path.basename(p)]
         if len(found) != 1:
             raise SystemExit('%s: %d pictures with "%s" in their names' % (folder, len(found), name))
-        sheets[key] = read_png(found[0])
-    out = {'chaos': (largest(box(sheets['chaos'], 126, 0, 256, 130)), None), 'emperor': (largest(box(sheets['emperor'], 60, 0, 128, 90)), None),
-           'kefka': (largest(box(sheets['kefka'], 128, 0, 256, 160)), None)}
-    body, tentacles = without_tentacles(largest(box(sheets['cloud'], 118, 140, 256, 256)))
-    out.update({key: (cells, CLOUD_PLACE) for key, cells in [('cloud_of_darkness', body), *tentacles.items()]})
-    for key, cells in divided(box(sheets['ff5'], *NEO), NEO_SHAPES, NEO_LAST).items():
-        out[key] = cells, NEO_PLACE
-    statue = largest(box(sheets['statue'], *STATUE))
-    for tier, (place, first, end) in STATUE_PLACES.items():
-        cells = largest({(x, y): color for (x, y), color in statue.items() if first <= y < end and not (tier == 'foot' and inside(TIERS['middle'][0]['tiger'], x + 0.5, y + 0.5))})
-        out.update({key: (part, place) for key, part in divided(cells, *TIERS[tier], least=40).items()})
+        out.update(figures(key, read_png(found[0])))
     return out
+
+
+def install(folder, paths):
+    """Says, in lines for the player, what was done. Returns what the program ends with: 0 if there was something to install."""
+    os.makedirs(folder, exist_ok=True)
+    done, problems = [], []
+    for path in paths:
+        name = os.path.basename(path)
+        try:
+            sheet = read_png(path)
+        except SystemExit:
+            problems.append('%s is not a PNG that can be read.' % name)
+            continue
+        except (OSError, ValueError, KeyError, IndexError, struct.error, zlib.error):
+            problems.append('%s cannot be read. Download it again.' % name)
+            continue
+        key = whose(path, sheet)
+        if not key:
+            problems.append('%s is not one of the six pictures.' % name)
+            continue
+        try:
+            made = {enemy: convert(enemy, *cut(*found), quiet=True) for enemy, found in figures(key, sheet).items()}
+        except (Exception, SystemExit):  # Its name was right, but not what's in it.
+            problems.append('%s is not as expected: it may be another version.' % name)
+            continue
+        for enemy, one in made.items():
+            target = os.path.join(folder, enemy + '.ene')
+            with open(target + '.new', 'wb') as f:
+                f.write(one)
+            os.replace(target + '.new', target)
+        done.append(key)
+    here = [key for key in PRINTS if os.path.exists(os.path.join(folder, FIRST_OF.get(key, key) + '.ene'))]
+    names = lambda keys: ', '.join(PRINTS[key][2] for key in PRINTS if key in keys)
+    lines = ['Ready: %s.' % names(done)] if done else []
+    lines += problems
+    missing = [key for key in PRINTS if key not in here]
+    lines.append('Still missing: %s.' % names(missing) if missing else 'All the bosses have their pictures.')
+    print('\n'.join(lines))
+    return 0 if done else 1
 
 
 def cut(cells, place):
@@ -321,13 +388,14 @@ def pack(data):
     return bytes(out) + bytes(-len(out) % 4)
 
 
-def convert(key, w, h, cells, x, y):
+def convert(key, w, h, cells, x, y, quiet=False):
     palette, numbers = fewer(cells)
     plain = tpl(w, h, palette, numbers)
     packed = pack(plain)
     assert portraits.lz(packed, 0) == plain
     made = struct.pack('>HHhh', w, h, x, y) + struct.pack('>2I', 8, 8 + len(packed)) + packed
-    print('%s: %d x %d at %d, %d, %d colors, %d bytes' % (key, w, h, x, y, len(palette), len(made)))
+    if not quiet:
+        print('%s: %d x %d at %d, %d, %d colors, %d bytes' % (key, w, h, x, y, len(palette), len(made)))
     return made
 
 
@@ -351,6 +419,8 @@ def preview(path, made, times=1):
 
 if __name__ == '__main__':
     arguments, seen = sys.argv[1:], None
+    if arguments[:1] == ['--install']:
+        sys.exit(install(arguments[1], arguments[2:]))
     if '--preview' in arguments:
         at = arguments.index('--preview')
         seen = arguments[at + 1]

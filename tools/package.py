@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOL = os.path.join(os.path.dirname(ROOT), 'recomp-tools', 'wii-recomp')
@@ -87,6 +88,10 @@ for where, _, names in os.walk(os.path.join(ROOT, 'mods')):
     folder(inside)
     for name in names:
         keep(os.path.join(where, name), inside, name)
+with zipfile.ZipFile(os.path.join(ROOT, 'bin', 'python-embed', 'python-3.12.3-embed-amd64.zip')) as z:  # For Boss pictures, in the launcher.
+    z.extractall(folder('setup', 'python'))
+for name in ('boss_pictures.py', 'crystals_bosses.py', 'portraits.py'):
+    shutil.copy2(os.path.join(ROOT, 'tools', name), folder('setup', 'tools'))
 licenses = folder('licenses')
 shutil.copy2(os.path.join(TOOL, 'LICENSE'), os.path.join(licenses, 'wii-recomp-GPLv3.txt'))
 shutil.copy2(os.path.join(TOOL, 'CREDITS.md'), os.path.join(licenses, 'wii-recomp-credits.md'))
@@ -104,7 +109,7 @@ Keys: arrows = move, Enter = A, Backspace = B, 1 = X, 2 = Y, X = L, C = R, Z = Z
 The options are kept in settings.ini.
 Minus erases a saved game in the lists of Save Game and Load Game, after asking.
 Saves: the "saves" folder. Copy it somewhere safe from time to time.
-Bosses of the Challenge Dungeon of The Crystals: their pictures are read from mods\\bosses as the game starts.
+Bosses of the Challenge Dungeon of The Crystals: their pictures are read from mods\\bosses as the game starts. Mods, Boss pictures puts them there.
 If something fails: look at log.txt.
 
 The folder can be moved as a whole. It holds the game: don't share it.

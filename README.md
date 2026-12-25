@@ -50,6 +50,8 @@ Steps:
 
 Keys: arrows = move, Enter = A, Backspace = B, 1 = X, 2 = Y, X = L, C = R, Z = ZL, V = ZR, `=` = +, `-` = -,
 F11 = full screen, F1 = options. Gamepads work too, and every key can be changed in F1.
+The five bosses of the new Challenge Dungeon borrow pictures of the game's enemies. To give them their own, use **Boss
+pictures...** in the launcher's Mods window: you download six pictures from The Spriters Resource and choose them there.
 Saves are in the `saves` folder. If something fails, look at `setup-log.txt` (making the game) or `log.txt` (playing).
 
 Once the game is made, the folder holds it: **don't share that folder**, share the original download.

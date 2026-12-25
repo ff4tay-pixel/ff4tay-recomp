@@ -53,6 +53,8 @@ PLAYING
 F1 (or pressing the left stick) opens the options: picture, sound, controls and mods.
 Keys: arrows = move, Enter = A, Backspace = B, 1 = X, 2 = Y, X = L, C = R, Z = ZL, V = ZR, "=" = +, "-" = -, F11 = full screen.
 Saves: the "saves" folder. Copy it somewhere safe from time to time.
+The five bosses of the new Challenge Dungeon of The Crystals Part 3 borrow pictures of the game's enemies. To give them their own,
+see Mods, Boss pictures: you download six pictures from The Spriters Resource and choose them there.
 If something fails: look at setup-log.txt (making the game) or log.txt (playing).
 
 Once the game is made, this folder holds it: don't share it then. Share the original download.
@@ -137,7 +139,7 @@ def main():
     for path in glob.glob(os.path.join(ENGINE, 'translate', '*.*')):
         copy(path, 'setup', 'engine', 'translate', os.path.basename(path))
     copy(os.path.join(build, 'libconsole.a'), 'setup', 'engine', 'build', 'libconsole.a')
-    for name in ('from_wad.py', 'apply_hooks.py'):
+    for name in ('from_wad.py', 'apply_hooks.py', 'boss_pictures.py', 'crystals_bosses.py', 'portraits.py'):  # The last three: Boss pictures.
         copy(os.path.join(ROOT, 'tools', name), 'setup', 'tools', name)
 
     # The compiler: only the files used, with the headers the generated C asks for.

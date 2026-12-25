@@ -322,6 +322,10 @@ PATCHES[0x80093F58] = (('cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200));\
 PATCHES[0x80079828] = ('cpu.lr = 0x80079854u;', 'skill_tree_drawing(0); cpu.lr = 0x80079854u;', 'void skill_tree_drawing(int);')
 PATCHES[0x80090D20] = ('cpu.lr = 0x80090ddcu; f_800438ac();', 'cpu.lr = 0x80090ddcu; f_800438ac(); skill_tree_drawing(1);', 'void skill_tree_drawing(int);')
 PATCHES[0x800438AC] = ('cpu.r[16] = cpu.r[4] | cpu.r[4];', 'cpu.r[16] = cpu.r[4] | cpu.r[4]; skill_tree_window(cpu.r[4], cpu.r[5], cpu.r[6], cpu.r[7]);', 'void skill_tree_window(uint32_t, uint32_t, uint32_t, uint32_t);')
+# As an ally is chosen, 0x800855B8 draws the names and the HP and MP, and beside them a box (r4 = x, r5 = y) with one status in words or
+# the small pictures of some. The badges take their place, but for KO (r4 = the statuses, at 0x80085948).
+PATCHES[0x800855B8] = ('cpu.lr = 0x800858fcu; f_800438ac();', 'skill_tree_targets(cpu.r[4], cpu.r[5]); cpu.lr = 0x800858fcu; f_800438ac();', 'void skill_tree_targets(uint32_t, uint32_t);',
+                       'cpu.r[4] = rd32((cpu.r[18] + 152));', 'cpu.r[4] = rd32((cpu.r[18] + 152)); if (!(cpu.r[4] & 0x80u)) { goto L_80085b28; }', 'void skill_tree_targets(uint32_t, uint32_t);')
 # The lists of saved games, to save (0x80050B54) and to load (0x800512D8); r30 = the menu. Minus erases the one marked: its file is
 # written without it, as the game does when it saves (0x8005395C), and the list is read again.
 LIST = 'cpu.r[31] = (uint32_t)(0);\ncpu.r[0] = rd32((cpu.r[3] + 28));'

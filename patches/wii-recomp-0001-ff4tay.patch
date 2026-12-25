@@ -2940,10 +2940,10 @@ index 0000000..1263a11
 +int minimap_picture(int width, int height, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..6580ed7
+index 0000000..a5ed811
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,1055 @@
+@@ -0,0 +1,1065 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -3493,6 +3493,15 @@ index 0000000..6580ed7
 +  track = on, ticks = now, battle = 0;
 +}
 +
++// The options' window has the Window Color of the saved game, or the one of the title menu.
++static void window_colors(void) {
++  enum { PLAIN = 0x166c, COLORS = 0x1688 };  // In the context of the game.
++  if (!game) return;
++  int levels[3];
++  for (uint32_t i = 0; i < 3; i++) levels[i] = (int)rd32(game + COLORS + 4 * i);
++  options_screen_colors(levels, rd32(game + PLAIN) != 0);
++}
++
 +static int auto_battle;  // On only until the battle ends: each one starts without it.
 +
 +void mods_sounds_played(uint32_t sounds) {
@@ -3503,6 +3512,7 @@ index 0000000..6580ed7
 +  play_music(sounds);
 +  see_bands();
 +  skill_tree_frame(game);
++  window_colors();
 +  rename_texts();
 +  if (atomic_load_explicit(&effect_wanted, memory_order_relaxed) < 0 || rd32(sounds + EFFECT_WANTED) != NO_EFFECT) return;
 +  wr32(sounds + EFFECT_WANTED, (uint32_t)atomic_exchange(&effect_wanted, -1));
@@ -4075,10 +4085,10 @@ index 0000000..867b080
 +uint32_t mods_scan_boss(uint32_t boss);  // Whether Libra and Bestiary do, to hide its HP.
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
 new file mode 100644
-index 0000000..863dcb8
+index 0000000..667aea9
 --- /dev/null
 +++ b/recomp/runtime/options.h
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,48 @@
 +// The options over the game. options_screen.c draws them as one of the game's own menus;
 +// options_win.c keeps them in the .ini file, and has a plain menu for before the game has
 +// drawn any letters.
@@ -4109,6 +4119,7 @@ index 0000000..863dcb8
 +int options_screen_waits_for(void);
 +void options_screen_key(int key);
 +void options_screen_pad(uint32_t button);
++void options_screen_colors(const int levels[3], int plain);  // The Window Color of the game: red, green and blue, 0 to 8, and whether without the gradient.
 +void options_screen_full(int fullscreen);  // Whether the window fills the screen, for when the game opens it.
 +void options_screen_time(double seconds);  // Now and then: it doesn't wait forever.
 +int options_screen_restart_wanted(void);
@@ -4128,12 +4139,12 @@ index 0000000..863dcb8
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..6609863
+index 0000000..f278a12
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,1089 @@
+@@ -0,0 +1,1119 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
-+// hand, which are kept as the game itself draws them, and the same border and blue.
++// hand, which are kept as the game itself draws them, and the same border and Window Color.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
 +// shows each frame. The game carries on behind, so a filter can be seen as it's chosen.
 +#include <pthread.h>
@@ -4692,9 +4703,39 @@ index 0000000..6609863
 +}
 +
 +#define GRAY(v) (0xff000000u | (v) * 0x010101u)
-+#define EDGE_BLUE 0xff772525u
++
++// The Window Color of the game: how much red, green and blue, from 0 to 8. As 0x800438AC draws a window, that is the color
++// at its top; the bottom and the line inside the border have the same hue and saturation, and less brightness.
++enum { COLOR_MOST = 8, COLOR_STEP = 25, COLOR_LEAST = 15, DARKER_BOTTOM = 128, DARKER_EDGE = 96 };
++static int window_levels[3] = {2, 2, 8}, window_plain;
++void options_screen_colors(const int levels[3], int plain) {
++  pthread_mutex_lock(&lock);
++  if (memcmp(window_levels, levels, sizeof window_levels) || window_plain != plain) {
++    int right = 1;
++    for (int i = 0; i < 3; i++) right &= levels[i] >= 0 && levels[i] <= COLOR_MOST;
++    if (right) memcpy(window_levels, levels, sizeof window_levels), window_plain = plain, version++;
++  }
++  pthread_mutex_unlock(&lock);
++}
++
++static void window_color(int darker, float out[3]) {
++  int most = 0;
++  for (int i = 0; i < 3; i++) if (window_levels[i] > most) most = window_levels[i];
++  float bright = (float)(most * COLOR_STEP + COLOR_LEAST), left = bright > (float)darker ? bright - (float)darker : 0;
++  for (int i = 0; i < 3; i++) out[i] = (float)(window_levels[i] * COLOR_STEP + COLOR_LEAST) * left / bright;
++}
++
++static uint32_t color_between(const float from[3], const float to[3], float t) {
++  uint32_t color = 0xff000000u;
++  for (int i = 0; i < 3; i++) color |= (uint32_t)(from[i] + (to[i] - from[i]) * t + 0.5f) << 8 * i;
++  return color;
++}
++
 +static void window_at(Canvas *c, float top, float height) {
-+  static const uint32_t outside[] = {GRAY(0xf8), GRAY(0xc8), GRAY(0x20), EDGE_BLUE}, inside[] = {GRAY(0x20), GRAY(0xc8), GRAY(0xf8), EDGE_BLUE};
++  float above[3], below[3], line[3];
++  window_color(0, above), window_color(window_plain ? 0 : DARKER_BOTTOM, below), window_color(DARKER_EDGE, line);
++  uint32_t edge = color_between(line, line, 0);
++  const uint32_t outside[] = {GRAY(0xf8), GRAY(0xc8), GRAY(0x20), edge}, inside[] = {GRAY(0x20), GRAY(0xc8), GRAY(0xf8), edge};
 +  float bottom = top + height;
 +  for (int i = 0; i < 4; i++) {  // The light falls the same way on every side, as in the game's.
 +    box(c, (float)i, top + i, WIDTH - i, top + i + 1, outside[i]);
@@ -4705,8 +4746,8 @@ index 0000000..6609863
 +  int first = at_y(c, top + 4), last = at_y(c, bottom - 4);
 +  for (int y = first; y < last && y < c->height; y++) {
 +    float t = (float)(y - first) / (float)(last - first);
-+    uint32_t red = (uint32_t)(64 - 37 * t), blue = (uint32_t)(212 - 123 * t);
-+    for (int x = at_x(c, 4); x < at_x(c, WIDTH - 4) && x < c->width; x++) c->pixels[y * c->width + x] = 0xff000000u | blue << 16 | red << 8 | red;
++    uint32_t color = color_between(above, below, t);
++    for (int x = at_x(c, 4); x < at_x(c, WIDTH - 4) && x < c->width; x++) c->pixels[y * c->width + x] = color;
 +  }
 +}
 +
@@ -5421,10 +5462,10 @@ index ed3e855..d519930 100644
    if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
 diff --git a/recomp/runtime/skill_tree.c b/recomp/runtime/skill_tree.c
 new file mode 100644
-index 0000000..8d37b66
+index 0000000..facfc40
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.c
-@@ -0,0 +1,1011 @@
+@@ -0,0 +1,1046 @@
 +// Skill trees of the Bands. Each Band has nine nodes, chosen by what it does: its effect script is read as the game has it
 +// in memory. Its points are the average level of those who take part, and any node can be bought, for its own cost; they
 +// add up. What is bought is kept in skill_trees.txt, beside the options' file: it's apart from the saved games, and the
@@ -6124,57 +6165,92 @@ index 0000000..8d37b66
 +enum { MOST_WINDOWS = 32 };
 +static struct { int x0, y0, x1, y1; } windows[MOST_WINDOWS];
 +static int window_count, party_drawn;
++static int box_x, box_y, box_window;  // The box for the statuses as an ally is chosen (0x800855B8), if box_window is not 0: how many windows there are with it.
 +
-+void skill_tree_drawing(int party) { window_count = 0, party_drawn = party; }
++void skill_tree_drawing(int party) { window_count = 0, party_drawn = party, box_window = 0; }
++void skill_tree_targets(uint32_t x, uint32_t y) { box_x = (int)x, box_y = (int)y, box_window = window_count + 1; }
 +void skill_tree_window(uint32_t x, uint32_t y, uint32_t wide, uint32_t high) {
 +  if (window_count == MOST_WINDOWS) return;
 +  windows[window_count].x0 = (int)x, windows[window_count].y0 = (int)y;
 +  windows[window_count].x1 = (int)(x + wide), windows[window_count++].y1 = (int)(y + high);
 +}
-+static int covered(int x0, int y0, int x1, int y1) {
-+  for (int n = 0; n < window_count; n++) if (windows[n].x0 < x1 && windows[n].x1 > x0 && windows[n].y0 < y1 && windows[n].y1 > y0) return 1;
++static int covered(int from, int x0, int y0, int x1, int y1) {
++  for (int n = from; n < window_count; n++) if (windows[n].x0 < x1 && windows[n].x1 > x0 && windows[n].y0 < y1 && windows[n].y1 > y0) return 1;
 +  return 0;
 +}
 +
++// The statuses and effects that the game has given to a combatant, as badges: what is bad first.
++static int statuses_of(uint32_t who, int member, uint8_t *kinds) {
++  enum { STATUS = 0x98, FLAGS = 0x9c, SPEED = 0xcc, SPEED_AS_IT_IS = 0x10, PROTECT = 0xd4, SHELL = 0xd8, WALL_AS_IT_IS = 0x20, COVERED = 0x3e8 };
++  // The last ones, from Awaken on, come from commands of the party.
++  static const struct { uint32_t at, mask; uint8_t icon; } bits[] = {
++    {STATUS, 0x40, ICON_PETRIFY}, {FLAGS, 0x2, ICON_STOP}, {FLAGS, 0x1, ICON_DOOM}, {STATUS, 0x2000, ICON_PARALYZE}, {STATUS, 0x1000, ICON_SLEEP}, {STATUS, 0x800, ICON_CONFUSE}, {STATUS, 0x400, ICON_BERSERK},
++    {STATUS, 0x300, ICON_GRADUAL}, {STATUS, 0x20, ICON_TOAD}, {STATUS, 0x8, ICON_PIG}, {STATUS, 0x10, ICON_MINI}, {STATUS, 0x4, ICON_SILENCE}, {STATUS, 0x2, ICON_BLIND}, {STATUS, 0x8000, ICON_CURSE}, {STATUS, 0x1, ICON_POISON},
++    {FLAGS, 0x20, ICON_SAP}, {SPEED, 0, ICON_SLOW}, {SPEED, 0, ICON_HASTE}, {PROTECT, 0, ICON_PROTECT}, {SHELL, 0, ICON_SHELL}, {FLAGS, 0x10, ICON_REFLECT}, {FLAGS, 0x8, ICON_BARRIER}, {FLAGS, 0x4, ICON_BLINK}, {STATUS, 0x4000, ICON_FLOAT},
++    {FLAGS, 0x01000000, ICON_AWAKEN}, {FLAGS, 0x00100000, ICON_FOCUS}, {FLAGS, 0x00200000, ICON_DEFEND}, {FLAGS, 0x00400000, ICON_TAUNT}, {FLAGS, 0x20000, ICON_COVER}, {FLAGS, 0x40, ICON_BLESS}};
++  int count = 0;
++  for (int i = 0; i < (int)(sizeof bits / sizeof *bits); i++) {
++    uint32_t value = rd32(who + bits[i].at), icon = bits[i].icon;
++    int on = icon == ICON_SLOW ? value && value < SPEED_AS_IT_IS : icon == ICON_HASTE ? value > SPEED_AS_IT_IS : icon == ICON_PROTECT || icon == ICON_SHELL ? value > WALL_AS_IT_IS : (value & bits[i].mask) != 0;
++    if (icon >= ICON_AWAKEN && !member) continue;
++    if (icon == ICON_COVER && !rd32(who + COVERED)) continue;
++    if (on) kinds[count++] = (uint8_t)icon;
++  }
++  return count;
++}
++
 +// Where the badges go: those of a member in its row of the party's window, between the name and the HP, and those of an
-+// enemy under its sprite. The arrow of the one who acts goes over the heads. Out of battle the changes end.
++// enemy under its sprite. The arrow of the one who acts goes over the heads. Out of battle the changes end. More than
++// STAT_PAGE of them take turns. As an ally is chosen the members have theirs in the box beside the names, with room for more.
 +static void show_icons(void) {
 +  enum { SDA = 0x802b0d40, SDA2 = 0x802b20e0, ROW_OF = SDA2 - 0x7c80 };  // r13 and r2, which the game never changes.
 +  int broad = rd32(SDA - 0x76d4) != 0;  // 16:9. The numbers are those of 0x80090D20.
 +  int hp_at = broad ? 56 + 322 + 14 + 131 : 16 + 230 + 10 + 128;
-+  StatIcon icons[STAT_ICONS];
++  enum { EVERYONE = 13, FLAGS = 0x9c, AWAY = 0x80008000, MOST_KINDS = STAT_KINDS };
++  static StatIcon icons[STAT_GIVEN];
 +  int count = 0, fighting = in_battle();
-+  for (int i = 0; i < MOST_TIMED; i++) {
-+    if (!timed[i].left) continue;
-+    if (!fighting) { end_timed(i); continue; }
-+    uint32_t who = timed[i].who, at = timed[i].at;
-+    if (at == SPIRIT || (at > WARDED && rd32(who + at) != timed[i].written) || (int32_t)rd32(who + HP) <= 0 || !rd32(who + OBJECT)) continue;  // Spirit goes with Intellect.
++  for (int i = 0; i < MOST_TIMED && !fighting; i++) if (timed[i].left) end_timed(i);
++  uint32_t first = fighting ? rd32(battle_at + COMBATANTS) : 0;
++  for (uint32_t slot = 0; first && slot < EVERYONE; slot++) {
++    uint32_t who = first + slot * COMBATANT_BYTES;
++    if (!rd32(who) || (int32_t)rd32(who + HP) <= 0 || !rd32(who + OBJECT)) continue;
++    uint8_t kinds[MOST_KINDS + 8], up[MOST_KINDS + 8] = {0};
++    int those = 0;
++    for (int i = 0; i < MOST_TIMED && those < 8; i++) {
++      uint32_t at = timed[i].at;
++      if (!timed[i].left || timed[i].who != who || at == SPIRIT || (at > WARDED && rd32(who + at) != timed[i].written)) continue;  // Spirit goes with Intellect.
++      up[those] = timed[i].added > 0 || at == WARDED;
++      kinds[those++] = at == ATTACK ? STAT_ATTACK : at == DEFENSE ? STAT_DEFENSE : at == INTELLECT ? STAT_MAGIC : at == CRITICAL ? STAT_CRITICAL : at == WARDED ? STAT_ASTRA : STAT_WARD;
++    }
++    if (slot < PARTY || !(rd32(who + FLAGS) & AWAY)) those += statuses_of(who, slot < PARTY, &kinds[those]);
++    if (!those) continue;
 +    uint32_t sprite = rd32(rd32(who + OBJECT) + 0x78);
-+    if (!sprite || count == STAT_ICONS) continue;
++    if (!sprite) continue;
 +    int32_t x = (int32_t)rd32(sprite + 0x4c), y = (int32_t)(rd32(sprite + 0x50) + rd32(sprite + 0x58)) + (int32_t)rd32(sprite + 0x48) / 2;
 +    if (rd32(sprite + 0x80) & 1) x = (int32_t)rd32(SDA - 0x7ff4) - x;  // Mirrored.
-+    uint32_t slot = (who - rd32(battle_at + COMBATANTS)) / COMBATANT_BYTES;
-+    int place = ICONS_BELOW;
-+    if (slot < PARTY) {
++    int place = ICONS_BELOW, most = STAT_PAGE;
++    if (slot < PARTY && box_window) {
++      place = ICONS_IN_BOX, most = STAT_BOX_PAGE, x = box_x + (broad ? 22 : 16), y = box_y + 10 + 29 * (int8_t)rd8(ROW_OF + slot) + 13;
++      if (covered(box_window, x, y - 12, x + 164, y + 12)) continue;
++    } else if (slot < PARTY) {
 +      place = ICONS_IN_ROW, x = hp_at - 5, y = 302 + 10 + 29 * (int8_t)rd8(ROW_OF + slot) + 13;
-+      if (!party_drawn || covered(x - 80, y - 12, x, y + 12)) continue;
++      if (!party_drawn || covered(0, x - 80, y - 12, x, y + 12)) continue;
 +    } else {
 +      int top = 2 * y < 302 - 24 ? 2 * y : 302 - 24;  // They are drawn above the windows at the bottom, however low the feet are.
-+      if (covered(2 * x - 16, top, 2 * x + 16, top + 24)) continue;
++      if (covered(0, 2 * x - 16, top, 2 * x + 16, top + 24)) continue;
 +    }
-+    StatIcon *icon = &icons[count++];
-+    *icon = (StatIcon){.x = x, .y = y, .place = (uint8_t)place, .up = timed[i].added > 0 || at == WARDED, .turns = (uint8_t)timed[i].left,
-+                       .stat = at == ATTACK ? STAT_ATTACK : at == DEFENSE ? STAT_DEFENSE : at == INTELLECT ? STAT_MAGIC : at == CRITICAL ? STAT_CRITICAL : at == WARDED ? STAT_ASTRA : STAT_WARD};
-+    for (int j = 0; j < MOST_TIMED; j++) {
-+      if (!timed[j].left || timed[j].who != who || timed[j].at == SPIRIT) continue;
-+      icon->column += j < i, icon->columns++;
++    int pages = (those + most - 1) / most;
++    for (int i = 0; i < those && count < STAT_GIVEN; i++) {
++      int page = i / most, left = those - page * most;
++      icons[count++] = (StatIcon){.x = x, .y = y, .column = i % most, .columns = left < most ? left : most, .page = (uint8_t)page, .pages = (uint8_t)pages,
++                                  .place = (uint8_t)place, .stat = kinds[i], .up = up[i]};
 +    }
 +  }
 +  if (!fighting) field = 0;
 +  int elements = 0, shown = 0;
 +  for (int e = 0; e < 4; e++) elements += (field & element_of[e]) != 0;
 +  for (int e = 0; e < 4; e++)  // In the top left corner.
-+    if (field & element_of[e] && count < STAT_ICONS) icons[count++] = (StatIcon){.x = 4 + 6 * elements, .y = 20, .column = shown++, .columns = elements, .stat = (uint8_t)(STAT_FIRE + e)};
++    if (field & element_of[e] && count < STAT_GIVEN) icons[count++] = (StatIcon){.x = 4 + 6 * elements, .y = 20, .column = shown++, .columns = elements, .stat = (uint8_t)(STAT_FIRE + e)};
 +  stat_icons_set(icons, count, (int)rd32(SDA - 0x7ff4), broad ? 854 : 640);  // The width that sprites are mirrored in.
 +}
 +
@@ -6438,10 +6514,10 @@ index 0000000..8d37b66
 +}
 diff --git a/recomp/runtime/skill_tree.h b/recomp/runtime/skill_tree.h
 new file mode 100644
-index 0000000..613ab7f
+index 0000000..3a9593e
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.h
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,38 @@
 +// Skill trees of the Bands: see skill_tree.c.
 +// The game's thread changes the battle and the gil; the window's and the drawing thread ask and buy.
 +#pragma once
@@ -6469,6 +6545,7 @@ index 0000000..613ab7f
 +void skill_tree_cast(uint32_t battle, uint32_t actor);  // Before each spell of a Band.
 +void skill_tree_queued(uint32_t battle);  // As a Band queues a spell as an action of the caster.
 +void skill_tree_drawing(int party);  // The battle starts to be drawn (0), or the window of the party has just been drawn (1).
++void skill_tree_targets(uint32_t x, uint32_t y);  // The box beside the names is next, as an ally is chosen: the statuses go there.
 +void skill_tree_window(uint32_t x, uint32_t y, uint32_t wide, uint32_t high);  // A window is drawn, 480 high the screen.
 +void skill_tree_turn(uint32_t who);  // The gauge of its turn is about to go back to 0.
 +void skill_tree_beaten(uint32_t who);  // An enemy is beaten, before its drop is drawn.
@@ -6734,11 +6811,11 @@ index 0000000..3f9f077
 +}
 diff --git a/recomp/runtime/stat_icons.c b/recomp/runtime/stat_icons.c
 new file mode 100644
-index 0000000..f71983c
+index 0000000..9572e43
 --- /dev/null
 +++ b/recomp/runtime/stat_icons.c
-@@ -0,0 +1,111 @@
-+// Badges of the changed stats. See stat_icons.h.
+@@ -0,0 +1,193 @@
++// Badges of the changed stats and the statuses. See stat_icons.h.
 +#include <pthread.h>
 +#include <math.h>
 +#include <string.h>
@@ -6761,18 +6838,81 @@ index 0000000..f71983c
 +  [STAT_ICE] = { ".....#.....", ".#..###..#.", "..#..#..#..", "...#.#.#...", ".#..###..#.", "###########", ".#..###..#.", "...#.#.#...", "..#..#..#..", ".#..###..#.", ".....#....." },
 +  [STAT_THUNDER] = { "......####.", ".....#oo#..", "....#oo#...", "...#oo#....", "..#oo####..", ".#ooooo#...", ".####oo#...", "....#o#....", "...#o#.....", "..##.......", "..#........" },
 +  [STAT_HOLY] = { ".....#.....", ".#...#...#.", "..#.###.#..", "...#ooo#...", "..#ooooo#..", "###ooooo###", "..#ooooo#..", "...#ooo#...", "..#.###.#..", ".#...#...#.", ".....#....." },
++  [ICON_PETRIFY] = { "....####...", "..##oooo#..", ".#wwoxooo#.", "#wwooxoooo#", "#woooxxooo#", "#oooooxxoo#", "#ooxooooxo#", "#oxxooooxo#", "#xxooooooo#", ".#oooooo##.", "..######..." },  // A cracked rock.
++  [ICON_STOP] = { "...#####...", ".##ooooo##.", ".#ooxoxoo#.", "#oooxoxooo#", "#oooxoxooo#", "#oooxoxooo#", "#oooxoxooo#", "#oooxoxooo#", ".#ooxoxoo#.", ".##ooooo##.", "...#####..." },  // The mark of a pause.
++  [ICON_DOOM] = { "...#####...", "..#ooooo#..", ".#ooooooo#.", ".#oxxoxxo#.", ".#oxxoxxo#.", ".#oooxooo#.", "..#ooooo#..", "...#oxo#...", "...#oxo#...", "...#ooo#...", "....###...." },  // A skull.
++  [ICON_PARALYZE] = { "...#####...", "..#ooooo#..", "..#o###o#..", "..#o#.#o#..", ".#########.", ".#ooooooo#.", ".#oooxooo#.", ".#ooxxxoo#.", ".#oooxooo#.", ".#ooooooo#.", ".#########." },  // A padlock.
++  [ICON_SLEEP] = { "#######....", "#######....", "....##.....", "...##......", "..##.......", ".##...#####", "#######..#.", "#######.#..", ".......#...", "......#####", "..........." },  // Two Z.
++  [ICON_CONFUSE] = { "...#####...", "..#ooooo#..", ".#oo###oo#.", ".#o#..#oo#.", "..#..#oo#..", "....#oo#...", "....#o#....", "....###....", "....#o#....", "....#o#....", "....###...." },  // A question mark.
++  [ICON_BERSERK] = { ".##.....##.", ".#o#####o#.", ".#ooooooo#.", "#oxxoooxxo#", "#ooxxoxxoo#", "#oowxoxwoo#", "#ooooooooo#", "#ooxxxxxoo#", ".#oxwxwxo#.", "..#ooooo#..", "...#####..." },  // An angry face.
++  [ICON_GRADUAL] = { "...#####...", "..#ooowww..", ".#oooowwww.", "#oooooxwwww", "#oxxooxxxww", "#oxxoxwxxww", "#ooooxwwwww", "#oooxowwwww", ".#ooxxxxww.", "..#oxowww..", "...##www..." },  // A face, half of it stone.
++  [ICON_TOAD] = { ".###...###.", "#wwo#.#oww#", "#xwo###owx#", "#ooooooooo#", "#ooooooooo#", "#oxoooooxo#", "#ooxxxxxoo#", ".#ooooooo#.", ".#ooooooo#.", "..#######..", "..........." },
++  [ICON_PIG] = { "##.......##", "#o##.#.##o#", "#ooo###ooo#", ".#ooooooo#.", "#oxoooooxo#", "#oo#####oo#", "#o#wwwww#o#", "#o#wxwxw#o#", "#o#wwwww#o#", ".#o#####o#.", "..#######.." },
++  [ICON_MINI] = { ".###.......", ".###.......", ".###.......", ".###.......", ".###....o..", ".###...ooo.", ".###....o..", "#####..www.", "#####.w.w.w", ".###....w..", "..#....w.w." },  // An arrow down, and someone small.
++  [ICON_SILENCE] = { ".#########.", "#xooooooox#", "#oxxoooxxo#", "#ooxxoxxoo#", "#oooxxxooo#", "#ooxxoxxoo#", "#oxxoooxxo#", "#xooooooox#", ".##oo#####.", "..#o#......", "..##......." },  // A crossed out balloon.
++  [ICON_BLIND] = { ".........ww", "........ww.", "...####ww..", ".##ooowwo#.", "#ooxxwwxoo#", "#ooxwwxxoo#", "#oowwxxxoo#", ".#wwooooo#.", ".ww#####...", "ww.........", "w.........." },  // An eye crossed out.
++  [ICON_CURSE] = { "...#####...", "..#ooooo#..", ".#ooooooo#.", ".#oxxoxxo#.", ".#oxwoxwo#.", ".#ooooooo#.", ".#ooxxxoo#.", ".#ooxxxoo#.", ".#ooooooo#.", ".#o#oo#oo#.", "..#.##.##.." },  // A ghost.
++  [ICON_POISON] = { ".......###.", "......#wo#.", ".###..#oo#.", "#woo#..##..", "#ooo#......", "#ooo#####..", ".###wwooo#.", "..#wwoooo#.", "..#wooooo#.", "..#oooooo#.", "...######.." },  // Bubbles.
++  [ICON_SAP] = { ".....#.....", "....#o#....", "....#o#....", "...#ooo#...", "..#ooooo#..", "..#ooooo#..", ".#owooooo#.", ".#owooooo#.", ".#oowwooo#.", "..#ooooo#..", "...#####..." },  // A drop of blood.
++  [ICON_SLOW] = { "....##...##", "...#o#..#o#", "..#oo#.#oo#", ".#oo#.#oo#.", "#oo#.#oo#..", "#o#..#o#...", "#oo#.#oo#..", ".#oo#.#oo#.", "..#oo#.#oo#", "...#o#..#o#", "....##...##" },  // Backwards.
++  [ICON_HASTE] = { "##...##....", "#o#..#o#...", "#oo#.#oo#..", ".#oo#.#oo#.", "..#oo#.#oo#", "...#o#..#o#", "..#oo#.#oo#", ".#oo#.#oo#.", "#oo#.#oo#..", "#o#..#o#...", "##...##...." },  // Forwards.
++  [ICON_PROTECT] = { "###########", "#ooooooooo#", "#owwoooooo#", "#owooooooo#", "#ooooooooo#", "#ooooooooo#", ".#ooooooo#.", ".#ooooooo#.", "..#ooooo#..", "...#ooo#...", "....###...." },  // A golden shield.
++  [ICON_SHELL] = { "###########", "#ooooooooo#", "#oooowoooo#", "#ooowwwooo#", "#owwwwwwwo#", "#ooowwwooo#", ".#owooowo#.", ".#ooooooo#.", "..#ooooo#..", "...#ooo#...", "....###...." },  // A blue one, with a star.
++  [ICON_REFLECT] = { ".....#.....", "....#w#....", "...#wwo#...", "..#wwooo#..", ".#wwoooow#.", "#wwoooowwo#", ".#oooowwo#.", "..#oowwo#..", "...#wwo#...", "....#o#....", ".....#....." },  // A mirror.
++  [ICON_BARRIER] = { "...#####...", "..#ooooo#..", ".#oo###oo#.", "#oo#www#oo#", "#o#wwwww#o#", "#o#wwwww#o#", "#o#wwwww#o#", "#oo#www#oo#", ".#oo###oo#.", "..#ooooo#..", "...#####..." },  // A ring around a light.
++  [ICON_BLINK] = { "...##.###..", "..#o#www#..", "..#o#www#..", "..#oo###...", ".#o##www#..", "#oo#wwwww#.", "#oo#wwwww#.", "#oo#wwwww#.", ".#o#ww#ww#.", ".#o#ww#ww#.", ".######.##." },  // Someone and a double.
++  [ICON_FLOAT] = { ".........##", "......###o#", "....##oooo#", "..##oooooo#", ".#oooooow#.", "#ooooowwo#.", ".##owwooo#.", "#ooooooo#..", ".##oooo#...", "..#ooo#....", "...###....." },  // A wing.
++  [ICON_AWAKEN] = { ".....#.....", ".#..#o#..#.", ".##.#o#.##.", "..#o#o#o#..", "..#oowoo#..", "###owwwo###", "..#oowoo#..", "..#o#o#o#..", ".##.#o#.##.", ".#..#o#..#.", ".....#....." },  // A burst.
++  [ICON_FOCUS] = { "...........", "..########.", ".#ooxooxoo#", ".#ooxooxoo#", "##ooxooxoo#", "#o#########", "#ooooooooo#", "#ooooooooo#", ".#oooooooo#", "..#######..", "..........." },  // A fist.
++  [ICON_DEFEND] = { ".#########.", ".#ooowooo#.", ".#ooowooo#.", ".#ooowooo#.", ".#wwwwwww#.", ".#ooowooo#.", ".#ooowooo#.", ".#ooowooo#.", "..#oowoo#..", "...#owo#...", "....###...." },  // A tall shield with a cross.
++  [ICON_TAUNT] = { ".#########.", "#oooxxxooo#", "#oooxxxooo#", "#oooxxxooo#", "#ooooxoooo#", "#ooooxoooo#", "#ooooooooo#", "#ooooxoooo#", ".#####oo##.", "......#o#..", ".......##.." },  // A balloon that shouts.
++  [ICON_COVER] = { "...........", ".###...###.", "#owo#.#ooo#", "#wwoo#oooo#", "#woooooooo#", "#ooooooooo#", ".#ooooooo#.", "..#ooooo#..", "...#ooo#...", "....#o#....", ".....#....." },  // A heart.
++  [ICON_BLESS] = { "...#####...", "...#owo#...", "...#owo#...", "####owo####", "#ooowwwooo#", "#wwwwwwwww#", "#ooowwwooo#", "####owo####", "...#owo#...", "...#owo#...", "...#####..." },  // A plus.
 +  [STAT_WARD] = { "###########", "#ooooooooo#", "#oooo#oooo#", "#ooo###ooo#", "#o#######o#", "#ooo###ooo#", ".#o#ooo#o#.", ".#ooooooo#.", "..#ooooo#..", "...#ooo#...", "....###...." }};  // A shield with a star.
++// Those of the game's statuses: what #, o, w and x are.
++static const uint32_t status_colors[STAT_KINDS - ICON_PETRIFY][4] = {
++  [ICON_PETRIFY - ICON_PETRIFY] = {RGB(120, 120, 125), RGB(190, 190, 190), RGB(225, 225, 225), RGB(70, 70, 80)},
++  [ICON_STOP - ICON_PETRIFY] = {RGB(200, 60, 60), RGB(255, 235, 235), RGB(255, 255, 255), RGB(60, 20, 40)},
++  [ICON_DOOM - ICON_PETRIFY] = {RGB(150, 120, 190), RGB(240, 235, 250), RGB(255, 255, 255), RGB(50, 10, 60)},
++  [ICON_PARALYZE - ICON_PETRIFY] = {RGB(190, 140, 20), RGB(255, 220, 70), RGB(255, 255, 255), RGB(90, 60, 0)},
++  [ICON_SLEEP - ICON_PETRIFY] = {RGB(130, 180, 255), RGB(225, 240, 255), RGB(255, 255, 255), RGB(16, 16, 40)},
++  [ICON_CONFUSE - ICON_PETRIFY] = {RGB(190, 70, 210), RGB(255, 170, 255), RGB(255, 255, 255), RGB(16, 16, 40)},
++  [ICON_BERSERK - ICON_PETRIFY] = {RGB(150, 20, 20), RGB(245, 70, 50), RGB(255, 255, 255), RGB(60, 0, 0)},
++  [ICON_GRADUAL - ICON_PETRIFY] = {RGB(110, 110, 120), RGB(185, 185, 185), RGB(255, 205, 160), RGB(60, 50, 60)},
++  [ICON_TOAD - ICON_PETRIFY] = {RGB(20, 120, 40), RGB(90, 215, 80), RGB(255, 255, 255), RGB(10, 40, 20)},
++  [ICON_PIG - ICON_PETRIFY] = {RGB(200, 80, 120), RGB(255, 170, 195), RGB(255, 120, 160), RGB(110, 30, 60)},
++  [ICON_MINI - ICON_PETRIFY] = {RGB(70, 170, 220), RGB(255, 215, 170), RGB(230, 90, 90), RGB(16, 16, 40)},
++  [ICON_SILENCE - ICON_PETRIFY] = {RGB(120, 140, 170), RGB(245, 245, 255), RGB(255, 255, 255), RGB(225, 40, 40)},
++  [ICON_BLIND - ICON_PETRIFY] = {RGB(150, 160, 190), RGB(250, 250, 255), RGB(230, 40, 40), RGB(40, 60, 120)},
++  [ICON_CURSE - ICON_PETRIFY] = {RGB(110, 40, 160), RGB(180, 110, 230), RGB(255, 255, 255), RGB(40, 0, 60)},
++  [ICON_POISON - ICON_PETRIFY] = {RGB(110, 30, 140), RGB(190, 90, 220), RGB(245, 215, 255), RGB(16, 16, 40)},
++  [ICON_SAP - ICON_PETRIFY] = {RGB(150, 10, 30), RGB(235, 40, 60), RGB(255, 190, 190), RGB(16, 16, 40)},
++  [ICON_SLOW - ICON_PETRIFY] = {RGB(70, 80, 150), RGB(150, 165, 235), RGB(255, 255, 255), RGB(16, 16, 40)},
++  [ICON_HASTE - ICON_PETRIFY] = {RGB(200, 80, 10), RGB(255, 190, 50), RGB(255, 255, 255), RGB(16, 16, 40)},
++  [ICON_PROTECT - ICON_PETRIFY] = {RGB(255, 235, 150), RGB(235, 160, 40), RGB(255, 255, 255), RGB(16, 16, 40)},
++  [ICON_SHELL - ICON_PETRIFY] = {RGB(190, 240, 255), RGB(30, 130, 200), RGB(255, 255, 255), RGB(16, 16, 40)},
++  [ICON_REFLECT - ICON_PETRIFY] = {RGB(20, 130, 80), RGB(120, 240, 170), RGB(255, 255, 255), RGB(16, 16, 40)},
++  [ICON_BARRIER - ICON_PETRIFY] = {RGB(200, 60, 140), RGB(255, 150, 210), RGB(255, 245, 200), RGB(16, 16, 40)},
++  [ICON_BLINK - ICON_PETRIFY] = {RGB(70, 90, 170), RGB(150, 175, 240), RGB(240, 245, 255), RGB(16, 16, 40)},
++  [ICON_FLOAT - ICON_PETRIFY] = {RGB(110, 150, 200), RGB(245, 250, 255), RGB(190, 220, 245), RGB(16, 16, 40)},
++  [ICON_AWAKEN - ICON_PETRIFY] = {RGB(230, 90, 20), RGB(255, 225, 80), RGB(255, 255, 255), RGB(16, 16, 40)},
++  [ICON_FOCUS - ICON_PETRIFY] = {RGB(150, 90, 50), RGB(255, 205, 150), RGB(255, 255, 255), RGB(150, 90, 50)},
++  [ICON_DEFEND - ICON_PETRIFY] = {RGB(60, 80, 140), RGB(150, 175, 225), RGB(240, 245, 255), RGB(16, 16, 40)},
++  [ICON_TAUNT - ICON_PETRIFY] = {RGB(120, 130, 160), RGB(255, 255, 255), RGB(255, 255, 255), RGB(230, 40, 30)},
++  [ICON_COVER - ICON_PETRIFY] = {RGB(170, 40, 80), RGB(250, 110, 150), RGB(255, 220, 230), RGB(16, 16, 40)},
++  [ICON_BLESS - ICON_PETRIFY] = {RGB(30, 140, 60), RGB(130, 245, 140), RGB(255, 255, 255), RGB(16, 16, 40)},
++};
 +static const char *const arrow[2][6] = {
 +  { "#####", "#ooo#", "#ooo#", "ooooo", ".ooo.", "..o.." },  // Down.
 +  { "..o..", ".ooo.", "ooooo", "#ooo#", "#ooo#", "#####" }};  // Up.
 +
 +static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-+static StatIcon shown[STAT_ICONS];
++static StatIcon shown[STAT_GIVEN];
 +static int shown_count, shown_width = 432, shown_window_width = 854;
 +
 +void stat_icons_set(const StatIcon *icons, int count, int screen_width, int window_width) {
 +  pthread_mutex_lock(&lock);
-+  shown_count = count < STAT_ICONS ? count : STAT_ICONS, shown_width = screen_width, shown_window_width = window_width;
++  shown_count = count < STAT_GIVEN ? count : STAT_GIVEN, shown_width = screen_width, shown_window_width = window_width;
 +  if (shown_count > 0) memcpy(shown, icons, (size_t)shown_count * sizeof *icons);
 +  pthread_mutex_unlock(&lock);
 +}
@@ -6787,6 +6927,10 @@ index 0000000..f71983c
 +    if (dot == '#') return EDGE;
 +  }
 +  char dot = x >= 0 && x < SIDE && y >= 0 && y < SIDE ? art[icon->stat][y][x] : '.';
++  if (icon->stat >= ICON_PETRIFY) {
++    const uint32_t *color = status_colors[icon->stat - ICON_PETRIFY];
++    return dot == '#' ? color[0] : dot == 'o' ? color[1] : dot == 'w' ? color[2] : dot == 'x' ? color[3] : 0;
++  }
 +  if (element) return dot == '#' ? colors[icon->stat - STAT_FIRE][0] : dot == 'o' ? colors[icon->stat - STAT_FIRE][1] : 0;
 +  return dot == '#' ? RGB(235, 235, 245) : dot == 'o' ? RGB(150, 160, 190) : 0;
 +}
@@ -6798,12 +6942,30 @@ index 0000000..f71983c
 +  return color;
 +}
 +
-+// They fade softly, all together: how much of their color is left, up to FADES.
-+static int fade_now(void) {
++// They fade softly, all together, every 2 seconds: how much of their color is left, up to FADES. Those that take turns
++// change at the darkest, where they go out for a moment.
++static int fade_at(double seconds, int turns) {
++  double turn = fmod(seconds, 2), left = 0.8 + 0.2 * cos(turn * 3.14159265), away = fabs(turn - 1);
++  if (turns && away < 0.25) left = away < 0.05 ? 0 : left * (away - 0.05) / 0.2;
++  return (int)(FADES * left + 0.5);
++}
++
++// Those of a picture: of the ones given, those whose turn it is.
++static StatIcon drawn[STAT_ICONS];
++static int drawn_count, drawn_width, drawn_window_width, drawn_fade[2];
++static void choose(void) {
 +  struct timespec now;
 +  clock_gettime(CLOCK_MONOTONIC, &now);
-+  double turn = (double)(now.tv_sec % 2) + (double)now.tv_nsec / 1e9;  // One fade every 2 seconds.
-+  return (int)(FADES * (0.8 + 0.2 * cos(turn * 3.14159265)) + 0.5);
++  double seconds = (double)(now.tv_sec % 100000) + (double)now.tv_nsec / 1e9;
++  int page = (int)((seconds + 1) / 2);  // They change in the middle of a fade.
++  drawn_fade[0] = fade_at(seconds, 0), drawn_fade[1] = fade_at(seconds, 1), drawn_count = 0;
++  pthread_mutex_lock(&lock);
++  for (int i = 0; i < shown_count && drawn_count < STAT_ICONS; i++) {
++    if (shown[i].pages > 1 && (page % shown[i].pages != shown[i].page || !drawn_fade[1])) continue;
++    drawn[drawn_count++] = shown[i];
++  }
++  drawn_width = shown_width, drawn_window_width = shown_window_width;
++  pthread_mutex_unlock(&lock);
 +}
 +
 +static uint32_t faded(uint32_t color, int fade) {
@@ -6815,64 +6977,66 @@ index 0000000..f71983c
 +
 +int stat_icons_picture(int n, int x0, int y0, int x1, int y1, OptionsPicture *out) {
 +  static uint32_t pixels[STAT_ICONS][WIDE * MOST_CELL * HIGH * MOST_CELL];
-+  StatIcon icon;
-+  int screen_width, window_width;
-+  pthread_mutex_lock(&lock);
-+  int there = n >= 0 && n < shown_count;
-+  if (there) icon = shown[n], screen_width = shown_width, window_width = shown_window_width;
-+  pthread_mutex_unlock(&lock);
-+  if (!there || x1 - x0 < 320 || y1 - y0 < 240) return 0;
++  if (!n) choose();
++  if (n < 0 || n >= drawn_count || x1 - x0 < 320 || y1 - y0 < 240) return 0;
++  StatIcon icon = drawn[n];
++  int screen_width = drawn_width, window_width = drawn_window_width;
 +  int cell = (y1 - y0) / 360;
 +  cell = cell < 2 ? 2 : cell > MOST_CELL ? MOST_CELL : cell;
-+  int in_row = icon.place == ICONS_IN_ROW;
++  int in_box = icon.place == ICONS_IN_BOX, in_row = in_box || icon.place == ICONS_IN_ROW;
 +  if (in_row) {  // As big as fit in the member's row, between the name and the HP.
-+    int row_high = ROW_HIGH * (y1 - y0) / WINDOWS_HIGH, row_wide = ROW_WIDE * (x1 - x0) / window_width;
++    int row_high = ROW_HIGH * (y1 - y0) / WINDOWS_HIGH, row_wide = ROW_WIDE * (in_box ? STAT_BOX_PAGE / STAT_PAGE : 1) * (x1 - x0) / window_width;
 +    cell = MOST_CELL;
 +    while (cell > 1 && (HIGH * cell > row_high * 3 / 4 || icon.columns * (WIDE + 1) * cell > row_wide)) cell--;
 +  }
 +  int wide = WIDE * cell, high = HIGH * cell, row = icon.columns * (wide + cell) - cell;
-+  int x = x0 + (int)((long long)icon.x * (x1 - x0) / (in_row ? window_width : screen_width)) - (in_row ? row : row / 2) + icon.column * (wide + cell);
++  int x = x0 + (int)((long long)icon.x * (x1 - x0) / (in_row ? window_width : screen_width)) - (in_box ? 0 : in_row ? row : row / 2) + icon.column * (wide + cell);
 +  int y = y0 + (int)((long long)icon.y * (y1 - y0) / (in_row ? WINDOWS_HIGH : SCREEN_HIGH)) + (in_row ? -high / 2 : icon.place == ICONS_BELOW ? cell : -high - cell);
 +  int bottom = y0 + FIELD_HIGH * (y1 - y0) / SCREEN_HIGH - cell;  // Where the windows start.
 +  if (icon.place == ICONS_BELOW && y > bottom - high) y = bottom - high;
 +  x = x < x0 ? x0 : x > x1 - wide ? x1 - wide : x;
 +  y = y < y0 ? y0 : y > y1 - high ? y1 - high : y;
 +  static short pieces[STAT_ICONS][MOST_PIECES][4];
-+  int fade = fade_now(), used = 0;
++  int fade = drawn_fade[icon.pages > 1], used = 0;
 +  for (int j = 0; j < HIGH; j++) for (int i = 0; i < WIDE; i++) {  // Only the symbol is copied, a run of its pixels at a time.
 +    int from = i;
 +    while (i < WIDE && pixel(&icon, i, j)) i++;
 +    if (i > from) pieces[n][used][0] = (short)(from * cell), pieces[n][used][1] = (short)(j * cell), pieces[n][used][2] = (short)(i * cell), pieces[n][used++][3] = (short)((j + 1) * cell);
 +  }
 +  for (int j = 0; j < high; j++) for (int i = 0; i < wide; i++) pixels[n][j * wide + i] = faded(pixel(&icon, i / cell, j / cell), fade);
-+  unsigned version = 1u + (unsigned)(icon.stat | icon.up << 4 | fade << 5);
++  unsigned version = 1u + (unsigned)(icon.stat | icon.up << 6 | fade << 7);
 +  *out = (OptionsPicture){.pixels = pixels[n], .version = version, .x = x, .y = y, .width = wide, .height = high, .pieces = pieces[n], .piece_count = used};
 +  return 1;
 +}
 diff --git a/recomp/runtime/stat_icons.h b/recomp/runtime/stat_icons.h
 new file mode 100644
-index 0000000..e16fb45
+index 0000000..1575c08
 --- /dev/null
 +++ b/recomp/runtime/stat_icons.h
-@@ -0,0 +1,19 @@
-+// Small badges for the combatants whose stats are changed for some turns (skill_tree.c): a symbol of the stat, up or
-+// down. Drawn over the game's picture, as the minimap is.
+@@ -0,0 +1,24 @@
++// Small badges for the combatants (skill_tree.c): a symbol, up or down, for each stat that is changed for some turns, and
++// one for each status and effect that the game itself gives. Drawn over the game's picture, as the minimap is.
 +#pragma once
 +#include <stdint.h>
 +
 +#include "options.h"
 +
-+enum { STAT_ATTACK, STAT_DEFENSE, STAT_MAGIC, STAT_WARD, STAT_CRITICAL, STAT_ASTRA, STAT_FIRE, STAT_ICE, STAT_THUNDER, STAT_HOLY, STAT_KINDS, STAT_TURNS = 2, STAT_ICONS = 64 };
++enum { STAT_ATTACK, STAT_DEFENSE, STAT_MAGIC, STAT_WARD, STAT_CRITICAL, STAT_ASTRA, STAT_FIRE, STAT_ICE, STAT_THUNDER, STAT_HOLY,
++       // The game's: what is bad, and what is good.
++       ICON_PETRIFY, ICON_STOP, ICON_DOOM, ICON_PARALYZE, ICON_SLEEP, ICON_CONFUSE, ICON_BERSERK, ICON_GRADUAL, ICON_TOAD, ICON_PIG, ICON_MINI, ICON_SILENCE, ICON_BLIND, ICON_CURSE, ICON_POISON, ICON_SAP, ICON_SLOW,
++       ICON_HASTE, ICON_PROTECT, ICON_SHELL, ICON_REFLECT, ICON_BARRIER, ICON_BLINK, ICON_FLOAT, ICON_AWAKEN, ICON_FOCUS, ICON_DEFEND, ICON_TAUNT, ICON_COVER, ICON_BLESS,
++       STAT_KINDS, STAT_TURNS = 2, STAT_ICONS = 64, STAT_GIVEN = 256, STAT_PAGE = 4, STAT_BOX_PAGE = 8 };  // At once on the screen, in all, and at once for a combatant.
 +typedef struct {
 +  int x, y;  // Of the row of badges; what they are is told by its place.
-+  int column, columns;  // Those of a combatant go side by side.
-+  uint8_t place;  // ICONS_ABOVE: its middle and bottom, and ICONS_BELOW: its middle and top, in the sprites' screen. ICONS_IN_ROW: its right end and middle, in the windows' screen.
-+  uint8_t stat, up, turns;  // From STAT_FIRE on they are elements that do more: neither up nor turns. The turns are not shown.
++  int column, columns;  // Those of a combatant go side by side,
++  uint8_t page, pages;  // and when they are too many they take turns: which one it shows in. 0 pages if always.
++  uint8_t place;  // ICONS_ABOVE: its middle and bottom, and ICONS_BELOW: its middle and top, in the sprites' screen. ICONS_IN_ROW: its right end and middle, and ICONS_IN_BOX: its left end and middle, in the windows' screen.
++  uint8_t stat, up;  // From STAT_FIRE on nothing goes up: they are elements that do more, and statuses.
 +} StatIcon;
-+enum { ICONS_ABOVE, ICONS_BELOW, ICONS_IN_ROW };
++enum { ICONS_ABOVE, ICONS_BELOW, ICONS_IN_ROW, ICONS_IN_BOX };
 +
 +void stat_icons_set(const StatIcon *icons, int count, int screen_width, int window_width);  // Game thread: those to show; the sprites' screen is that wide and 240 high, and the windows' one 480 high.
-+// Window thread: the n-th badge, to copy over the picture of the game, which went from x0,y0 to x1,y1. 0 when there are no more.
++// Window thread, from 0 on for each picture: the n-th badge, to copy over the picture of the game, which went from x0,y0 to x1,y1. 0 when there are no more.
 +int stat_icons_picture(int n, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/textures.c b/recomp/runtime/textures.c
 new file mode 100644

@@ -274,6 +274,11 @@ everywhere = {before for before, _, _ in EVERYWHERE}
 # The menu of Bands, 0x8004E400 (r30 = the menu): A with one marked (r31 = the character's record), before the two are swapped.
 PATCHES[0x8004E400] = ('L_8004e4fc:;', 'L_8004e4fc:; mods_band_picked(cpu.r[30], cpu.r[31]);', 'void mods_band_picked(uint32_t, uint32_t);')
 PATCHES[0x800A7668] += ('cpu.r[0] = mods_turn_speed(cpu.r[0], 60);', 'cpu.r[0] = mods_turn_speed(cpu.r[0], 60); cpu.r[0] = skill_tree_momentum(cpu.r[26], cpu.r[0]);', 'uint32_t skill_tree_momentum(uint32_t, uint32_t);')
+# 0x800A7BD0: a Band is done, and all its members have the MP: it's taken next, unless MP Gamble says no. 0x800A7B88 goes straight on
+# to 0x800A7C10 with a Band that is being learned (r26 = 0), which costs none. 0x800A7F54: its name has been written as the message.
+PATCHES[0x800A7668] += ('L_800a7b88:;', 'L_800a7b88:; if (!cpu.r[26]) skill_tree_used(cpu.r[31], cpu.r[3], 0);', 'int skill_tree_used(uint32_t, uint32_t, int);',
+                        'L_800a7bd0:;', 'L_800a7bd0:; if (skill_tree_used(cpu.r[31], cpu.r[3], 1)) goto L_800a7c10;', 'int skill_tree_used(uint32_t, uint32_t, int);',
+                        'L_800a7f54:;', 'L_800a7f54:; skill_tree_named(cpu.r[31]);', 'void skill_tree_named(uint32_t);')
 # The ends of a turn, for the stats changed for some turns: each command has its own copy of the code that puts the gauge
 # (combatant+0x34C) back to 0. The interpreter of the enemies' scripts (0x800AD390) has four, and is in EVERYWHERE.
 for function, who, zero in ((0x8008F1C0, 4, 5),  # The null action.

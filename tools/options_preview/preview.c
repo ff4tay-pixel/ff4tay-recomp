@@ -10,13 +10,14 @@
 #include "band_list.h"
 #include "skill_tree.h"
 // A stand-in of the game's memory for the skill trees: MEM2 from a dump (the records and scripts of the Bands), and the
-// experience and the gil. Both members of Cross Slash get level 26.
+// experience and the gil. Both members of Cross Slash get level 26, and each Band 12 points.
 static uint32_t game[1<<20];static uint8_t*mem2;
 uint32_t rd8(uint32_t a){if(a>=0x90000000u)return mem2[a-0x90000000u];return game[a/4]>>(24-8*(a&3))&255;}
 void wr8(uint32_t a,uint8_t v){if(a>=0x90000000u){mem2[a-0x90000000u]=v;return;}int s=24-8*(a&3);game[a/4]=(game[a/4]&~(255u<<s))|(uint32_t)v<<s;}
 uint32_t rd32(uint32_t a){if(a>=0x90000000u)return rd8(a)<<24|rd8(a+1)<<16|rd8(a+2)<<8|rd8(a+3);return a/4<sizeof game/sizeof*game?game[a/4]:0;}
 void wr32(uint32_t a,uint32_t v){if(a>=0x90000000u){for(int i=0;i<4;i++)wr8(a+i,(uint8_t)(v>>(24-8*i)));return;}game[a/4]=v;}
-static void stand_in(const char*dump){mem2=calloc(64,1<<20);FILE*f=fopen(dump,"rb");if(f){fread(mem2,1,64<<20,f);fclose(f);}static const int who[]={1,12};for(int i=0;i<2;i++){for(int r=0;r<99;r++)wr32(0x1000+who[i]*0x7bc+0x7928+r*0x14,(uint32_t)r*100);wr32(0x1000+0x1844+who[i]*0x26c+0x24,2500);}wr32(0x1000+0x1b2d0,5000);wr32(0x200000+0x2bc,83);wr32(0x200000+0x2c0,0x91c8b0c0u);wr32(0x200000+0x4854,0x91c97c80u);skill_tree_battle(0x200000);skill_tree_frame(0x1000);}
+static void stand_in(const char*dump){mem2=calloc(64,1<<20);FILE*f=fopen(dump,"rb");if(f){fread(mem2,1,64<<20,f);fclose(f);}static const int who[]={1,12};for(int i=0;i<2;i++){for(int r=0;r<99;r++)wr32(0x1000+who[i]*0x7bc+0x7928+r*0x14,(uint32_t)r*100);wr32(0x1000+0x1844+who[i]*0x26c+0x24,2500);}wr32(0x1000+0x1b2d0,5000);wr32(0x200000+0x2bc,83);wr32(0x200000+0x2c0,0x91c8b0c0u);wr32(0x200000+0x4854,0x91c97c80u);for(int i=0;i<128;i++)wr8(0x30310c+i,12);wr32(0x303108,0x534b5031);wr32(0x30318c,128*12);skill_tree_load(0x300000);skill_tree_battle(0x200000);skill_tree_frame(0x1000);}
+void crystals_return_save(uint32_t slot){(void)slot;} void crystals_return_new_game(void){}
 static FILE*memory;static uint32_t byte_of(uint32_t a){fseek(memory,(long)(a-0x90000000u),SEEK_SET);return(uint32_t)fgetc(memory);}
 static char ini[9000];
 void options_keep_control(const char*a,const char*b,const char*c){char l[99];snprintf(l,99,"[%s]\n%s=%s\n",a,b,c);strcat(ini,l);printf("%s.%s=%s ",a,b,c);}

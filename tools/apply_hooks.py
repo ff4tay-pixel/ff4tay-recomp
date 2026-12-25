@@ -18,6 +18,7 @@ HOOKS = {
     0x8003E484: 'mods_spells_loaded',  # Loads the spell records: r3 = context of the game, records at +0x1D5E0, count at +0x1D5E4.
     0x8003DB40: 'mods_monsters_loaded',  # Loads ene/monster.dat and the names: r3 = context of the game, records at +0x1D5D8, count at +0x1D5DC.
     0x8003BEF4: 'mods_characters_loaded',  # Loads start.dat and maginit.dat: r3 = context of the game, records at +0x1844.
+    0x80038964: 'skill_tree_new_game',  # Sets all of the game back, for a new one and before one is read: r3 = context of the game.
     0x80054A74: 'mods_game_loaded',  # Reads a saved game: r3 = what loads it, with the context of the game at +0.
     # Plays the sounds the game has asked for, from its main loop: r3 = the sounds, with the effect asked for at +4.
     0x80066980: 'mods_sounds_played',
@@ -322,6 +323,12 @@ PATCHES[0x80093F58] = (('cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200));\
 PATCHES[0x80079828] = ('cpu.lr = 0x80079854u;', 'skill_tree_drawing(0); cpu.lr = 0x80079854u;', 'void skill_tree_drawing(int);')
 PATCHES[0x80090D20] = ('cpu.lr = 0x80090ddcu; f_800438ac();', 'cpu.lr = 0x80090ddcu; f_800438ac(); skill_tree_drawing(1);', 'void skill_tree_drawing(int);')
 PATCHES[0x800438AC] = ('cpu.r[16] = cpu.r[4] | cpu.r[4];', 'cpu.r[16] = cpu.r[4] | cpu.r[4]; skill_tree_window(cpu.r[4], cpu.r[5], cpu.r[6], cpu.r[7]);', 'void skill_tree_window(uint32_t, uint32_t, uint32_t, uint32_t);')
+# The nodes of the skill trees go in each saved game. 0x80053AC0 fills a slot (r30), also for the quicksave, and 0x80054A74 reads it
+# (r4, once its sum is right). 0x80038014 (r5) and 0x8003845C (one for each tale) start a tale with the characters of other saved games.
+PATCHES[0x80053AC0] = ('wr8((cpu.r[30] + 14335), cpu.r[31]);', 'wr8((cpu.r[30] + 14335), cpu.r[31]); skill_tree_save(cpu.r[30]);', 'void skill_tree_save(uint32_t);')
+PATCHES[0x80054A74] = ('L_80054b58:;', 'L_80054b58:; skill_tree_load(cpu.r[4]);', 'void skill_tree_load(uint32_t);')
+PATCHES[0x80038014] = ('cpu.r[28] = cpu.r[3] | cpu.r[3];', 'cpu.r[28] = cpu.r[3] | cpu.r[3]; skill_tree_join(cpu.r[5]);', 'void skill_tree_join(uint32_t);')
+PATCHES[0x8003845C] = ('cpu.lr = 0x800388b0u; f_8003757c();', 'cpu.lr = 0x800388b0u; f_8003757c(); skill_tree_join(cpu.r[3]);', 'void skill_tree_join(uint32_t);')
 # As an ally is chosen, 0x800855B8 draws the names and the HP and MP, and beside them a box (r4 = x, r5 = y) with one status in words or
 # the small pictures of some. The badges take their place, but for KO (r4 = the statuses, at 0x80085948).
 PATCHES[0x800855B8] = ('cpu.lr = 0x800858fcu; f_800438ac();', 'skill_tree_targets(cpu.r[4], cpu.r[5]); cpu.lr = 0x800858fcu; f_800438ac();', 'void skill_tree_targets(uint32_t, uint32_t);',

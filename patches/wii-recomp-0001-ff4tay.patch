@@ -5462,14 +5462,14 @@ index ed3e855..d519930 100644
    if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
 diff --git a/recomp/runtime/skill_tree.c b/recomp/runtime/skill_tree.c
 new file mode 100644
-index 0000000..facfc40
+index 0000000..332a42d
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.c
-@@ -0,0 +1,1046 @@
+@@ -0,0 +1,1080 @@
 +// Skill trees of the Bands. Each Band has nine nodes, chosen by what it does: its effect script is read as the game has it
 +// in memory. Its points are the average level of those who take part, and any node can be bought, for its own cost; they
-+// add up. What is bought is kept in skill_trees.txt, beside the options' file: it's apart from the saved games, and the
-+// same for all of them. A line there of "bonus N" adds N points, to try the nodes out.
++// add up. What is bought is kept in each saved game. Before, all of them shared skill_trees.txt, beside the options'
++// file: it's only read now, for the games saved then. A line there of "bonus N" adds N points, to try the nodes out.
 +#include <pthread.h>
 +#include <stdio.h>
 +#include <stdlib.h>
@@ -5610,7 +5610,7 @@ index 0000000..facfc40
 +static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 +static Band bands[MOST_BANDS];
 +static int band_count;
-+static uint32_t owned[MOST_BANDS];
++static uint32_t owned[MOST_BANDS], shared[MOST_BANDS];  // Those of the game being played, and those of the file.
 +static int bonus, was_read, ready;
 +static uint32_t gil, to_pay;
 +// The game reads the records and the scripts once, as it starts, so they are kept up to date from what they said then.
@@ -5750,24 +5750,58 @@ index 0000000..facfc40
 +  unsigned mask;
 +  while (file && fgets(line, sizeof line, file)) {
 +    if (sscanf(line, "bonus %d", &number) == 1) bonus = number;
-+    else if (sscanf(line, "band %d %u", &number, &mask) == 2 && number >= 0 && number < MOST_BANDS) owned[number] = mask;
++    else if (sscanf(line, "band %d %u", &number, &mask) == 2 && number >= 0 && number < MOST_BANDS) shared[number] = mask;
 +  }
 +  if (file) fclose(file);
 +}
 +
-+static void write_file(void) {
-+  const char *path = file_name();
-+  char apart[1040];
-+  if (!path) return;
-+  snprintf(apart, sizeof apart, "%s.new", path);
-+  FILE *file = fopen(apart, "w");
-+  if (!file) { fprintf(stderr, "skill tree: can't write %s\n", apart); return; }
-+  fprintf(file, "# Skill trees of the Bands: the Band's number and its nodes, a bit each.\n");
-+  if (bonus) fprintf(file, "bonus %d\n", bonus);
-+  for (int i = 0; i < MOST_BANDS; i++) if (owned[i]) fprintf(file, "band %d %u\n", i, (unsigned)owned[i]);
-+  if (fclose(file)) { fprintf(stderr, "skill tree: can't write %s\n", apart); return; }
-+  remove(path);
-+  if (rename(apart, path)) fprintf(stderr, "skill tree: can't write %s\n", path);
++// The nodes go in the saved game itself: in the part of its slot that the game leaves at zero and out of its sum. A mark,
++// the nodes of each Band, two bytes each, and their own sum.
++enum { ROOM = 0x3000, ROOM_MARK = 0x534b5431, ROOM_NODES = ROOM + 4, ROOM_SUM = ROOM_NODES + 2 * MOST_BANDS };
++
++// The nodes of a slot. One saved before they were kept there has those of the file, which all the games shared. Called with the lock held.
++static void read_room(uint32_t slot, uint32_t *nodes) {
++  uint32_t sum = 0;
++  for (uint32_t i = 0; i < MOST_BANDS; i++) nodes[i] = rd8(slot + ROOM_NODES + 2 * i) << 8 | rd8(slot + ROOM_NODES + 2 * i + 1), sum += nodes[i];
++  if (rd32(slot + ROOM) == ROOM_MARK && rd32(slot + ROOM_SUM) == sum) return;
++  read_file();
++  memcpy(nodes, shared, sizeof shared);
++  fprintf(stderr, "skill tree: a saved game without nodes, it takes those of the file\n");
++}
++
++void skill_tree_save(uint32_t slot) {
++  uint32_t sum = 0;
++  pthread_mutex_lock(&lock);
++  wr32(slot + ROOM, ROOM_MARK);
++  for (uint32_t i = 0; i < MOST_BANDS; i++) wr8(slot + ROOM_NODES + 2 * i, (uint8_t)(owned[i] >> 8)), wr8(slot + ROOM_NODES + 2 * i + 1, (uint8_t)owned[i]), sum += owned[i] & 0xffff;
++  wr32(slot + ROOM_SUM, sum);
++  pthread_mutex_unlock(&lock);
++}
++
++void skill_tree_load(uint32_t slot) {
++  pthread_mutex_lock(&lock);
++  read_room(slot, owned);
++  changed = 1, to_pay = 0;
++  pthread_mutex_unlock(&lock);
++}
++
++void skill_tree_new_game(uint32_t game) {
++  (void)game;
++  pthread_mutex_lock(&lock);
++  memset(owned, 0, sizeof owned);
++  changed = 1, to_pay = 0;
++  pthread_mutex_unlock(&lock);
++}
++
++// A tale that starts with the characters of another's saved game, or of several: of each Band, the tree with more nodes.
++void skill_tree_join(uint32_t slot) {
++  uint32_t nodes[MOST_BANDS];
++  if (!slot) return;
++  pthread_mutex_lock(&lock);
++  read_room(slot, nodes);
++  for (int i = 0; i < MOST_BANDS; i++) if (__builtin_popcount(nodes[i]) > __builtin_popcount(owned[i])) owned[i] = nodes[i];
++  changed = 1;
++  pthread_mutex_unlock(&lock);
 +}
 +
 +// The bytes of an instruction's operands, or -1 for one that Band scripts don't have.
@@ -6045,7 +6079,7 @@ index 0000000..facfc40
 +  pthread_mutex_lock(&lock);
 +  read_file();
 +  int can = known(band) && bands[band].effects[node] && state_of(band, node) == NODE_OPEN;
-+  if (can) owned[band] |= 1u << node, changed = 1, write_file();
++  if (can) owned[band] |= 1u << node, changed = 1;
 +  pthread_mutex_unlock(&lock);
 +  return can;
 +}
@@ -6054,7 +6088,7 @@ index 0000000..facfc40
 +  pthread_mutex_lock(&lock);
 +  uint32_t cost = known(band) ? (uint32_t)spent_in(band) * GIL_A_POINT : 0;
 +  int can = cost && cost <= gil;
-+  if (can) owned[band] = 0, changed = 1, to_pay += cost, gil -= cost, write_file();
++  if (can) owned[band] = 0, changed = 1, to_pay += cost, gil -= cost;
 +  pthread_mutex_unlock(&lock);
 +  return can;
 +}
@@ -6514,10 +6548,10 @@ index 0000000..facfc40
 +}
 diff --git a/recomp/runtime/skill_tree.h b/recomp/runtime/skill_tree.h
 new file mode 100644
-index 0000000..3a9593e
+index 0000000..932e219
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.h
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,42 @@
 +// Skill trees of the Bands: see skill_tree.c.
 +// The game's thread changes the battle and the gil; the window's and the drawing thread ask and buy.
 +#pragma once
@@ -6539,6 +6573,10 @@ index 0000000..3a9593e
 +
 +// From the game's thread.
 +void skill_tree_frame(uint32_t game);  // Once a frame, with the game's context or 0.
++void skill_tree_save(uint32_t slot);  // A slot of the saved games has just been filled: the nodes go in it.
++void skill_tree_load(uint32_t slot);  // It's about to be read.
++void skill_tree_new_game(uint32_t game);  // All of the game has been set back, for a new one or before one is read.
++void skill_tree_join(uint32_t slot);  // Another game's characters are taken from it, or 0.
 +void skill_tree_battle(uint32_t battle);  // The Band records have just been read, into the battle context.
 +void skill_tree_hit(uint32_t battle, uint32_t actor, uint32_t target);  // Before each physical hit of a Band,
 +void skill_tree_after(uint32_t battle, uint32_t actor, uint32_t target, uint32_t pending);  // and after it, with the target's HP change from before.

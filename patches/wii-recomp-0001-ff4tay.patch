@@ -5743,10 +5743,10 @@ index ed3e855..d519930 100644
    if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
 diff --git a/recomp/runtime/skill_tree.c b/recomp/runtime/skill_tree.c
 new file mode 100644
-index 0000000..c95296b
+index 0000000..9e9f647
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.c
-@@ -0,0 +1,1188 @@
+@@ -0,0 +1,1189 @@
 +// Skill trees of the Bands. Each Band has nine nodes, chosen by what it does: its effect script is read as the game has it
 +// in memory. Any node can be bought with the Band's points, for its own cost; they add up. Points come from the battles
 +// won, and the average level of the members is the most that a Band can have spent. Both are kept in each saved game. Before, all of them shared skill_trees.txt, beside the options'
@@ -5895,7 +5895,7 @@ index 0000000..c95296b
 +static Band bands[MOST_BANDS];
 +static int band_count;
 +static uint32_t owned[MOST_BANDS], shared[MOST_BANDS];  // Those of the game being played, and those of the file.
-+enum { MOST_POINTS = 255 };
++enum { MOST_POINTS = 99 };
 +static uint8_t points[MOST_BANDS];  // Still to spend.
 +static int bonus, was_read, ready;
 +static uint32_t gil, to_pay;
@@ -6052,6 +6052,7 @@ index 0000000..c95296b
 +  uint32_t sum = 0;
 +  for (uint32_t i = 0; i < MOST_BANDS; i++) out[i] = (uint8_t)rd8(slot + POINTS_AT + i), sum += out[i];
 +  if (rd32(slot + POINTS_ROOM) != POINTS_MARK || rd32(slot + POINTS_SUM) != sum) memset(out, 0, MOST_BANDS);
++  for (int i = 0; i < MOST_BANDS; i++) if (out[i] > MOST_POINTS) out[i] = MOST_POINTS;
 +}
 +
 +// The nodes of a slot. One saved before they were kept there has those of the file, which all the games shared. Called with the lock held.

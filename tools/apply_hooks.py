@@ -322,6 +322,25 @@ PATCHES[0x80093F58] = (('cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200));\
 PATCHES[0x80079828] = ('cpu.lr = 0x80079854u;', 'skill_tree_drawing(0); cpu.lr = 0x80079854u;', 'void skill_tree_drawing(int);')
 PATCHES[0x80090D20] = ('cpu.lr = 0x80090ddcu; f_800438ac();', 'cpu.lr = 0x80090ddcu; f_800438ac(); skill_tree_drawing(1);', 'void skill_tree_drawing(int);')
 PATCHES[0x800438AC] = ('cpu.r[16] = cpu.r[4] | cpu.r[4];', 'cpu.r[16] = cpu.r[4] | cpu.r[4]; skill_tree_window(cpu.r[4], cpu.r[5], cpu.r[6], cpu.r[7]);', 'void skill_tree_window(uint32_t, uint32_t, uint32_t, uint32_t);')
+# The lists of saved games, to save (0x80050B54) and to load (0x800512D8); r30 = the menu. Minus erases the one marked: its file is
+# written without it, as the game does when it saves (0x8005395C), and the list is read again.
+LIST = 'cpu.r[31] = (uint32_t)(0);\ncpu.r[0] = rd32((cpu.r[3] + 28));'
+for function in 0x80050B54, 0x800512D8:
+    PATCHES[function] = PATCHES.get(function, ()) + (LIST, '''cpu.r[31] = (uint32_t)(0);
+ if (mods_save_erasing(cpu.r[30])) {
+  uint32_t game = rd32(cpu.r[30]), file = game + 0x86598;
+  if (!rd32(file)) { cpu.r[3] = file, cpu.r[4] = 0x7000; f_80011908(); }
+  wr32(cpu.r[1] - 0x40, cpu.r[1]), cpu.r[1] -= 0x40;
+  if (mods_save_blank(cpu.r[30], cpu.r[1] + 0x10)) {
+    cpu.r[3] = game, cpu.r[4] = cpu.r[1] + 0x20, cpu.r[5] = cpu.r[1] + 0x10;
+    f_80016e10();
+    if (cpu.r[3]) { mods_save_erased(cpu.r[30]); cpu.r[3] = cpu.r[30]; f_800553c4(); }
+  }
+  cpu.r[1] += 0x40, cpu.r[3] = cpu.r[30];
+ }
+cpu.r[0] = rd32((cpu.r[3] + 28));''', 'uint32_t mods_save_erasing(uint32_t); uint32_t mods_save_blank(uint32_t, uint32_t); void mods_save_erased(uint32_t);')
+# 0x8005BD40: the title over the list (r3). It goes in the memory the function keeps for its texts.
+PATCHES[0x8005BC10] = ('L_8005bd40:;', 'L_8005bd40:; cpu.r[3] = mods_save_title(cpu.r[3], cpu.r[1] + 0x28);', 'uint32_t mods_save_title(uint32_t, uint32_t);')
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):

@@ -102,6 +102,7 @@ The mods can be switched there too, and the language: English, French, Spanish o
 Keys: arrows = move, Enter = A, Backspace = B, 1 = X, 2 = Y, X = L, C = R, Z = ZL, V = ZR,
       "=" = +, "-" = -, H = HOME, F11 = full screen. Change them in F1, Controls, or in controllers.ini.
 The options are kept in settings.ini.
+Minus erases a saved game in the lists of Save Game and Load Game, after asking.
 Saves: the "saves" folder. Copy it somewhere safe from time to time.
 If something fails: look at log.txt.
 

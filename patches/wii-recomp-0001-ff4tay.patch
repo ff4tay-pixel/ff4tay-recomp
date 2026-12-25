@@ -2940,10 +2940,10 @@ index 0000000..1263a11
 +int minimap_picture(int width, int height, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..ceef8c3
+index 0000000..13a2de2
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,959 @@
+@@ -0,0 +1,1024 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -3354,6 +3354,71 @@ index 0000000..ceef8c3
 +  if (party_press != PRESS_FRAMES || !getenv("WII_RECOMP_MODS") || !is_on("party_status")) return 0;
 +  party_press = 0;
 +  return 1;
++}
++
++// Minus erases a saved game, in the lists of Save Game and Load Game (0x80050B54 and 0x800512D8), after a question of the
++// options' window. There are 30 slots, two to a file (save0.bin to save14.bin), and the game has them all in memory. One is
++// empty if its first byte isn't 0x30. The game's own functions write the file and read the list again (see apply_hooks.py).
++enum { SLOTS = 30, SLOT_BYTES = 0x3800, SLOT_USED = 0x30, SLOTS_AT = 0x86498, FILE_AT = 0x86598 };  // The last two, pairs in the context of the game: where, bytes.
++enum { SLOT_MARKED = 0xc, LIST_STATE = 0x1c, IN_LIST = 0x64, SLOT_SEEN = 0x1270, SEEN_BYTES = 0x28 };  // In the menu.
++enum { SYSTEM = 0x85b5c, SYSTEM_CHANGED = 0x85d5c, FINISHED = 0xd, TALES = 0x38, FINISHED_ONCE = 1, FINISHED_LAST = 2 };  // system.bin; two of its tables, a byte for each slot.
++enum { GAME_LANGUAGE = 0x802a9675, GAME_FRENCH = 3 };
++
++static int slot_used(uint32_t menu, uint32_t slot) { return slot < SLOTS && rd32(menu + SLOT_SEEN + slot * SEEN_BYTES) != 0; }
++
++uint32_t mods_save_erasing(uint32_t menu) {
++  uint32_t slot = rd32(menu + SLOT_MARKED);
++  int answered = options_screen_erase_answer();
++  if (!getenv("WII_RECOMP_MODS") || rd32(menu + LIST_STATE) != IN_LIST) return 0;
++  if (answered >= 0) return (uint32_t)answered == slot && slot_used(menu, slot);
++  if (party_press != PRESS_FRAMES) return 0;
++  party_press = 0;
++  if (!slot_used(menu, slot) || !options_screen_open_erase((int)slot)) mods_play(REFUSED);
++  return 0;
++}
++
++uint32_t mods_save_blank(uint32_t menu, uint32_t file) {
++  uint32_t context = rd32(menu), slot = rd32(menu + SLOT_MARKED), first = slot & ~1u, to = rd32(context + FILE_AT);
++  if (!to) return 0;
++  for (uint32_t i = 0; i < 2; i++) {
++    uint32_t from = rd32(context + SLOTS_AT + 8 * (first + i));
++    if (!from) return 0;
++    for (uint32_t at = 0; at < SLOT_BYTES; at += 4) wr32(to + i * SLOT_BYTES + at, first + i == slot ? 0 : rd32(from + at));
++  }
++  char name[16];
++  snprintf(name, sizeof name, "save%u.bin", (unsigned)(slot / 2));
++  wr32(file, to), wr32(file + 4, 2 * SLOT_BYTES);
++  for (uint32_t i = 0; i < sizeof name; i++) wr8(file + 0x10 + i, i <= strlen(name) ? (uint8_t)name[i] : 0);
++  return 1;
++}
++
++// The Crystals takes the party of each tale from the last game that finished it. If that's the one erased, another that
++// finished the same tale takes its place.
++void mods_save_erased(uint32_t menu) {
++  uint32_t context = rd32(menu), slot = rd32(menu + SLOT_MARKED), system = context + SYSTEM, from = rd32(context + SLOTS_AT + 8 * slot);
++  for (uint32_t at = 0; at < SLOT_BYTES; at += 4) wr32(from + at, 0);
++  uint32_t finished = rd8(system + FINISHED + slot), tale = rd8(system + TALES + slot);
++  wr8(system + FINISHED + slot, 0), wr8(system + TALES + slot, 0);
++  for (uint32_t i = 0; (finished & FINISHED_LAST) && i < SLOTS; i++) {
++    uint32_t other = rd8(system + FINISHED + i);
++    if (i == slot || !slot_used(menu, i) || rd8(system + TALES + i) != tale || !(other & FINISHED_ONCE)) continue;
++    wr8(system + FINISHED + i, (uint8_t)(other | FINISHED_LAST));
++    break;
++  }
++  wr32(context + SYSTEM_CHANGED, 1);  // The game writes system.bin.
++  fprintf(stderr, "mods: slot %u erased\n", (unsigned)slot + 1);
++}
++
++uint32_t mods_save_title(uint32_t text, uint32_t to) {
++  enum { MOST = 80 };
++  if (!getenv("WII_RECOMP_MODS")) return text;
++  const char *word = mods_translation();
++  const char *more = word && !strcmp(word, "spanish") ? "  (Menos: Borrar)" : word && !strcmp(word, "portuguese") ? "  (Menos: Apagar)" :
++                     rd8(GAME_LANGUAGE) == GAME_FRENCH ? "  (Moins : Effacer)" : "  (Minus: Erase)";
++  uint32_t length = 0;
++  for (; length < MOST && rd8(text + length); length++) wr8(to + length, (uint8_t)rd8(text + length));
++  do wr8(to + length++, (uint8_t)*more); while (*more++);
++  return to;
 +}
 +
 +// The list ends with "remove", which is nobody. With only that there's no one to bring in, so the screen stays closed.
@@ -3905,10 +3970,10 @@ index 0000000..ceef8c3
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..d261155
+index 0000000..867b080
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,68 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -3920,6 +3985,10 @@ index 0000000..d261155
 +uint32_t mods_sight_boss(uint32_t boss);  // Whether Piercing Sight sees a target as a boss.
 +uint32_t mods_map_bytes(uint32_t map, uint32_t bytes);  // The size of a map once changed, or 0 to leave it as it is.
 +void mods_map_change(uint32_t to, uint32_t map, uint32_t bytes);  // Writes it there.
++uint32_t mods_save_erasing(uint32_t menu);  // The list of saved games, each frame: whether the one marked is to be erased.
++uint32_t mods_save_blank(uint32_t menu, uint32_t file);  // Its file without it: where and how long at file, its name at file+0x10; or 0.
++void mods_save_erased(uint32_t menu);  // Once that is written.
++uint32_t mods_save_title(uint32_t text, uint32_t to);  // The title of the list, with the button that erases.
 +uint32_t mods_quicksave_left(void);  // Whether the quicksave is still there after a game is loaded.
 +uint32_t mods_frame_moves(void);  // Whether the game goes on this frame, or waits for the options to be closed.
 +void mods_play(int effect);  // One of the game's sound effects, at its next frame. From any thread.
@@ -3975,10 +4044,10 @@ index 0000000..d261155
 +uint32_t mods_scan_boss(uint32_t boss);  // Whether Libra and Bestiary do, to hide its HP.
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
 new file mode 100644
-index 0000000..bdb6b0c
+index 0000000..863dcb8
 --- /dev/null
 +++ b/recomp/runtime/options.h
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,47 @@
 +// The options over the game. options_screen.c draws them as one of the game's own menus;
 +// options_win.c keeps them in the .ini file, and has a plain menu for before the game has
 +// drawn any letters.
@@ -4001,6 +4070,8 @@ index 0000000..bdb6b0c
 +int options_screen_open_from_game(void);  // All the options, from the game's own menus. The same.
 +int options_screen_open_catalogs(void);  // Only the bestiary and the Bands, from the title menu: the game's thread. Returns whether it could.
 +int options_screen_open_tree(int band);  // The skill tree of a Band, from the game's menu of Bands: the game's thread. Returns whether it could.
++int options_screen_open_erase(int slot);  // Asks whether to erase a saved game, from the game's lists of them: the game's thread. The same.
++int options_screen_erase_answer(void);  // The slot, once, after a yes; or -1.
 +void options_screen_close(void);
 +// While the screen waits for a control's new key or button, the next one pressed goes to it: GLFW's key, or pad_map.h's button.
 +enum { OPTIONS_WAIT_NOTHING, OPTIONS_WAIT_KEY, OPTIONS_WAIT_PAD };
@@ -4026,10 +4097,10 @@ index 0000000..bdb6b0c
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..ea7747b
+index 0000000..6609863
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,1066 @@
+@@ -0,0 +1,1089 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and blue.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -4052,7 +4123,7 @@ index 0000000..ea7747b
 +// Measured in the pixels the game's menus are made of: 400 by 228 to the screen.
 +enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, UNDER = 6, ROW = 14, PADDING = 8, GAP = 2, LINE = 11 };
 +enum { DISPLAY, GAME, EXTRAS, LANGUAGE, FILTER, SATURATION, RESOLUTION, TEXT, VOLUME, FULL, ENCOUNTERS, MINIMAP, CONTROLS, BESTIARY, BANDS, MUSIC, MODS, RESTART, CLOSE, ITEMS };
-+enum { PAGE_OPTIONS, PAGE_GROUPS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS, PAGE_TALES, PAGE_BESTIARY, PAGE_ENEMY, PAGE_BANDS, PAGE_BAND, PAGE_CATALOGS, PAGE_MUSIC, PAGE_DISPLAY, PAGE_GAME, PAGE_EXTRAS, PAGE_TREE };  // Groups: the kinds of mods.
++enum { PAGE_OPTIONS, PAGE_GROUPS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS, PAGE_TALES, PAGE_BESTIARY, PAGE_ENEMY, PAGE_BANDS, PAGE_BAND, PAGE_CATALOGS, PAGE_MUSIC, PAGE_DISPLAY, PAGE_GAME, PAGE_EXTRAS, PAGE_TREE, PAGE_ERASE };  // Groups: the kinds of mods.
 +enum { SOUND_MENU = 0, SOUND_REFUSED = 0x7d };  // The game's: the first as the hand moves, and to accept and go back.
 +enum { NO, YES, ANSWERS, ROWS_SEEN = 8, MOST_MODS = 64, MOD_NOTE_LINES = 3 };
 +enum { CELL = 24, CELLS = 21, SHEET = 512, LETTERS = 224, HAND = 36, STEP = 10, MOST_SATURATION = 200, MOST_VOLUME = 100 };
@@ -4104,6 +4175,7 @@ index 0000000..ea7747b
 +// The skill tree, opened by the game's menu of Bands: its Band (the game's number), the column of the hand, and whether a reset waits to be said again.
 +static int tree_band, column, reset_asked;
 +enum { TREE_RESET = TREE_DEPTH, TREE_ROWS };
++static int erase_slot, erase_answer = -1;  // The saved game the question is about, and the one to erase.
 +static int on_pad, waiting_for;  // In the controls: the column, and whether the chosen one waits for its new key or button.
 +static double waiting_until;
 +
@@ -4290,6 +4362,23 @@ index 0000000..ea7747b
 +  return can;
 +}
 +
++int options_screen_open_erase(int slot) {  // The game's thread.
++  pthread_mutex_lock(&lock);
++  int can = sheet && drawable && !shown;
++  if (can) shown = 1, from_title = 0, page = PAGE_ERASE, erase_slot = slot, erase_answer = -1, row = NO, first_row = 0, version++, mods_play(SOUND_MENU);
++  pthread_mutex_unlock(&lock);
++  if (can) input_block(1);
++  return can;
++}
++
++int options_screen_erase_answer(void) {
++  pthread_mutex_lock(&lock);
++  int slot = erase_answer;
++  erase_answer = -1;
++  pthread_mutex_unlock(&lock);
++  return slot;
++}
++
 +static void close_screen(void) {
 +  waiting_for = OPTIONS_WAIT_NOTHING;
 +  mods_play(SOUND_MENU);
@@ -4402,7 +4491,7 @@ index 0000000..ea7747b
 +}
 +static void go_to(int new_page, int new_row) { page = new_page, row = new_row, first_row = 0; }
 +
-+static int asks(void) { return page == PAGE_RESTART || page == PAGE_CLOSE; }
++static int asks(void) { return page == PAGE_RESTART || page == PAGE_CLOSE || page == PAGE_ERASE; }
 +// Moves the hand over the nodes there are, and the reset under them.
 +static void tree_move(int across, int down) {
 +  Tree tree;
@@ -4471,7 +4560,10 @@ index 0000000..ea7747b
 +  else if (page == PAGE_CONTROLS) waiting_for = on_pad ? OPTIONS_WAIT_PAD : OPTIONS_WAIT_KEY, waiting_until = 0;
 +  else if (item == RESTART) go_to(PAGE_RESTART, NO);
 +  else if (item == CLOSE) go_to(PAGE_CLOSE, NO);
-+  else if (asks() && row == YES) {
++  else if (page == PAGE_ERASE) {
++    if (row == YES) erase_answer = erase_slot;
++    close_screen();
++  } else if (asks() && row == YES) {
 +    if (page == PAGE_RESTART) restart_wanted = 1;
 +    else close_wanted = 1;
 +    close_screen();
@@ -4491,7 +4583,7 @@ index 0000000..ea7747b
 +    else if ((button & BUTTON_A) && page == PAGE_TREE) {}  // It sounds by what it could do.
 +    else if ((button & (BUTTON_A | BUTTON_B | BUTTON_UP | BUTTON_DOWN)) || (across && !asks() && (!menu_of(page) || adjusts(item_of_row())))) mods_play(SOUND_MENU);
 +    if (button & BUTTON_B) {
-+      if (page == PAGE_OPTIONS || page == PAGE_CATALOGS || page == PAGE_TREE) close_screen();
++      if (page == PAGE_OPTIONS || page == PAGE_CATALOGS || page == PAGE_TREE || page == PAGE_ERASE) close_screen();
 +      else if (from_title && (page == PAGE_TALES || page == PAGE_BANDS)) go_to(PAGE_CATALOGS, page == PAGE_BANDS ? CATALOG_BANDS : CATALOG_BESTIARY);
 +      else if (page == PAGE_MODS) go_to(PAGE_GROUPS, group);
 +      else if (page == PAGE_BESTIARY) go_to(PAGE_TALES, tale);
@@ -5050,13 +5142,15 @@ index 0000000..ea7747b
 +
 +static const char *draw_question(Canvas *c) {
 +  static const char *const answers[ANSWERS] = {"No", "Yes"};
-+  text_at(c, NAME_X, PADDING + 2, page == PAGE_RESTART ? "Restart the game?" : "Close the game?", WHITE);
++  char text[64];
++  snprintf(text, sizeof text, "Erase the saved game in slot %d?", erase_slot + 1);
++  text_at(c, NAME_X, PADDING + 2, page == PAGE_ERASE ? text : page == PAGE_RESTART ? "Restart the game?" : "Close the game?", WHITE);
 +  for (int i = 0; i < ANSWERS; i++) text_at(c, NAME_X, (float)(PADDING + (i + 1) * ROW) + 2, answers[i], WHITE);
-+  return "What you haven't saved will be lost.";
++  return page == PAGE_ERASE ? "It can't be recovered." : "What you haven't saved will be lost.";
 +}
 +
 +static void draw_all(Canvas *c) {
-+  const char *back = page == PAGE_OPTIONS || page == PAGE_CATALOGS || page == PAGE_TREE ? "B: Close" : "B: Back";
++  const char *back = page == PAGE_OPTIONS || page == PAGE_CATALOGS || page == PAGE_TREE || page == PAGE_ERASE ? "B: Close" : "B: Back";
 +  float under = (float)(rows_height() + GAP);
 +  window_at(c, 0, (float)rows_height());
 +  window_at(c, under, (float)note_height());

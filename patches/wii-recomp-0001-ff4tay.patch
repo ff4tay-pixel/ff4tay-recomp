@@ -5743,10 +5743,10 @@ index ed3e855..d519930 100644
    if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
 diff --git a/recomp/runtime/skill_tree.c b/recomp/runtime/skill_tree.c
 new file mode 100644
-index 0000000..9e9f647
+index 0000000..b9ac7d8
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.c
-@@ -0,0 +1,1189 @@
+@@ -0,0 +1,1211 @@
 +// Skill trees of the Bands. Each Band has nine nodes, chosen by what it does: its effect script is read as the game has it
 +// in memory. Any node can be bought with the Band's points, for its own cost; they add up. Points come from the battles
 +// won, and the average level of the members is the most that a Band can have spent. Both are kept in each saved game. Before, all of them shared skill_trees.txt, beside the options'
@@ -6045,14 +6045,34 @@ index 0000000..9e9f647
 +// the nodes of each Band, two bytes each, and their own sum.
 +enum { ROOM = 0x3000, ROOM_MARK = 0x534b5431, ROOM_NODES = ROOM + 4, ROOM_SUM = ROOM_NODES + 2 * MOST_BANDS };
 +// After them, the points still to spend: another mark, a byte for each Band and their sum. It ends before 0x3200, of crystals_return.c.
-+enum { POINTS_ROOM = ROOM_SUM + 4, POINTS_MARK = 0x534b5031, POINTS_AT = POINTS_ROOM + 4, POINTS_SUM = POINTS_AT + MOST_BANDS };
++enum { POINTS_ROOM = ROOM_SUM + 4, POINTS_MARK = 0x534b5033, POINTS_MARK_2 = 0x534b5032, POINTS_MARK_1 = 0x534b5031, POINTS_AT = POINTS_ROOM + 4, POINTS_SUM = POINTS_AT + MOST_BANDS };
 +
-+// A game saved before there were points has none.
-+static void read_points(uint32_t slot, uint8_t *out) {
-+  uint32_t sum = 0;
++// Eight Bands got MP Gamble after there were saved games (the first of the list after the others, with the third mark), so their nodes changed places: those of a game saved before are cleared,
++// and what they cost then is given back. In ten others MP Gamble, the second node, is now one that costs 10 less.
++static void bring_up_to_date(uint32_t mark, uint32_t *nodes, uint8_t *left) {
++  static const struct { uint8_t band, costs[NODES]; } moved[] = {
++    {8, {10, 10, 10, 10, 15, 15, 10, 10, 10}},
++    {5, {10, 10, 10, 10, 10, 10, 10, 10, 10}}, {6, {10, 10, 15, 15, 15, 10, 10, 10, 10}}, {19, {10, 10, 15, 15, 10, 10, 10, 20, 10}},
++    {41, {10, 10, 10, 10, 10, 15, 10, 10, 10}}, {52, {10, 10, 20, 15, 15, 15, 10, 10, 10}}, {64, {15, 15, 15, 10, 10, 10, 20, 10, 10}},
++    {81, {10, 10, 10, 20, 10, 10, 10, 20, 10}}};
++  static const uint8_t cheaper[] = {0, 1, 4, 7, 10, 23, 47, 54, 65, 82};
++  for (int i = 0; i < (mark == POINTS_MARK_2 ? 1 : (int)(sizeof moved / sizeof *moved)); i++) {
++    int band = moved[i].band, back = left[band];
++    for (int n = 0; n < NODES; n++) if (nodes[band] >> n & 1) back += moved[i].costs[n];
++    if (nodes[band]) fprintf(stderr, "skill tree: the nodes of Band %d have changed, it has its points back: %d\n", band, back);
++    nodes[band] = 0, left[band] = (uint8_t)(back > MOST_POINTS ? MOST_POINTS : back);
++  }
++  for (int i = 0; mark == POINTS_MARK_1 && i < (int)sizeof cheaper; i++)
++    if (nodes[cheaper[i]] & 2) left[cheaper[i]] = (uint8_t)(left[cheaper[i]] + 10 > MOST_POINTS ? MOST_POINTS : left[cheaper[i]] + 10);
++}
++
++// After read_room, as the nodes may change too. A game saved before there were points has none.
++static void read_points(uint32_t slot, uint32_t *nodes, uint8_t *out) {
++  uint32_t sum = 0, mark = rd32(slot + POINTS_ROOM);
 +  for (uint32_t i = 0; i < MOST_BANDS; i++) out[i] = (uint8_t)rd8(slot + POINTS_AT + i), sum += out[i];
-+  if (rd32(slot + POINTS_ROOM) != POINTS_MARK || rd32(slot + POINTS_SUM) != sum) memset(out, 0, MOST_BANDS);
++  if ((mark != POINTS_MARK && mark != POINTS_MARK_2 && mark != POINTS_MARK_1) || rd32(slot + POINTS_SUM) != sum) memset(out, 0, MOST_BANDS);
 +  for (int i = 0; i < MOST_BANDS; i++) if (out[i] > MOST_POINTS) out[i] = MOST_POINTS;
++  if (mark != POINTS_MARK) bring_up_to_date(mark, nodes, out);
 +}
 +
 +// The nodes of a slot. One saved before they were kept there has those of the file, which all the games shared. Called with the lock held.
@@ -6081,7 +6101,7 @@ index 0000000..9e9f647
 +void skill_tree_load(uint32_t slot) {
 +  pthread_mutex_lock(&lock);
 +  read_room(slot, owned);
-+  read_points(slot, points);
++  read_points(slot, owned, points);
 +  changed = 1, to_pay = 0;
 +  pthread_mutex_unlock(&lock);
 +}
@@ -6104,7 +6124,7 @@ index 0000000..9e9f647
 +  if (!slot) return;
 +  pthread_mutex_lock(&lock);
 +  read_room(slot, nodes);
-+  read_points(slot, left);
++  read_points(slot, nodes, left);
 +  for (int i = 0; i < MOST_BANDS; i++) if (cost_of(i, nodes[i]) + left[i] > cost_of(i, owned[i]) + points[i]) owned[i] = nodes[i], points[i] = left[i];
 +  changed = 1;
 +  pthread_mutex_unlock(&lock);
@@ -6222,8 +6242,10 @@ index 0000000..9e9f647
 +  {13, PLUS_MP}, {14, PLUS_MP}, {17, FULL_POWER}, {20, PLUS_MP}, {27, STAGGER}, {28, FULL_POWER}, {29, PLUS_MOMENTUM}, {30, FULL_POWER}, {32, FULL_POWER},
 +  {33, LAST_STAND}, {38, STAGGER}, {48, FULL_POWER}, {49, FULL_POWER}, {59, FULL_POWER}, {61, PLUS_DAMAGE}, {63, PLUS_MP}, {67, FULL_POWER}};
 +
-+// MP Gamble is for some of the Bands of two or three members, in place of their second Surge.
-+static const uint8_t gamblers[] = {0, 1, 4, 7, 10, 23, 47, 54, 65, 82};
++// MP Gamble is for some of the Bands of those whose commands are a matter of luck (Jive, Dance, Bardsong, Risk Strike and Tenketsu), and the
++// node it takes the place of.
++static const struct { uint8_t band, instead; } gamblers[] = {
++  {5, MP_COST}, {6, PLUS_MP}, {8, MP_COST}, {19, PLUS_MP}, {41, PLUS_DAMAGE}, {52, PLUS_DAMAGE}, {64, PLUS_MP}, {81, PLUS_DAMAGE}};
 +
 +// Darkness is for some of the Bands of Cecil and Golbez, and that of the Hooded Man: two nodes, and those they take the place of.
 +static const struct { uint8_t band, instead[2]; } dark[] = {
@@ -6298,8 +6320,8 @@ index 0000000..9e9f647
 +    for (int n = 0; n < count; n++) if (braced[i].band == number && (nodes[n] == braced[i].instead[0] || nodes[n] == braced[i].instead[1])) nodes[n] = BRACE;
 +  for (int i = 0; i < (int)(sizeof outnumbered / sizeof *outnumbered); i++)
 +    for (int n = 0; n < count; n++) if (outnumbered[i].band == number && nodes[n] == outnumbered[i].instead) nodes[n] = OUTNUMBERED;
-+  for (int i = 0; i < (int)(sizeof gamblers); i++)
-+    for (int n = 0; n < count; n++) if (gamblers[i] == number && nodes[n] == PLUS_DAMAGE) nodes[n] = MP_GAMBLE;
++  for (int i = 0; i < (int)(sizeof gamblers / sizeof *gamblers); i++)
++    for (int n = 0; n < count; n++) if (gamblers[i].band == number && nodes[n] == gamblers[i].instead) nodes[n] = MP_GAMBLE;
 +  for (int i = 0; i < (int)(sizeof dark / sizeof *dark); i++)
 +    for (int n = 0; n < count; n++) if (dark[i].band == number && (nodes[n] == dark[i].instead[0] || nodes[n] == dark[i].instead[1])) nodes[n] = DARKNESS;
 +  // Spell Surge: in place of Surge in the Bands that only do damage with spells, and of the second one in those that also hit.

@@ -6164,7 +6164,7 @@ index ed3e855..d519930 100644
    if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
 diff --git a/recomp/runtime/skill_tree.c b/recomp/runtime/skill_tree.c
 new file mode 100644
-index 0000000..46214d0
+index 0000000..739af44
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.c
 @@ -0,0 +1,1192 @@
@@ -7069,7 +7069,7 @@ index 0000000..46214d0
 +    fprintf(stderr, "skill tree: %s gets %d points%s, it has %d\n", bands[b].name, got[b], was_used[b] ? ", it was used" : "", points[b]);
 +  }
 +  for (int used = 1; used >= 0; used--) for (int more = EVERY; more > 0; more--) for (int b = 0; b < band_count; b++) {  // From more to fewer.
-+    if (was_used[b] != used || got[b] != more) continue;
++    if (was_used[b] != used || got[b] != more || !(bands[b].brought & ~learned[b])) continue;  // Nor those with nothing left to learn.
 +    memset(notices[notice_count], 0, NOTICE_LETTERS);
 +    snprintf(notices[notice_count++], NOTICE_LETTERS, "%s +%d (%d)", bands[b].name, more, points[b]);
 +  }

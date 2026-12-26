@@ -402,6 +402,12 @@ PATCHES[0x80093F58] = (('cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200));\
 # the party, and 0x800438AC any window (r4 = x, r5 = y, r6 = width, r7 = height).
 PATCHES[0x80079828] = ('cpu.lr = 0x80079854u;', 'skill_tree_drawing(0); cpu.lr = 0x80079854u;', 'void skill_tree_drawing(int);')
 PATCHES[0x80090D20] = ('cpu.lr = 0x80090ddcu; f_800438ac();', 'cpu.lr = 0x80090ddcu; f_800438ac(); skill_tree_drawing(1);', 'void skill_tree_drawing(int);')
+# 0x80090E24: the row of a member (r15 = the battle, r16 = the member, r18 and r14 = the left and the right of the window, r21 = the y of its texts).
+# That of the one who is choosing gets a band behind (runtime/battle_turn.c).
+ROW = 'cpu.r[21] = cpu.r[3] + (uint32_t)(10);'
+PATCHES[0x80090D20] += (ROW, ROW + '''
+ for (uint32_t n = 0, call; (call = battle_turn_call(cpu.r[15], cpu.r[16], cpu.r[18], cpu.r[14], cpu.r[21], n)); n++) { if (call == 1) f_80068860(); else f_800686e4(); }''',
+                        'uint32_t battle_turn_call(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t); void f_80068860(void); void f_800686e4(void);')
 PATCHES[0x800438AC] = ('cpu.r[16] = cpu.r[4] | cpu.r[4];', 'cpu.r[16] = cpu.r[4] | cpu.r[4]; skill_tree_window(cpu.r[4], cpu.r[5], cpu.r[6], cpu.r[7]);', 'void skill_tree_window(uint32_t, uint32_t, uint32_t, uint32_t);')
 # The nodes of the skill trees go in each saved game. 0x80053AC0 fills a slot (r30), also for the quicksave, and 0x80054A74 reads it
 # (r4, once its sum is right). 0x80038014 (r5) and 0x8003845C (one for each tale) start a tale with the characters of other saved games.

@@ -1,9 +1,10 @@
-// Draws the sheets of Equip and Status (menu_sheet.c) without the game: it does what the game would do with each call. Used by preview.py.
+// Draws the sheets of Equip and Status (menu_sheet.c), and the party's window in a battle (battle_turn.c), without the game: it does what the game would do with each call. Used by preview.py.
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "cpu.h"
+#include "battle_turn.h"
 #include "menu_sheet.h"
 
 enum { MENU = 0x1000, TEXT = 0x100000, NOW = MENU + 0x510, THEN = MENU + 0xbc0, SCALE = 2, HIGH = 480, CELL = 24, SHEET = 512, DETAIL = 4, FIRST = 32 };
@@ -82,6 +83,27 @@ static void stats(uint32_t to, const int of[11]) {  // Those of the sheet, and t
   for (int i = 0; i < 11; i++) wr32(to + (uint32_t)at[i], (uint32_t)of[i]);
 }
 
+// The party's window in a battle, with the third one choosing.
+static void battle(void) {
+  static const char *names[] = {"Ceodore", "Rosa", "Edge", "Rydia", "Kain"};
+  enum { BATTLE = 0x8000, WHO = 0x9000, GAME = 0xa000 };
+  int left = wide ? 56 + 322 : 16 + 230, right = wide ? 798 : 624, hp = left + (wide ? 145 : 138);
+  window(wide ? 56 : 16, 302, left - (wide ? 56 : 16), 160), window(left, 302, right - left, 160);
+  wr32(BATTLE, GAME), wr32(BATTLE + 0xaf8, 1), wr32(BATTLE + 0xb08, WHO + 2), wr32(GAME + 0x34, (uint32_t)atoi(getenv("FRAME") ? getenv("FRAME") : "0"));
+  for (int i = 0; i < 5; i++) {
+    int y = 312 + 29 * i;
+    const uint32_t *r = cpu.r;
+    for (uint32_t n = 0, call; (call = battle_turn_call(BATTLE, WHO + (uint32_t)i, (uint32_t)left, (uint32_t)right, (uint32_t)y, n)); n++)
+      for (int k = 0; k < (int)r[6]; k++) {
+        uint32_t to = call == TURN_RAMP ? r[10] : r[9];
+        float t = (float)k / (float)r[6], alpha = ((float)(r[9] & 255) * (1 - t) + (float)(to & 255) * t) / 255;
+        down((int)r[4] + k, (int)r[5], 1, (int)r[7], r[9] >> 8, r[9] >> 8, alpha);
+      }
+    text_at(left + 14, y, names[i], 0xffffffff), right_at(hp + 48, y, "2431"), text_at(hp + 50, y, "/", 0xffffffff), right_at(hp + 112, y, "2810"), right_at(hp + 158, y, "96");
+    down(hp + 172, y + 6, right - hp - 190, 14, 0xf0f0f0, 0xb0b0b0, 1), down(hp + 175, y + 8, right - hp - 196, 10, 0x202040, 0x202040, 1), down(hp + 175, y + 8, (right - hp - 196) * (i + 1) / 5, 10, 0xf8f0a0, 0xe0a030, 1);
+  }
+}
+
 // letters, their large version, picture to write, screen (slots, item or status), the texts of the game...
 int main(int count, char **given) {
   static const int now[] = {14, 12, 11, 7, 10, 82, 18, 6, 0x1, 0x6, 0x21}, then[] = {14, 12, 13, 7, 8, 82, 18, 11, 0x3, 0x3c, 0x24};
@@ -95,7 +117,8 @@ int main(int count, char **given) {
   pixels = calloc((size_t)(screen * SCALE * HIGH * SCALE), sizeof *pixels);
   stats(NOW, most ? less : now), stats(THEN, most ? full : then), wr32(MENU + 0x1c, item ? 3 : 2);
   if (getenv("SAME")) stats(THEN, now);
-  if (status) {
+  if (!strcmp(given[4], "battle")) battle();
+  else if (status) {
     window(left, 10, width, 230), window(left, 240, width, 230);
     menu_sheet_status(MENU, (uint32_t)left, (uint32_t)top), sheet_drawn();
     int x = left + (wide ? 48 : 36), names = (int)menu_sheet_column(SHEET_NAMES, (uint32_t)(left + width), 0), values = (int)menu_sheet_column(SHEET_VALUES, (uint32_t)(left + width), 0);

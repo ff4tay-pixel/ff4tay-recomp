@@ -1,8 +1,8 @@
 """Draw Equip or Status with the sheet of runtime/menu_sheet.c, without starting the game, and tell which texts overlap.
 
-Usage:  python -I tools/sheet_preview/preview.py picture.png [slots, item or status]
+Usage:  python -I tools/sheet_preview/preview.py picture.png [slots, item, status or battle]
 In the environment: TRANSLATION=spanish or portuguese, FRENCH=1, NARROW=1 for 4:3, MOST=1 for the widest numbers and all the changes,
-SAME=1 for an item that changes nothing.
+SAME=1 for an item that changes nothing, FRAME=0 to 79 for the light of battle.
 What the game draws itself is approximate, and the numbers are made up. Needs clang (MSYS2) and the letters dumped in build/textures_dump.
 """
 import os
@@ -33,10 +33,10 @@ try:
     with open(os.path.join(work, 'cpu.h'), 'w') as f:
         f.write('#pragma once\n#include <stdint.h>\ntypedef struct { uint32_t r[32]; } Cpu; extern Cpu cpu;\n'
                 'uint32_t rd8(uint32_t), rd32(uint32_t); void wr8(uint32_t, uint8_t), wr32(uint32_t, uint32_t);\n')
-    for name in (os.path.join(RUNTIME, 'menu_sheet.c'), os.path.join(RUNTIME, 'menu_sheet.h'), os.path.join(RUNTIME, 'stat_icons.c'), os.path.join(HERE, 'preview.c')):
+    for name in (os.path.join(RUNTIME, 'menu_sheet.c'), os.path.join(RUNTIME, 'menu_sheet.h'), os.path.join(RUNTIME, 'stat_icons.c'), os.path.join(RUNTIME, 'battle_turn.c'), os.path.join(RUNTIME, 'battle_turn.h'), os.path.join(HERE, 'preview.c')):
         shutil.copy(name, work)
     program, picture = os.path.join(work, 'preview.exe'), os.path.join(work, 'sheet.ppm')
-    subprocess.run([os.path.join(CLANG, 'clang.exe'), '-O2', '-Wall', '-I' + work, '-I' + RUNTIME, os.path.join(work, 'preview.c'), os.path.join(work, 'menu_sheet.c'), os.path.join(work, 'stat_icons.c'), '-lpthread', '-o', program], check=True, env=env)
+    subprocess.run([os.path.join(CLANG, 'clang.exe'), '-O2', '-Wall', '-I' + work, '-I' + RUNTIME, os.path.join(work, 'preview.c'), os.path.join(work, 'menu_sheet.c'), os.path.join(work, 'stat_icons.c'), os.path.join(work, 'battle_turn.c'), '-lpthread', '-o', program], check=True, env=env)
     dump = os.path.join(ROOT, 'build', 'textures_dump')
     # The names go in Windows-1252, as Windows gives them to a program that isn't Unicode.
     subprocess.run([program, os.path.join(dump, LETTERS), os.path.join(ROOT, 'textures', 'text', LETTERS), picture, screen] + names, check=True, env=env)

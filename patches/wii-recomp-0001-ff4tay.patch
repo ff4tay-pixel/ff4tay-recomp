@@ -260,6 +260,51 @@ index 0000000..eb0a4d3
 +int band_list_known(void);
 +int band_list_row(int row, Band *out);  // Whether it's known; if not, out isn't touched.
 +int band_list_next(int row, int way);  // The next known from this row, around the list.
+diff --git a/recomp/runtime/battle_turn.c b/recomp/runtime/battle_turn.c
+new file mode 100644
+index 0000000..3011286
+--- /dev/null
++++ b/recomp/runtime/battle_turn.c
+@@ -0,0 +1,25 @@
++// The row of the one who is choosing. See battle_turn.h.
++#include <math.h>
++
++#include "battle_turn.h"
++#include "cpu.h"
++
++enum { CHOOSING = 0xaf8, CHOOSER = 0xb08 };  // In the battle: those of the game's arrow over the head (0x80079A10).
++enum { FRAMES = 0x34, QUEUE = 0x20000 - 0x2194 };  // In the context of the game.
++enum { LAYER = 9, HIGH = 27, EDGE = 5, MARK = 3, PULSE = 80 };  // PULSE: frames.
++#define LIGHT 0x9a96ff00u
++#define GOLD 0xffe070ffu
++
++uint32_t battle_turn_call(uint32_t battle, uint32_t who, uint32_t left, uint32_t right, uint32_t y, uint32_t n) {
++  if (!rd32(battle + CHOOSING) || rd32(battle + CHOOSER) != who || n > 2) return TURN_END;
++  uint32_t game = rd32(battle), x = left + EDGE, width = right - left - 2 * EDGE, solid = width / 2;
++  float turn = (float)(rd32(game + FRAMES) % PULSE) / PULSE;
++  uint32_t color = LIGHT | (uint32_t)(125 + 45 * cosf(turn * 6.2831853f));
++  cpu.r[3] = game + QUEUE, cpu.r[5] = y - 1, cpu.r[7] = HIGH, cpu.r[8] = LAYER;
++  switch (n) {
++    case 0: cpu.r[4] = x, cpu.r[6] = solid, cpu.r[9] = color; return TURN_RECTANGLE;
++    case 1: cpu.r[4] = x + solid, cpu.r[6] = width - solid, cpu.r[9] = color, cpu.r[10] = LIGHT; return TURN_RAMP;
++  }
++  cpu.r[4] = x, cpu.r[6] = MARK, cpu.r[9] = GOLD;
++  return TURN_RECTANGLE;
++}
+diff --git a/recomp/runtime/battle_turn.h b/recomp/runtime/battle_turn.h
+new file mode 100644
+index 0000000..bcd8f92
+--- /dev/null
++++ b/recomp/runtime/battle_turn.h
+@@ -0,0 +1,8 @@
++// The one who is choosing what to do in a battle: a band of light behind its row in the party's window. It goes in the game's own
++// queue of drawings, under the texts.
++#pragma once
++#include <stdint.h>
++// From 0x80090D20, for each member before its row is drawn. The drawing number n: its registers are set, and it returns which
++// function is to be called, or 0 after the last, or if it isn't the one. left and right are those of the window, y that of the texts.
++enum { TURN_END, TURN_RAMP, TURN_RECTANGLE };
++uint32_t battle_turn_call(uint32_t battle, uint32_t who, uint32_t left, uint32_t right, uint32_t y, uint32_t n);
 diff --git a/recomp/runtime/bestiary.c b/recomp/runtime/bestiary.c
 new file mode 100644
 index 0000000..7f1c661

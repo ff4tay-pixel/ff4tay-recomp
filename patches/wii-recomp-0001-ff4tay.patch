@@ -3862,10 +3862,10 @@ index 0000000..1263a11
 +int minimap_picture(int width, int height, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..94d7598
+index 0000000..429de11
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,1172 @@
+@@ -0,0 +1,1189 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -4138,9 +4138,26 @@ index 0000000..94d7598
 +  return narrow ? (uint32_t)narrow : width;
 +}
 +
++// The title menu with New Game marked: the card of Ceodore's tale, between the logo (which ends at 657) and the edge of a wide screen.
++static int new_game_card(StoryCard *card) {
++  enum { STEP_MENU = 1, MENU_MARKED = 0x4f0, MENU_IDS = 0x57c, MENU_COUNT = 0x564, NEW_GAME = 0, LOGO_END = 662, CARD_WIDTH = 186, CARD_HEIGHT = 412 };
++  if (!game || rd32(game + GAME_MODE) != TITLE_MODE || rd32(game + GAME_NEXT_MODE) != TITLE_MODE || rd32(game + TITLE_STEP) != STEP_MENU) return 0;
++  uint32_t marked = rd32(game + MENU_MARKED);
++  if (!rd32(WIDE_SCREEN) || marked >= rd32(game + MENU_COUNT) || rd32(game + MENU_IDS + 4 * marked) != NEW_GAME || !options_screen_ready()) return 0;
++  const char *word = mods_translation();
++  *card = (StoryCard){.shown = 1, .tale = 0, .x = LOGO_END, .y = WINDOWS_TOP, .width = CARD_WIDTH, .height = CARD_HEIGHT, .screen_width = 854};
++  snprintf(card->text, sizeof card->text, "%s",
++           word && !strcmp(word, "spanish") ? "Ceodore, hijo de Cecil y Rosa, parte con las Alas Rojas a su prueba de caballero, justo cuando la segunda luna vuelve al cielo."
++           : word ? "Ceodore, filho de Cecil e Rosa, parte com as Asas Vermelhas para sua prova de cavaleiro, justo quando a segunda lua volta ao c\xe9u."
++           : rd8(LANGUAGE_NOW) == FRENCH ? "Ceodore, fils de Cecil et Rosa, part avec les Ailes Rouges passer son \xe9preuve de chevalier, alors que la seconde lune revient."
++           : "Ceodore, son of Cecil and Rosa, leaves with the Red Wings on his trial of knighthood, just as the second moon returns to the sky.");
++  return 1;
++}
++
 +static void story_frame(void) {
 +  StoryCard card;
 +  memset(&card, 0, sizeof card);
++  if (new_game_card(&card)) { story_card_set(&card); return; }
 +  if (!story_place(&card)) memset(&card, 0, sizeof card);
 +  else {
 +    uint32_t number = (uint32_t)story_card_text(card.tale), language = rd8(LANGUAGE_NOW) == FRENCH ? FRENCH_TEXTS : ENGLISH_TEXTS;
@@ -8493,10 +8510,10 @@ index 0000000..1575c08
 +int stat_icons_picture(int n, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/story_card.c b/recomp/runtime/story_card.c
 new file mode 100644
-index 0000000..24455d5
+index 0000000..0e4b795
 --- /dev/null
 +++ b/recomp/runtime/story_card.c
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,99 @@
 +// The card of a tale in the list of the title menu. See story_card.h.
 +#include <pthread.h>
 +#include <stdio.h>
@@ -8505,9 +8522,10 @@ index 0000000..24455d5
 +
 +#include "story_card.h"
 +
-+// By the game's number of each tale. The list leaves out Ceodore's and Kain's (0 and 7), and the last parts of The Crystals.
++// By the game's number of each tale. The list leaves out Ceodore's and Kain's (0 and 7), and the last parts of The Crystals. Ceodore's
++// is for New Game, and the game has no text about it.
 +static const struct { const char *file; int text; } tales[STORY_TALES] = {
-+  [1] = {"ryd", 261}, [2] = {"yan", 262}, [3] = {"pal", 263}, [4] = {"edg", 264}, [5] = {"pol", 265}, [6] = {"gil", 266}, [8] = {"gol", 267}, [9] = {"endA", 268}};
++  [0] = {"pro", -1}, [1] = {"ryd", 261}, [2] = {"yan", 262}, [3] = {"pal", 263}, [4] = {"edg", 264}, [5] = {"pol", 265}, [6] = {"gil", 266}, [8] = {"gol", 267}, [9] = {"endA", 268}};
 +
 +static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 +static StoryCard shared;

@@ -3861,7 +3861,7 @@ index 0000000..1263a11
 +int minimap_picture(int width, int height, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..b2e74fe
+index 0000000..bbb0349
 --- /dev/null
 +++ b/recomp/runtime/mods.c
 @@ -0,0 +1,1129 @@
@@ -3927,7 +3927,7 @@ index 0000000..b2e74fe
 +
 +// Part of the game for good: always on, and not listed in the launcher or in F1.
 +static const char *const built_in[] = {"ceodore_dungeon", "walk_speed", "quicksave", "falcon_party", "party_status", "hidden_bands", "auto_battle", "skip_intro",
-+                                       "band_cover", "crystals_return", "crystals_dungeon", "resume_music"};
++                                       "band_cover", "crystals_return", "crystals_dungeon", "resume_music", "band_notice"};
 +
 +static int is_on(const char *mod) {
 +  for (size_t i = 0; i < sizeof built_in / sizeof *built_in; i++) if (!strcmp(built_in[i], mod)) return 1;

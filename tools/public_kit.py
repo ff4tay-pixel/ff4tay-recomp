@@ -54,7 +54,7 @@ F1 (or pressing the left stick) opens the options: picture, sound, controls and 
 Keys: arrows = move, Enter = A, Backspace = B, 1 = X, 2 = Y, X = L, C = R, Z = ZL, V = ZR, "=" = +, "-" = -, F11 = full screen.
 Saves: the "saves" folder. Copy it somewhere safe from time to time.
 The five bosses of the new Challenge Dungeon of The Crystals Part 3 borrow pictures of the game's enemies. To give them their own,
-see Mods, Boss pictures: you download six pictures from The Spriters Resource and choose them there.
+see Mods, Boss pictures: it downloads them from the Final Fantasy Wiki, or you can add those of The Spriters Resource by hand.
 If something fails: look at setup-log.txt (making the game) or log.txt (playing).
 
 Once the game is made, this folder holds it: don't share it then. Share the original download.

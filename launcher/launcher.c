@@ -5,6 +5,7 @@
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <urlmon.h>
 #include <uxtheme.h>
 #include <wininet.h>
@@ -577,47 +578,163 @@ static LRESULT CALLBACK on_list_message(HWND list, UINT message, WPARAM first, L
   return DefSubclassProc(list, message, first, second);
 }
 
-// The pictures of the bosses of the Challenge Dungeon of The Crystals aren't ours, so they don't come with the program: the player downloads the
-// sheets and chooses them here, and setup\\tools\\boss_pictures.py cuts them into mods\\bosses, with the Python of setup\\. The game reads them as it starts.
+// The pictures of the bosses of the Challenge Dungeon of The Crystals aren't ours, so they don't come with the program, and setup\\tools\\boss_pictures.py
+// takes them from the Final Fantasy Wiki and cuts them into mods\\bosses, with the Python of setup\\. The game reads them as it starts.
+// By hand, with those of The Spriters Resource: the site only lets a browser download them, so the player presses Download in each page and meanwhile
+// this window looks for them in the Downloads folder.
 static int choose_files(HWND window, const wchar_t *kinds, const wchar_t *title);
 static wchar_t *chosen_files(void);
-static const wchar_t *const picture_pages[] = {L"https://www.spriters-resource.com/mobile/finalfantasyrecordkeeper/", L"https://www.spriters-resource.com/snes/ff5/asset/5181/"};
-enum { OPEN_PAGES = 1000, CHOOSE_PICTURES };
+#define RECORD_KEEPER L"https://www.spriters-resource.com/mobile/finalfantasyrecordkeeper/"
+static const struct { const wchar_t *file, *name, *page; unsigned width, height; } boss_sheets[] = {
+  {L"chaos", L"Chaos", RECORD_KEEPER L"asset/82675/", 256, 256},
+  {L"emperor", L"The Emperor", RECORD_KEEPER L"asset/70556/", 128, 128},
+  {L"cloud_of_darkness", L"Cloud of Darkness", RECORD_KEEPER L"asset/96737/", 256, 256},
+  {L"neo_exdeath_1", L"Neo Exdeath", L"https://www.spriters-resource.com/snes/ff5/asset/5181/", 1128, 744},
+  {L"long_arm", L"Statue of the Gods", RECORD_KEEPER L"asset/109463/", 512, 512},
+  {L"kefka", L"Kefka", RECORD_KEEPER L"asset/109464/", 256, 256}};
+enum { FETCH_PICTURES = 1000, OPEN_PAGES, CHOOSE_PICTURES, SHEETS = sizeof boss_sheets / sizeof *boss_sheets, MOST_TRIED = 64 };
+static struct {
+  wchar_t folder[MAX_PATH];
+  ULONGLONG since, looked, tried[MOST_TRIED];  // Only what is downloaded after the window was first opened is looked at, and once.
+  int count, page;  // The sheet whose page is open, or -1.
+  HANDLE working;
+} downloads = {.page = -1};
+
+static int sheet_here(int i) {
+  wchar_t path[MAX_PATH];
+  swprintf(path, MAX_PATH, L"mods\\bosses\\%ls.ene", boss_sheets[i].file);
+  return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES;
+}
+
+static void sheets_state(wchar_t *text, size_t size, const wchar_t *more) {
+  int here = 0;
+  wchar_t missing[256] = L"";
+  for (int i = 0; i < SHEETS; i++) {
+    if (sheet_here(i)) { here++; continue; }
+    if (*missing) wcscat(missing, L", ");
+    wcscat(missing, boss_sheets[i].name);
+  }
+  if (here == SHEETS) swprintf(text, size, L"All six pictures are installed.%ls", more);
+  else if (downloads.page >= 0 && !sheet_here(downloads.page))
+    swprintf(text, size, L"Now: %ls. Press Download in its page.\nInstalled: %d of %d. Missing: %ls.%ls", boss_sheets[downloads.page].name, here, SHEETS, missing, more);
+  else swprintf(text, size, L"Installed: %d of %d. Missing: %ls.%ls", here, SHEETS, missing, more);
+}
+
+// The next missing sheet after the one whose page is open, going round, or -1.
+static int next_sheet(void) {
+  for (int i = 1; i <= SHEETS; i++) {
+    int one = (downloads.page + i) % SHEETS;
+    if (!sheet_here(one)) return one;
+  }
+  return -1;
+}
+
+static void open_next_page(HWND dialog) {
+  downloads.page = next_sheet();
+  if (downloads.page >= 0) ShellExecuteW(dialog, L"open", boss_sheets[downloads.page].page, 0, 0, SW_SHOWNORMAL);
+}
+
+// Whether it's a whole PNG with the size of one of the sheets. Which one it is, boss_pictures.py knows by its pixels.
+static int may_be_sheet(const wchar_t *path) {
+  HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);  // Not while the browser writes it.
+  if (file == INVALID_HANDLE_VALUE) return 0;
+  unsigned char head[24], end[8];
+  DWORD got = 0, last = 0;
+  int whole = ReadFile(file, head, sizeof head, &got, 0) && got == sizeof head && !memcmp(head, "\x89PNG\r\n\x1a\n", 8) &&
+              SetFilePointer(file, -8, 0, FILE_END) != INVALID_SET_FILE_POINTER && ReadFile(file, end, sizeof end, &last, 0) && last == sizeof end &&
+              !memcmp(end, "IEND", 4);
+  CloseHandle(file);
+  if (!whole) return 0;
+  unsigned width = (unsigned)head[16] << 24 | head[17] << 16 | head[18] << 8 | head[19], height = (unsigned)head[20] << 24 | head[21] << 16 | head[22] << 8 | head[23];
+  for (int i = 0; i < SHEETS; i++) if (width == boss_sheets[i].width && height == boss_sheets[i].height) return 1;
+  return 0;
+}
+
+static ULONGLONG file_time(FILETIME t) { return (ULONGLONG)t.dwHighDateTime << 32 | t.dwLowDateTime; }
+
+// Starts installing the first new picture there is, if any.
+static void look_in_downloads(void) {
+  wchar_t path[MAX_PATH * 2], command[MAX_PATH * 3];
+  WIN32_FIND_DATAW one;
+  swprintf(path, MAX_PATH * 2, L"%ls\\*.png", downloads.folder);
+  HANDLE find = FindFirstFileW(path, &one);
+  if (find == INVALID_HANDLE_VALUE) return;
+  do {
+    ULONGLONG made = file_time(one.ftCreationTime), written = file_time(one.ftLastWriteTime), mark = made ^ written * 31;
+    if ((made > written ? made : written) < downloads.since) continue;
+    for (const wchar_t *c = one.cFileName; *c; c++) mark = mark * 31 + *c;
+    int seen = downloads.count == MOST_TRIED;
+    for (int i = 0; i < downloads.count; i++) seen |= downloads.tried[i] == mark;
+    swprintf(path, MAX_PATH * 2, L"%ls\\%ls", downloads.folder, one.cFileName);
+    if (seen || !may_be_sheet(path)) continue;
+    downloads.tried[downloads.count++] = mark;
+    swprintf(command, MAX_PATH * 3, L"\"setup\\python\\python.exe\" -X utf8 setup\\tools\\boss_pictures.py --install mods\\bosses \"%ls\"", path);
+    STARTUPINFOW start = {.cb = sizeof start};
+    PROCESS_INFORMATION run;
+    if (CreateProcessW(L"setup\\python\\python.exe", command, 0, 0, FALSE, CREATE_NO_WINDOW, 0, 0, &start, &run)) CloseHandle(run.hThread), downloads.working = run.hProcess;
+    break;
+  } while (FindNextFileW(find, &one));
+  FindClose(find);
+}
 
 static HRESULT CALLBACK on_pictures_dialog(HWND dialog, UINT message, WPARAM first, LPARAM second, LONG_PTR data) {
   (void)second, (void)data;
+  wchar_t text[512];
+  if (message == TDN_TIMER && GetTickCount64() - downloads.looked >= 1000) {
+    downloads.looked = GetTickCount64();
+    if (downloads.working) {
+      DWORD code = 1;
+      if (WaitForSingleObject(downloads.working, 0) != WAIT_OBJECT_0) return S_OK;
+      GetExitCodeProcess(downloads.working, &code);
+      CloseHandle(downloads.working), downloads.working = 0;
+      if (!code && downloads.page >= 0 && sheet_here(downloads.page)) open_next_page(dialog);
+      sheets_state(text, 512, code ? L"\nThe last picture downloaded isn't one of the six." : L"");
+      SendMessageW(dialog, TDM_SET_ELEMENT_TEXT, TDE_FOOTER, (LPARAM)text);
+    }
+    look_in_downloads();
+    if (downloads.working) {
+      sheets_state(text, 512, L"\nInstalling a picture...");
+      SendMessageW(dialog, TDM_SET_ELEMENT_TEXT, TDE_FOOTER, (LPARAM)text);
+    }
+  }
   if (message != TDN_BUTTON_CLICKED || first != OPEN_PAGES) return S_OK;
-  for (size_t i = 0; i < sizeof picture_pages / sizeof *picture_pages; i++) ShellExecuteW(dialog, L"open", picture_pages[i], 0, 0, SW_SHOWNORMAL);
+  open_next_page(dialog);
+  sheets_state(text, 512, L"");
+  SendMessageW(dialog, TDM_SET_ELEMENT_TEXT, TDE_FOOTER, (LPARAM)text);
   return S_FALSE;  // The dialog stays.
 }
 
 static void add_pictures(HWND window) {
-  static const wchar_t *const keys[] = {L"chaos", L"emperor", L"cloud_of_darkness", L"neo_exdeath_1", L"long_arm", L"kefka"};
-  int here = 0, count = sizeof keys / sizeof *keys, pressed = 0;
-  for (int i = 0; i < count; i++) {
-    wchar_t path[MAX_PATH];
-    swprintf(path, MAX_PATH, L"mods\\bosses\\%ls.ene", keys[i]);
-    here += GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES;
+  int pressed = 0;
+  downloads.page = -1;
+  if (!downloads.since) {
+    static const GUID known = {0x374DE290, 0x123F, 0x4565, {0x91, 0x64, 0x39, 0xC4, 0x92, 0x5E, 0x46, 0x7B}};  // FOLDERID_Downloads
+    wchar_t *folder = 0;  // Not freed: it's asked once.
+    FILETIME now;
+    if (SHGetKnownFolderPath(&known, 0, 0, &folder) == S_OK && wcslen(folder) < MAX_PATH) wcscpy(downloads.folder, folder);
+    GetSystemTimeAsFileTime(&now);
+    downloads.since = file_time(now);
   }
-  wchar_t state[96];
-  swprintf(state, 96, here == count ? L"All six pictures are installed." : L"Installed: %d of %d.", here, count);
+  wchar_t state[512];
+  sheets_state(state, 512, L"");
   const TASKDIALOG_BUTTON buttons[] = {
-    {OPEN_PAGES, L"1. Open the pages\nTwo pages of The Spriters Resource, in your browser. Download each picture there."},
-    {CHOOSE_PICTURES, L"2. Choose the pictures...\nThe PNG files you downloaded, all at once with Ctrl. Some of them is fine too."}};
-  TASKDIALOGCONFIG ask = {.cbSize = sizeof ask, .hwndParent = window, .dwFlags = TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW,
+    {FETCH_PICTURES, L"Download the pictures\nThose missing, from the Final Fantasy Wiki. It takes a few seconds."},
+    {OPEN_PAGES, L"By hand: open the next page\nOf The Spriters Resource. Press Download in it and keep this window open: once the picture is installed, the next page opens by itself. Press this again to skip one."},
+    {CHOOSE_PICTURES, L"By hand: choose the pictures...\nThose of The Spriters Resource, if they were downloaded before, or to another folder."}};
+  TASKDIALOGCONFIG ask = {.cbSize = sizeof ask, .hwndParent = window,
+    .dwFlags = TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW | (*downloads.folder ? TDF_CALLBACK_TIMER : 0),
     .dwCommonButtons = TDCBF_CLOSE_BUTTON, .pszWindowTitle = L"Boss pictures", .pszMainInstruction = L"Pictures for the five bosses",
     .pszContent = L"The bosses of the new Challenge Dungeon of The Crystals Part 3 have pictures of the game's own enemies. Theirs can't come with this "
-                  L"program, but you can add them.\n\n"
-                  L"In Final Fantasy: Record Keeper, under Bosses:\n"
-                  L"    Final Fantasy: Chaos\n    Final Fantasy II: Emperor\n    Final Fantasy III: Cloud of Darkness\n"
-                  L"    Final Fantasy VI: Statue of the Gods\n    Final Fantasy VI: Kefka (Final Form)\n"
-                  L"In Final Fantasy V (SNES):\n    Bosses, for Neo Exdeath",
-    .cButtons = 2, .pButtons = buttons, .nDefaultButton = OPEN_PAGES, .pszFooter = state, .pfCallback = on_pictures_dialog, .cxWidth = 260};
-  if (FAILED(TaskDialogIndirect(&ask, &pressed, 0, 0)) || pressed != CHOOSE_PICTURES) return;
-  if (!choose_files(window, L"Pictures (*.png)\0*.png\0", L"Choose the pictures (several with Ctrl)")) return;
+                  L"program, but they can be downloaded. They belong to Square Enix.",
+    .cButtons = 3, .pButtons = buttons, .nDefaultButton = FETCH_PICTURES, .pszFooter = state, .pfCallback = on_pictures_dialog, .cxWidth = 260};
+  HRESULT shown = TaskDialogIndirect(&ask, &pressed, 0, 0);
+  if (downloads.working) WaitForSingleObject(downloads.working, 30000), CloseHandle(downloads.working), downloads.working = 0;
+  if (FAILED(shown) || (pressed != CHOOSE_PICTURES && pressed != FETCH_PICTURES)) return;
+  if (pressed == CHOOSE_PICTURES && !choose_files(window, L"Pictures (*.png)\0*.png\0", L"Choose the pictures (several with Ctrl)")) return;
 
   static wchar_t command[34000];
-  swprintf(command, sizeof command / sizeof *command, L"\"setup\\python\\python.exe\" -X utf8 setup\\tools\\boss_pictures.py --install mods\\bosses%ls", chosen_files());
+  swprintf(command, sizeof command / sizeof *command, L"\"setup\\python\\python.exe\" -X utf8 setup\\tools\\boss_pictures.py %ls mods\\bosses%ls",
+           pressed == FETCH_PICTURES ? L"--fetch" : L"--install", pressed == FETCH_PICTURES ? L"" : chosen_files());
   *chosen_files() = 0;
   SECURITY_ATTRIBUTES inherit = {sizeof inherit, 0, TRUE};
   HANDLE from = 0, to = 0;

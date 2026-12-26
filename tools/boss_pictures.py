@@ -4,6 +4,8 @@ Usage:  python -I tools/boss_pictures.py [folder of the sheets] [folder for the 
         (default ../ff4tay-disassembly/temp and ../FF4-The-After-Years/mods/bosses)
         python -I tools/boss_pictures.py --install <folder for the pictures> sheet.png...
         (what the launcher's Boss pictures button does, with the sheets the player chose: some of them is fine)
+        python -I tools/boss_pictures.py --fetch <folder for the pictures>
+        (the same, with those missing taken from the Final Fantasy Wiki)
 
 A sheet is known by its pixels (PRINTS), whatever its name, or else by its name and size.
 
@@ -17,8 +19,11 @@ file of the game (ene/ene_<n>): offsets, a TPL of 8-bit pixels and 256 colors pa
 import glob
 import hashlib
 import os
+import json
 import struct
 import sys
+import urllib.parse
+import urllib.request
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -90,6 +95,16 @@ SHEETS = {'chaos': 'Final Fantasy - Chaos', 'emperor': 'Final Fantasy II - Emper
 PRINTS = {'chaos': ('ca50834098532208b1c0cf56b7ce5de19efc7acc', (256, 256), 'Chaos'), 'emperor': ('5597e7dd30c87460c5f8ae091ecb0a185f793dca', (128, 128), 'The Emperor'),
           'cloud': ('745a39138c641cf5b5976599ed612b8469277607', (256, 256), 'Cloud of Darkness'), 'ff5': ('32986ff230141fd8623707be57ed9b72594b7aed', (1128, 744), 'Neo Exdeath'),
           'statue': ('27d1da1e2e72b7d4244eacf6c99dba8c2acdf9d6', (512, 512), 'Statue of the Gods'), 'kefka': ('4e360ab386e95a67cb4c7af23fbaeaa77bb53870', (256, 256), 'Kefka')}
+# The same figures in the Final Fantasy Wiki, whose API is open to programs: the file, its print, how many times larger it is, and where its corner
+# goes in the figure as it's cut from the sheet. The statue is that of the PlayStation, with clouds around.
+WIKI = 'https://finalfantasy.fandom.com/api.php?'
+WIKI_FILES = {'chaos': ('FFRK Chaos FFI.png', '515576a2632595234d2f097793987b485dc84c53', 2, (18, 1)),
+              'emperor': ('FFRK Emperor FFII.png', '831d1344246d3f361b2a93e1e33d8fa75a15d969', 1, (0, 0)),
+              'cloud': ('Cloud of Darkness from FFIII Pixel Remaster battle sprite.png', 'd101eb6867a22ee2cad7f31c22d7b7fa5b8ec0bf', 2, (7, 17)),
+              'ff5': ('Neo Exdeath from FFV SNES sprite.png', '7866df757f881e7b8db243e9cd15fc4d12195334', 1, (3, 0)),
+              'statue': ('TowerOfGods-ffvi-ps.png', 'a464da9921a1fadafcfdae2d20dba8373fe06be6', 1, (0, 13)),
+              'kefka': ('KefkaGodSprite.PNG', 'fc7cb97f4ff4c155bbeb9fd32e7ce814bb69b60e', 2, (0, 1))}
+WIKI_CLOUD = {(24, 24, 24): (16, 16, 24), (87, 3, 3): (73, 0, 0)}  # Two of her colors aren't those of the sheet, and one is OUTLINE.
 NEO = 136, 600, 336, 736  # Neo Exdeath in its sheet, on a plain color.
 # How it's divided, in pixels from its corner: the first shape a pixel is inside of, and what is in none is the last part.
 NEO_SHAPES = {
@@ -244,16 +259,31 @@ def whose(path, sheet):
     return next((key for key, one in PRINTS.items() if one[0] == seen), named[0] if named else None)
 
 
-def figures(key, sheet):
-    """{enemy: (cells, where they are in the battle or None)} of a sheet."""
+def figure(key, sheet):
+    """The cells of the whole figure of a sheet."""
+    if key == 'ff5':
+        return box(sheet, *NEO)
+    return largest(box(sheet, *{'chaos': (126, 0, 256, 130), 'emperor': (60, 0, 128, 90), 'cloud': (118, 140, 256, 256), 'statue': STATUE, 'kefka': (128, 0, 256, 160)}[key]))
+
+
+def wiki_figure(key, picture):
+    """The same, of a picture of the wiki."""
+    (w, h, pixels), (_, _, times, (left, top)) = picture, WIKI_FILES[key]
+    cells = {(x // times + left, y // times + top): pixels[y * w + x][:3] for y in range(0, h, times) for x in range(0, w, times) if pixels[y * w + x][3] > 127}
+    cells = {p: WIKI_CLOUD.get(c, c) for p, c in cells.items()} if key == 'cloud' else cells
+    return cells if key == 'ff5' else largest(cells)
+
+
+def figures(key, cells):
+    """{enemy: (cells, where they are in the battle or None)} of a figure."""
     if key == 'cloud':
-        body, tentacles = without_tentacles(largest(box(sheet, 118, 140, 256, 256)))
+        body, tentacles = without_tentacles(cells)
         return {enemy: (cells, CLOUD_PLACE) for enemy, cells in [('cloud_of_darkness', body), *tentacles.items()]}
     if key == 'ff5':
-        return {enemy: (cells, NEO_PLACE) for enemy, cells in divided(box(sheet, *NEO), NEO_SHAPES, NEO_LAST).items()}
+        return {enemy: (cells, NEO_PLACE) for enemy, cells in divided(cells, NEO_SHAPES, NEO_LAST).items()}
     if key != 'statue':
-        return {key: (largest(box(sheet, *{'chaos': (126, 0, 256, 130), 'emperor': (60, 0, 128, 90), 'kefka': (128, 0, 256, 160)}[key])), None)}
-    statue, out = largest(box(sheet, *STATUE)), {}
+        return {key: (cells, None)}
+    statue, out = cells, {}
     for tier, (place, first, end) in STATUE_PLACES.items():
         cells = largest({(x, y): color for (x, y), color in statue.items() if first <= y < end and not (tier == 'foot' and inside(TIERS['middle'][0]['tiger'], x + 0.5, y + 0.5))})
         out.update({enemy: (part, place) for enemy, part in divided(cells, *TIERS[tier], least=40).items()})
@@ -267,12 +297,34 @@ def pictures(folder):
         found = [p for p in glob.glob(os.path.join(glob.escape(folder), '*.png')) if name in os.path.basename(p)]
         if len(found) != 1:
             raise SystemExit('%s: %d pictures with "%s" in their names' % (folder, len(found), name))
-        out.update(figures(key, read_png(found[0])))
+        out.update(figures(key, figure(key, read_png(found[0]))))
     return out
 
 
+def is_here(folder, key):
+    return os.path.exists(os.path.join(folder, FIRST_OF.get(key, key) + '.ene'))
+
+
+def write(folder, key, cells):
+    """The files of the enemies of a figure: all of them, or none if something goes wrong."""
+    made = {enemy: convert(enemy, *cut(*found), quiet=True) for enemy, found in figures(key, cells).items()}
+    for enemy, one in made.items():
+        target = os.path.join(folder, enemy + '.ene')
+        with open(target + '.new', 'wb') as f:
+            f.write(one)
+        os.replace(target + '.new', target)
+
+
+def tell(folder, done, problems):
+    """Says, in lines for the player, what was done. Returns what the program ends with: 0 if something was installed or nothing is missing."""
+    names = lambda keys: ', '.join(PRINTS[key][2] for key in PRINTS if key in keys)
+    missing = [key for key in PRINTS if not is_here(folder, key)]
+    print('\n'.join((['Ready: %s.' % names(done)] if done else []) + problems +
+                    ['Still missing: %s.' % names(missing) if missing else 'All the bosses have their pictures.']))
+    return 0 if done or not (missing or problems) else 1
+
+
 def install(folder, paths):
-    """Says, in lines for the player, what was done. Returns what the program ends with: 0 if there was something to install."""
     os.makedirs(folder, exist_ok=True)
     done, problems = [], []
     for path in paths:
@@ -290,24 +342,49 @@ def install(folder, paths):
             problems.append('%s is not one of the six pictures.' % name)
             continue
         try:
-            made = {enemy: convert(enemy, *cut(*found), quiet=True) for enemy, found in figures(key, sheet).items()}
+            write(folder, key, figure(key, sheet))
         except (Exception, SystemExit):  # Its name was right, but not what's in it.
             problems.append('%s is not as expected: it may be another version.' % name)
             continue
-        for enemy, one in made.items():
-            target = os.path.join(folder, enemy + '.ene')
-            with open(target + '.new', 'wb') as f:
-                f.write(one)
-            os.replace(target + '.new', target)
         done.append(key)
-    here = [key for key in PRINTS if os.path.exists(os.path.join(folder, FIRST_OF.get(key, key) + '.ene'))]
-    names = lambda keys: ', '.join(PRINTS[key][2] for key in PRINTS if key in keys)
-    lines = ['Ready: %s.' % names(done)] if done else []
-    lines += problems
-    missing = [key for key in PRINTS if key not in here]
-    lines.append('Still missing: %s.' % names(missing) if missing else 'All the bosses have their pictures.')
-    print('\n'.join(lines))
-    return 0 if done else 1
+    return tell(folder, done, problems)
+
+
+def ask(address):
+    request = urllib.request.Request(address, headers={'User-Agent': 'FF4TAY-launcher'})
+    with urllib.request.urlopen(request, timeout=20) as answer:
+        return answer.read(1 << 22)
+
+
+def fetch(folder):
+    """Those missing, from the wiki. A file that isn't the one known is left."""
+    os.makedirs(folder, exist_ok=True)
+    wanted, done, problems = [key for key in WIKI_FILES if not is_here(folder, key)], [], []
+    try:
+        pages = json.loads(ask(WIKI + urllib.parse.urlencode({
+            'action': 'query', 'format': 'json', 'prop': 'imageinfo', 'iiprop': 'url',
+            'titles': '|'.join('File:' + WIKI_FILES[key][0] for key in wanted)})))['query']['pages'].values() if wanted else []
+        places = {page['title']: page['imageinfo'][0]['url'] for page in pages if 'imageinfo' in page}
+    except (OSError, ValueError, KeyError):
+        print("The Final Fantasy Wiki doesn't answer. Is there an Internet connection? The pictures can also be added by hand.")
+        return 1
+    for key in wanted:
+        path = os.path.join(folder, key + '.download')
+        try:
+            place = places['File:' + WIKI_FILES[key][0]]
+            with open(path, 'wb') as f:
+                f.write(ask(place + ('&' if '?' in place else '?') + 'format=original'))
+            picture = read_png(path)
+            if sheet_print(picture) != WIKI_FILES[key][1]:
+                raise ValueError
+            write(folder, key, wiki_figure(key, picture))
+            done.append(key)
+        except (Exception, SystemExit):
+            problems.append("%s: its picture couldn't be downloaded, or it has changed. It can be added by hand." % PRINTS[key][2])
+        finally:
+            if os.path.exists(path):
+                os.remove(path)
+    return tell(folder, done, problems)
 
 
 def cut(cells, place):
@@ -421,6 +498,8 @@ if __name__ == '__main__':
     arguments, seen = sys.argv[1:], None
     if arguments[:1] == ['--install']:
         sys.exit(install(arguments[1], arguments[2:]))
+    if arguments[:1] == ['--fetch']:
+        sys.exit(fetch(arguments[1]))
     if '--preview' in arguments:
         at = arguments.index('--preview')
         seen = arguments[at + 1]

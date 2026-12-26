@@ -128,6 +128,36 @@ PATCHES[0x800791AC] += (CALL, CALL + '''
     cpu.r[1] = stack;
   }''', '''uint32_t mods_auto_shown(uint32_t, uint32_t);
 void f_80019794(void); void f_800197b4(void); void f_80068eac(void); void f_800438ac(void); void f_80067a78(void);''')
+# There too, once the battle is won: a window at the left with the points of each Band that got any, in columns, and in pages if need be. 0x80015660 (the font, text) is
+# how wide a text is. It goes after AUTO, which is never there at the same time.
+DONE = 'cpu.r[3] = pictures, cpu.r[4] = 0, cpu.r[5] = LAYER; f_80068eac();\n    cpu.r[1] = stack;\n  }'
+PATCHES[0x800791AC] += (DONE, DONE + '''
+  uint32_t won = stack - 0x60, count = 0, widest = 0;
+  while (skill_tree_notice(cpu.r[31], count, won)) {
+    cpu.r[1] = stack - 0xa0, cpu.lr = 0x8007938cu;
+    cpu.r[3] = rd32(rd32(cpu.r[31]) + 0x20000 - 0x2194), cpu.r[4] = won; f_80015660();
+    widest = cpu.r[3] > widest ? cpu.r[3] : widest, count++;
+    cpu.r[1] = stack;
+  }
+  if (count) {
+    enum { EDGE = 16, ROW = 24, ROWS = 9, TOP = 54, LAYER = 9 };
+    uint32_t game = rd32(cpu.r[31]), pictures = game + 0x20000 - 0x2194, column = widest + EDGE, left, room;
+    cpu.r[1] = stack - 0xa0, cpu.lr = 0x8007938cu;
+    f_80019794(); left = cpu.r[3];
+    f_800197b4(); room = cpu.r[3], left = (left - room) / 2;
+    uint32_t columns = room > column + EDGE ? (room - EDGE) / column : 1, each = columns * ROWS;
+    uint32_t first = each * skill_tree_notice_page((count + each - 1) / each), here = count - first < each ? count - first : each;
+    uint32_t wide = EDGE + column * ((here + ROWS - 1) / ROWS), high = EDGE + ROW * (here < ROWS ? here : ROWS);
+    cpu.r[3] = pictures, cpu.r[4] = 2, cpu.r[5] = LAYER; f_80068eac();
+    cpu.r[3] = game, cpu.r[4] = left, cpu.r[5] = TOP, cpu.r[6] = wide, cpu.r[7] = high, cpu.r[8] = LAYER, cpu.r[9] = 0xffffffffu; f_800438ac();
+    for (uint32_t n = 0; n < here && skill_tree_notice(cpu.r[31], first + n, won); n++) {
+      cpu.r[3] = rd32(pictures), cpu.r[4] = won; f_80015660();
+      cpu.r[7] = cpu.r[3];  // In the middle of its own width: from the left of its column.
+      cpu.r[3] = pictures, cpu.r[4] = won, cpu.r[5] = left + EDGE + column * (n / ROWS), cpu.r[6] = TOP + 8 + ROW * (n % ROWS), cpu.r[8] = LAYER, cpu.r[9] = 0xffffffffu; f_80067a78();
+    }
+    cpu.r[3] = pictures, cpu.r[4] = 0, cpu.r[5] = LAYER; f_80068eac();
+    cpu.r[1] = stack;
+  }''', 'uint32_t skill_tree_notice(uint32_t, uint32_t, uint32_t); uint32_t skill_tree_notice_page(uint32_t); void f_80015660(void);')
 # 0x8007D818: the experience, among those who are standing.
 PATCHES[0x8007D460] = ('cpu.r[0] = divide_signed(cpu.r[0], cpu.r[5]);', 'cpu.r[0] = divide_signed(cpu.r[0], mods_exp_shares(cpu.r[5]));', 'uint32_t mods_exp_shares(uint32_t);')
 # 0x8005EC20: Optimize has taken everything off and worked out the character's numbers again.

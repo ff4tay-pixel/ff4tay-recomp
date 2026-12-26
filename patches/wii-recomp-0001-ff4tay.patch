@@ -6164,10 +6164,10 @@ index ed3e855..d519930 100644
    if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
 diff --git a/recomp/runtime/skill_tree.c b/recomp/runtime/skill_tree.c
 new file mode 100644
-index 0000000..5c12ecd
+index 0000000..46214d0
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.c
-@@ -0,0 +1,1157 @@
+@@ -0,0 +1,1192 @@
 +// Effects of the Bands: each one can use some of those that its members bring, as many as it has members, and no two the same. They are paid for once,
 +// with points of the Band from the battles won, and then put on and taken off for free. It is all kept in each saved game. There were trees of nodes
 +// before, a list for each Band: what was spent in them is given back. They are why the files and the functions are called so.
@@ -7007,15 +7007,40 @@ index 0000000..5c12ecd
 +// 5 %) and that of the rare ones (50 takes the rarest of the four from 13 of 256 to 44).
 +uint32_t skill_tree_drops(int rare) { return rare ? (dropping & RARER_DROPS ? 50 : 0) : dropping & MORE_DROPS ? 200 : 0; }
 +
-+// What each Band gets from a battle that is won: by how strong the enemies were, 1 to 3; 1 more if all its members were there,
-+// and 1 more if it was used. The strongest enemy counts, so that the weak ones that go with a boss make it no less.
++// What each Band that someone in the party knows gets from a battle that is won: 1, 1 more if all its members were there, and if it
++// was used 1 to 3 more, by how strong the enemies were. The strongest enemy counts, so that the weak ones that go with a boss make it no less.
 +enum { STAGE = 0xae8, WON = 3, LEVEL = 0x10, EVERY = 13, ENEMY_SIDE = 1, SIDE_AT = 0xc, FAR_ABOVE = 10 };
 +static uint8_t was_there[CHARACTERS], was_used[MOST_BANDS];
 +static int strongest, given;  // The level of the strongest enemy seen, and whether this battle's points have been given.
++// What the Bands got, those used first, to be shown until the battle is over.
++enum { NOTICE_LETTERS = 64, PAGE_FRAMES = 150 };
++static char notices[MOST_BANDS][NOTICE_LETTERS];
++static int notice_count, notice_frames;
 +
-+static void start_battle(void) { memset(was_there, 0, sizeof was_there), memset(was_used, 0, sizeof was_used), strongest = given = 0; }
++static void start_battle(void) { memset(was_there, 0, sizeof was_there), memset(was_used, 0, sizeof was_used), strongest = given = notice_count = notice_frames = 0; }
 +
-+static void follow_battle(void) {
++// As the battle is drawn: writes the n-th of them, or an empty text. Whether there is one.
++uint32_t skill_tree_notice(uint32_t battle, uint32_t n, uint32_t text) {
++  if (battle != battle_at || !given || n >= (uint32_t)notice_count || rd32(battle + MODE) != FIGHTING || rd32(battle + STAGE) != WON) return 0;
++  for (uint32_t i = 0; i < NOTICE_LETTERS; i++) wr8(text + i, (uint8_t)notices[n][i]);
++  return 1;
++}
++
++// When they don't fit at once they take turns: which of the pages is next.
++uint32_t skill_tree_notice_page(uint32_t pages) { return pages ? (uint32_t)(notice_frames / PAGE_FRAMES) % pages : 0; }
++
++// The Bands that those in the battle know: 24 places for each character, with their numbers and then -1, or all 0 if not filled yet.
++static void known_there(uint32_t game, uint8_t *known) {
++  enum { KNOWN_AT = 0x1844 + 0x1c8, CHARACTER_BYTES = 0x26c, PLACES = 24 };
++  memset(known, 0, MOST_BANDS);
++  for (uint32_t i = 0; i < CHARACTERS; i++) {
++    uint32_t list = game + KNOWN_AT + i * CHARACTER_BYTES;
++    if (!was_there[i] || rd32(list) == rd32(list + 4)) continue;
++    for (uint32_t n = 0; n < PLACES; n++) if (rd32(list + 4 * n) < MOST_BANDS) known[rd32(list + 4 * n)] = 1;
++  }
++}
++
++static void follow_battle(uint32_t game) {
 +  uint32_t first = rd32(battle_at + COMBATANTS);
 +  int sum = 0, count = 0;
 +  for (uint32_t i = 0; first && i < EVERY; i++) {
@@ -7027,19 +7052,29 @@ index 0000000..5c12ecd
 +      sum += level, count++;
 +    } else if (rd32(who + SIDE_AT) == ENEMY_SIDE && level > strongest) strongest = level;
 +  }
++  if (given) notice_frames++;
 +  if (given || !count || rd32(battle_at + STAGE) != WON) return;  // 4 is a defeat and 5 running away.
 +  given = 1;
-+  int level = (sum + count / 2) / count, above = level - strongest, all = above >= FAR_ABOVE ? 1 : above > 0 ? 2 : 3;
++  int level = (sum + count / 2) / count, above = level - strongest, hard = above >= FAR_ABOVE ? 1 : above > 0 ? 2 : 3;
++  uint8_t known[MOST_BANDS], got[MOST_BANDS] = {0};
++  known_there(game, known);
 +  pthread_mutex_lock(&lock);
 +  for (int b = 0; b < band_count; b++) {
 +    int there = bands[b].members > 0;
++    if (!known[b] && !was_used[b]) continue;
 +    for (int m = 0; m < bands[b].members; m++) there &= bands[b].who[m] < CHARACTERS && was_there[bands[b].who[m]];
-+    int total = points[b] + all + there + was_used[b], most = points[b] > MOST_POINTS ? points[b] : MOST_POINTS;  // Those given back may be more.
++    int had = points[b], total = had + 1 + there + (was_used[b] ? hard : 0), most = points[b] > MOST_POINTS ? points[b] : MOST_POINTS;  // Those given back may be more.
 +    points[b] = (uint8_t)(total > most ? most : total);
-+    if (there || was_used[b]) fprintf(stderr, "skill tree: %s gets %d points%s, it has %d\n", bands[b].name, all + there + was_used[b], was_used[b] ? ", it was used" : "", points[b]);
++    got[b] = (uint8_t)(points[b] - had);
++    fprintf(stderr, "skill tree: %s gets %d points%s, it has %d\n", bands[b].name, got[b], was_used[b] ? ", it was used" : "", points[b]);
++  }
++  for (int used = 1; used >= 0; used--) for (int more = EVERY; more > 0; more--) for (int b = 0; b < band_count; b++) {  // From more to fewer.
++    if (was_used[b] != used || got[b] != more) continue;
++    memset(notices[notice_count], 0, NOTICE_LETTERS);
++    snprintf(notices[notice_count++], NOTICE_LETTERS, "%s +%d (%d)", bands[b].name, more, points[b]);
 +  }
 +  pthread_mutex_unlock(&lock);
-+  fprintf(stderr, "skill tree: battle won at level %d against %d, %d points for every Band\n", level, strongest, all);
++  fprintf(stderr, "skill tree: battle won at level %d against %d, %d more points for the Bands used\n", level, strongest, hard);
 +}
 +
 +// A Band is about to be done, before its MP is taken. Whether it costs none, by MP Gamble. A Band that is learned as it's done never costs any.
@@ -7081,7 +7116,7 @@ index 0000000..5c12ecd
 +  if (!fighting) forget_darkness();
 +  if (fighting && !was_fighting) memset(marked, 0, sizeof marked), dropping = 0;  // Not at the end: the last ones may still drop.
 +  if (fighting && !was_fighting) start_battle();
-+  if (fighting) follow_battle();
++  if (fighting) follow_battle(game);
 +  was_fighting = fighting;
 +  pthread_mutex_lock(&lock);
 +  ready = 1;
@@ -7327,10 +7362,10 @@ index 0000000..5c12ecd
 +}
 diff --git a/recomp/runtime/skill_tree.h b/recomp/runtime/skill_tree.h
 new file mode 100644
-index 0000000..e5b0792
+index 0000000..d2d635b
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.h
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,43 @@
 +// Effects of the Bands: see skill_tree.c.
 +// The game's thread changes the battle; the window's and the drawing thread ask and buy.
 +#pragma once
@@ -7359,6 +7394,8 @@ index 0000000..e5b0792
 +void skill_tree_queued(uint32_t battle);  // As a Band queues a spell as an action of the caster.
 +int skill_tree_used(uint32_t battle, uint32_t record, int pays);  // A Band is about to be done: whether it costs no MP.
 +void skill_tree_named(uint32_t battle);  // Its name has just been written as the message.
++uint32_t skill_tree_notice(uint32_t battle, uint32_t n, uint32_t text);  // As a battle won is drawn: the n-th text, of 64 letters at most, with the points a Band got. 0 if there are no more.
++uint32_t skill_tree_notice_page(uint32_t pages);  // Which page of them is to be drawn now.
 +void skill_tree_drawing(int party);  // The battle starts to be drawn (0), or the window of the party has just been drawn (1).
 +void skill_tree_targets(uint32_t x, uint32_t y);  // The box beside the names is next, as an ally is chosen: the statuses go there.
 +void skill_tree_window(uint32_t x, uint32_t y, uint32_t wide, uint32_t high);  // A window is drawn, 480 high the screen.

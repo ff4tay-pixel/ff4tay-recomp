@@ -264,6 +264,9 @@ PATCHES[0x800A7534] = ('cpu.r[0] = rd8((cpu.r[31] + 195));', 'cpu.r[0] = mods_ba
 # The shop of the title menu, its option 3. 0x8004149C: its name, as the menu is drawn (r0). 0x80033DE8: it's chosen.
 NAME = 'wr32s((cpu.r[1] + 36), cpu.r[0]);'
 PATCHES[0x80041294] = (NAME, 'cpu.r[0] = mods_shop_label(cpu.r[0]); ' + NAME, 'uint32_t mods_shop_label(uint32_t);')
+# 0x800417C4: the width of the windows of the list of tales (r20), which leave room for the card of the one chosen.
+WIDTH = 'cpu.lr = 0x800417c4u; f_800197b4();'
+PATCHES[0x80041294] += (WIDTH, WIDTH + ' cpu.r[3] = mods_story_width(cpu.r[3]);', 'uint32_t mods_story_width(uint32_t);')
 PATCHES[0x80033DE0] = ('cpu.lr = 0x80033decu; f_800466a0();', 'mods_shop();', 'void mods_shop(void);')
 # Adjust Screen. 0x80033E3C: in the title menu, its option 7. 0x8004F854: in Settings, the row 4. It went on to its own screen.
 PATCHES[0x80033E3C] = ('cpu.lr = 0x80033e4cu; f_8004c2d4(); }\ncpu.r[3] = (uint32_t)(11);\ncpu.r[0] = (uint32_t)(1);\nwr32((cpu.r[29] + 1256), cpu.r[3]);\nwr32((cpu.r[29] + 1372), cpu.r[0]);',

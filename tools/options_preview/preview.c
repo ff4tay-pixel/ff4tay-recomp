@@ -9,6 +9,7 @@
 #include "bestiary.h"
 #include "band_list.h"
 #include "skill_tree.h"
+#include "story_card.h"
 // A stand-in of the game's memory for the skill trees: MEM2 from a dump (the records and scripts of the Bands), and the
 // experience and the gil. Both members of Cross Slash get level 26, and each Band 12 points.
 static uint32_t game[1<<20];static uint8_t*mem2;
@@ -47,7 +48,8 @@ int main(int c,char**a){(void)c;uint8_t*o=tga(a[1],512,4),*h=tga(a[2],2048,1),*m
  printf("waits %d\n",options_screen_waits_for());
  if(*ini){char e[200];int l=controllers_load_text(ini,e,200);printf("reload %d %s  W->",l,l?e:"ok");KeyControl q[8];int n=controllers_controls_for('W',q,8);for(int i=0;i<n;i++)printf("%s ",controllers_control_name(q[i]));printf(" R->%x A->%x\n",controllers_pad_buttons(PAD_R),controllers_pad_buttons(PAD_A));}
  {char e[200];printf("default %d\n",*ini?0:controllers_load_text(controllers_default_text(),e,200));}
- if(!options_screen_picture(W,H,&p))return 1;
+ if(*a[4]=='C'){int t=getenv("TALE")?atoi(getenv("TALE")):1,wide=!getenv("NARROW");StoryCard k;memset(&k,0,sizeof k);k.shown=1,k.tale=t,k.x=wide?498:416,k.y=10,k.width=wide?300:208,k.height=460,k.screen_width=wide?854:640;snprintf(k.text,STORY_TEXT,"%s",getenv("TEXT")?getenv("TEXT"):"");W=wide?1920:1440;story_card_set(&k);options_screen_card(0,0,W,H,&p);char n[64],q[600];int g=story_card_picture_wanted(n,64);for(char*z=n;*z;z++)if(*z=='/')*z='_';snprintf(q,600,"%s/%s",a[7],n);FILE*i=fopen(q,"rb");static uint8_t d[1<<20];size_t l=i?fread(d,1,sizeof d,i):0;if(i)fclose(i);printf("card %d %s %d\n",g,n,(int)l);story_card_picture_give(g,l?d:0,l);if(!options_screen_card(0,0,W,H,&p))return 1;}
+ else if(!options_screen_picture(W,H,&p))return 1;
  {char n[32],q[600];int k;while((k=bestiary_picture_wanted(n,32))>=0){for(char*z=n;*z;z++)if(*z=='/')*z='_';snprintf(q,600,"%s/%s",a[7],n);FILE*i=fopen(q,"rb");static uint8_t d[1<<20];size_t l=i?fread(d,1,sizeof d,i):0;if(i)fclose(i);printf("picture %s %d\n",n,(int)l);bestiary_picture_give(k,l?d:0,l);options_screen_picture(W,H,&p);}}
  uint32_t*s=calloc(W*H,4);for(int i=0;i<W*H;i++)s[i]=0xff304030;
  printf("pieces %d\n",p.piece_count);for(int r=0;r<p.piece_count;r++){const short*q=p.pieces[r];for(int y=q[1];y<q[3];y++)memcpy(s+(p.y+y)*W+p.x+q[0],p.pixels+y*p.width+q[0],(q[2]-q[0])*4);}

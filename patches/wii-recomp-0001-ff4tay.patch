@@ -3301,7 +3301,7 @@ index e6cdd1b..d16724b 100644
    if (key->bump_alpha) gx_text_add(text, "  int bump_alpha = 0;\n");
    if (key->no_coordinates) gx_text_add(text, "  vec2 uv0 = vec2(0.0);\n");
 diff --git a/recomp/runtime/gx_vulkan.c b/recomp/runtime/gx_vulkan.c
-index 8c397e5..c53a042 100644
+index 8c397e5..e378ea8 100644
 --- a/recomp/runtime/gx_vulkan.c
 +++ b/recomp/runtime/gx_vulkan.c
 @@ -11,6 +11,9 @@
@@ -3323,7 +3323,7 @@ index 8c397e5..c53a042 100644
    // The raster must be the vertex color itself, unlit, for the white check to mean white.
    if (!s->reads_raster || s->raster != 0 || s->raster_swap != SWAP_IDENTITY || !gx_light_plain(0)) return 0;
    return c->red == GX_CHANNEL_RED && c->green == GX_CHANNEL_GREEN && c->blue == GX_CHANNEL_BLUE && c->alpha == GX_CHANNEL_ALPHA;
-@@ -1629,6 +1632,84 @@ static void copy_depth_requested(GxTexture *to, const GxRectangle *from, int wid
+@@ -1629,6 +1632,85 @@ static void copy_depth_requested(GxTexture *to, const GxRectangle *from, int wid
    }
  }
  
@@ -3396,7 +3396,8 @@ index 8c397e5..c53a042 100644
 +static void options_to_window(VkCommandBuffer commands, VkImage image, const VkOffset3D game[2]) {
 +  static PictureCopy options_copies[FRAMES_IN_FLIGHT], minimap_copies[FRAMES_IN_FLIGHT];
 +  OptionsPicture picture;
-+  static PictureCopy icon_copies[STAT_ICONS][FRAMES_IN_FLIGHT];
++  static PictureCopy icon_copies[STAT_ICONS][FRAMES_IN_FLIGHT], card_copies[FRAMES_IN_FLIGHT];
++  if (options_screen_card(game[0].x, game[0].y, game[1].x, game[1].y, &picture)) picture_to_window(commands, image, &picture, card_copies);  // Part of the title menu, so under the options.
 +  if (options_screen_picture((int)vk.swap_extent.width, (int)vk.swap_extent.height, &picture)) {
 +    picture_to_window(commands, image, &picture, options_copies);
 +    return;
@@ -3408,7 +3409,7 @@ index 8c397e5..c53a042 100644
  static void blit_to_window(VkCommandBuffer commands, uint32_t image_index, const GxRectangle *from) {
    VkImage image = vk.swap_images[image_index];
    barrier(commands, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-@@ -1636,8 +1717,10 @@ static void blit_to_window(VkCommandBuffer commands, uint32_t image_index, const
+@@ -1636,8 +1718,10 @@ static void blit_to_window(VkCommandBuffer commands, uint32_t image_index, const
    efb_color_to_source(commands);
    VkImageBlit blit = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}};
    blit_areas(from, (int)vk.swap_extent.width, (int)vk.swap_extent.height, blit.srcOffsets, blit.dstOffsets);
@@ -3420,7 +3421,7 @@ index 8c397e5..c53a042 100644
    barrier(commands, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0);
  }
-@@ -1727,6 +1810,7 @@ static void present(const GxRectangle *from) {
+@@ -1727,6 +1811,7 @@ static void present(const GxRectangle *from) {
    leave_strip();
    Frame *frame = vk.frame;
    end_pass();
@@ -3861,10 +3862,10 @@ index 0000000..1263a11
 +int minimap_picture(int width, int height, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..bbb0349
+index 0000000..94d7598
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,1129 @@
+@@ -0,0 +1,1172 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -3881,6 +3882,7 @@ index 0000000..bbb0349
 +#include "equip_menu.h"
 +#include "gx.h"
 +#include "minimap.h"
++#include "story_card.h"
 +#include "mods.h"
 +#include "options.h"
 +#include "skill_tree.h"
@@ -4111,6 +4113,45 @@ index 0000000..bbb0349
 +      if (table) rename_text(rd32(table + 4 * names[i].number), language != FRENCH_TEXTS || !word ? names[i].english : !strcmp(word, "spanish") ? names[i].spanish : names[i].portuguese);
 +    }
 +  }
++}
++
++// The list of tales of the title menu (0x80033A8C, step 3) shows the card of the one chosen at its right: the game's windows,
++// drawn by 0x80041294, are made narrower to leave room, and what they hold moves with them. On a wide screen it stays while the
++// game asks about the tale (steps 0xA and 0x15); on one of 4:3 the question needs all of it.
++enum { TITLE_MODE = 1, GAME_MODE = 0xa8, GAME_NEXT_MODE = 0xac, TITLE_STEP = 0x4e8, TALE_CHOSEN = 0x4f4, TALE_LIST = 0x15c4, TALE_COUNT = 0x15c8, STEP_LIST = 3, STEP_ASK = 0xa, STEP_ASK_IMPORT = 0x15 };
++enum { WIDE_SCREEN = 0x802b0d40 - 0x76d4, LANGUAGE_NOW = 0x802b0d40 - 0x76cb, FRENCH = 3, WINDOWS_TOP = 10, WINDOWS_HEIGHT = 460 };
++
++static int story_place(StoryCard *card) {  // Returns the width left for the game's windows, or 0 if there's no card.
++  if (!game || rd32(game + GAME_MODE) != TITLE_MODE || rd32(game + GAME_NEXT_MODE) != TITLE_MODE) return 0;
++  uint32_t step = rd32(game + TITLE_STEP), chosen = rd32(game + TALE_CHOSEN), list = rd32(game + TALE_LIST);
++  int wide = rd32(WIDE_SCREEN) != 0;
++  if (step != STEP_LIST && !(wide && (step == STEP_ASK || step == STEP_ASK_IMPORT))) return 0;
++  if (!list || chosen >= rd32(game + TALE_COUNT) || !options_screen_ready()) return 0;
++  int left = wide ? 56 : 16, all = wide ? 742 : 608, narrow = wide ? 442 : 400;  // 0x800198C4 and 0x800197B4.
++  *card = (StoryCard){.shown = 1, .tale = (int)rd32(list + 4 * chosen), .x = left + narrow, .y = WINDOWS_TOP, .width = all - narrow, .height = WINDOWS_HEIGHT, .screen_width = wide ? 854 : 640};
++  return story_card_text(card->tale) < 0 ? 0 : narrow;
++}
++
++uint32_t mods_story_width(uint32_t width) {
++  StoryCard card;
++  int narrow = story_place(&card);
++  return narrow ? (uint32_t)narrow : width;
++}
++
++static void story_frame(void) {
++  StoryCard card;
++  memset(&card, 0, sizeof card);
++  if (!story_place(&card)) memset(&card, 0, sizeof card);
++  else {
++    uint32_t number = (uint32_t)story_card_text(card.tale), language = rd8(LANGUAGE_NOW) == FRENCH ? FRENCH_TEXTS : ENGLISH_TEXTS;
++    uint32_t table = number < rd32(game + TEXT_COUNT) ? rd32(game + TEXT_TABLES + 4 * language) : 0, at = table ? rd32(table + 4 * number) : 0;
++    for (uint32_t i = 0; at && i < STORY_TEXT - 1; i++) {
++      uint8_t letter = (uint8_t)rd8(at + i);
++      if (!letter) break;
++      card.text[i] = (char)(letter < ' ' ? ' ' : letter);
++    }
++  }
++  story_card_set(&card);
 +}
 +
 +uint32_t mods_shop_label(uint32_t text) { rename_texts(); return text; }
@@ -4438,6 +4479,7 @@ index 0000000..bbb0349
 +  skill_tree_frame(game);
 +  window_colors();
 +  rename_texts();
++  story_frame();
 +  if (atomic_load_explicit(&effect_wanted, memory_order_relaxed) < 0 || rd32(sounds + EFFECT_WANTED) != NO_EFFECT) return;
 +  wr32(sounds + EFFECT_WANTED, (uint32_t)atomic_exchange(&effect_wanted, -1));
 +}
@@ -4967,6 +5009,7 @@ index 0000000..bbb0349
 +int mods_picture_wanted(uint32_t name) {
 +  char file[32];
 +  int picture = bestiary_picture_wanted(file, sizeof file);
++  if (picture < 0) picture = story_card_picture_wanted(file, sizeof file);
 +  if (picture >= 0) for (uint32_t i = 0; i < sizeof file; i++) { wr8(name + i, (uint8_t)file[i]); if (!file[i]) break; }
 +  return picture;
 +}
@@ -4975,7 +5018,8 @@ index 0000000..bbb0349
 +  enum { MOST = 1 << 20 };
 +  uint8_t *file = from && size && size <= MOST ? malloc(size) : 0;
 +  if (file) for (uint32_t i = 0; i < size; i++) file[i] = (uint8_t)rd8(from + i);
-+  bestiary_picture_give(picture, file, file ? size : 0);
++  if (picture >= STORY_PICTURE_FIRST) story_card_picture_give(picture, file, file ? size : 0);
++  else bestiary_picture_give(picture, file, file ? size : 0);
 +  free(file);
 +}
 +
@@ -5073,10 +5117,10 @@ index 0000000..50287df
 +uint32_t mods_scan_boss(uint32_t boss);  // Whether Libra and Bestiary do, to hide its HP.
 diff --git a/recomp/runtime/options.h b/recomp/runtime/options.h
 new file mode 100644
-index 0000000..667aea9
+index 0000000..d51d851
 --- /dev/null
 +++ b/recomp/runtime/options.h
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,50 @@
 +// The options over the game. options_screen.c draws them as one of the game's own menus;
 +// options_win.c keeps them in the .ini file, and has a plain menu for before the game has
 +// drawn any letters.
@@ -5120,6 +5164,8 @@ index 0000000..667aea9
 +// The pixels are 0xAABBGGRR, last until the next call, and are the same while the version is.
 +typedef struct { const uint32_t *pixels; unsigned version; int x, y, width, height, rows[2][2]; const short (*pieces)[4]; int piece_count; } OptionsPicture;  // Copied whole from row to row, or only its pieces (x0, y0, x1, y1).
 +int options_screen_picture(int width, int height, OptionsPicture *out);
++// The card of a tale (story_card.h), over the picture of the game, which went from x0,y0 to x1,y1. The same.
++int options_screen_card(int x0, int y0, int x1, int y1, OptionsPicture *out);
 +
 +// window.c: player 1's controller at each poll, by pad_map.h's buttons, with the left stick as directions too. Pressed: since the last.
 +void window_pad_buttons(uint32_t held, uint32_t pressed);
@@ -5127,10 +5173,10 @@ index 0000000..667aea9
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..68c6474
+index 0000000..cd9c592
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,1165 @@
+@@ -0,0 +1,1237 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and Window Color.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -5150,6 +5196,7 @@ index 0000000..68c6474
 +#include "mods.h"
 +#include "options.h"
 +#include "skill_tree.h"
++#include "story_card.h"
 +
 +// Measured in the pixels the game's menus are made of: 400 by 228 to the screen.
 +enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, UNDER = 6, ROW = 14, PADDING = 8, GAP = 2, LINE = 11 };
@@ -5710,9 +5757,11 @@ index 0000000..68c6474
 +  return (float)i + (wide > 0 ? (distance - (float)edges[i]) / (float)wide : 0);
 +}
 +
++static float window_wide = WIDTH;  // Of the window being drawn. Only the card of a tale has another.
++
 +static void corner_edges(const Canvas *c, float top, float bottom, int right, int below, int across[CORNER + 1], int down[CORNER + 1]) {
 +  for (int i = 0; i <= CORNER; i++) {
-+    across[i] = right ? at_x(c, WIDTH) - at_x(c, (float)(WIDTH - i)) : at_x(c, (float)i);
++    across[i] = right ? at_x(c, window_wide) - at_x(c, window_wide - (float)i) : at_x(c, (float)i);
 +    down[i] = below ? at_y(c, bottom) - at_y(c, bottom - (float)i) : at_y(c, top + (float)i) - at_y(c, top);
 +  }
 +}
@@ -5741,7 +5790,7 @@ index 0000000..68c6474
 +      }
 +      uint32_t color = 0xff000000u;
 +      for (int k = 0; k < 3; k++) color |= (sum[k] + SAMPLES * SAMPLES / 2) / (SAMPLES * SAMPLES) << 8 * k;
-+      int x = right ? at_x(c, WIDTH) - 1 - i : i, y = below ? at_y(c, bottom) - 1 - j : at_y(c, top) + j;
++      int x = right ? at_x(c, window_wide) - 1 - i : i, y = below ? at_y(c, bottom) - 1 - j : at_y(c, top) + j;
 +      if (x >= 0 && x < c->width && y >= 0 && y < c->height) c->pixels[y * c->width + x] = color;
 +    }
 +  }
@@ -5775,16 +5824,16 @@ index 0000000..68c6474
 +  const uint32_t outside[] = {GRAY(0xf8), GRAY(0xc8), GRAY(0x20), edge}, inside[] = {GRAY(0x20), GRAY(0xc8), GRAY(0xf8), edge};
 +  float bottom = top + height;
 +  for (int i = 0; i < 4; i++) {  // The light falls the same way on every side, as in the game's.
-+    box(c, (float)i, top + i, WIDTH - i, top + i + 1, outside[i]);
-+    box(c, (float)i, bottom - i - 1, WIDTH - i, bottom - i, inside[i]);
++    box(c, (float)i, top + i, window_wide - (float)i, top + i + 1, outside[i]);
++    box(c, (float)i, bottom - i - 1, window_wide - (float)i, bottom - i, inside[i]);
 +    box(c, (float)i, top + i + 1, i + 1, bottom - i - 1, outside[i]);
-+    box(c, WIDTH - i - 1, top + i + 1, WIDTH - i, bottom - i - 1, inside[i]);
++    box(c, window_wide - (float)i - 1, top + i + 1, window_wide - (float)i, bottom - i - 1, inside[i]);
 +  }
 +  int first = at_y(c, top + 4), last = at_y(c, bottom - 4);
 +  for (int y = first; y < last && y < c->height; y++) {
 +    float t = (float)(y - first) / (float)(last - first);
 +    uint32_t color = color_between(above, below, t);
-+    for (int x = at_x(c, 4); x < at_x(c, WIDTH - 4) && x < c->width; x++) c->pixels[y * c->width + x] = color;
++    for (int x = at_x(c, 4); x < at_x(c, window_wide - 4) && x < c->width; x++) c->pixels[y * c->width + x] = color;
 +  }
 +  corners_at(c, top, bottom, edge);
 +}
@@ -5868,7 +5917,7 @@ index 0000000..68c6474
 +static int note_height(void) { return note_lines() * LINE + 13; }
 +
 +// Breaks the text at its spaces to fit the width, in at most this many lines.
-+static float note_at(Canvas *c, float x, float y, float width, int lines, const char *text, uint32_t color) {  // Returns where it ends.
++static float note_at(Canvas *c, float x, float y, float width, int lines, const char *text, uint32_t color) {  // Returns where it ends. Without a canvas, only that.
 +  char line[160];
 +  while (*text && lines-- > 0) {
 +    size_t fits = 0, at = 0;
@@ -5881,7 +5930,7 @@ index 0000000..68c6474
 +    if (!text[at] || !fits) fits = at;
 +    if (!fits) return y;
 +    memcpy(line, text, fits), line[fits] = 0;
-+    text_at(c, x, y, line, color);
++    if (c) text_at(c, x, y, line, color);
 +    text += fits;
 +    while (*text == ' ') text++;
 +    y += LINE;
@@ -6266,6 +6315,75 @@ index 0000000..68c6474
 +  if (page == PAGE_ENEMY || page == PAGE_BAND) return;
 +  float hand_x = page != PAGE_CONTROLS ? 10 : on_pad && row != CONTROLS_BACK ? PAD_X - 18 : KEY_X - 18;
 +  hand_at(c, hand_x, (float)(PADDING + (row - first_row + heads()) * ROW) - 1);
++}
++
++// --- The card of a tale ---
++// The whole picture, smoothly: it's a painting of 200 x 268, not the small dots of the game.
++static void painting_at(Canvas *c, float x, float y, float width, float height, const uint32_t *pixels, int across, int down) {
++  for (int py = at_y(c, y); py < at_y(c, y + height) && py < c->height; py++) {
++    float v = (((float)py + 0.5f) / c->down - y) / height * (float)down - 0.5f;
++    v = v < 0 ? 0 : v > (float)(down - 1) ? (float)(down - 1) : v;
++    int top = (int)v, bottom = top + 1 < down ? top + 1 : top;
++    for (int px = at_x(c, x); px < at_x(c, x + width) && px < c->width; px++) {
++      float u = (((float)px + 0.5f) / c->across - x) / width * (float)across - 0.5f;
++      u = u < 0 ? 0 : u > (float)(across - 1) ? (float)(across - 1) : u;
++      int left = (int)u, right = left + 1 < across ? left + 1 : left;
++      uint32_t above = blend(pixels[top * across + left], pixels[top * across + right], u - (float)left);
++      uint32_t below = blend(pixels[bottom * across + left], pixels[bottom * across + right], u - (float)left);
++      c->pixels[py * c->width + px] = blend(above, below, v - (float)top);
++    }
++  }
++}
++
++// The picture above and the text under it, as large as the game's options have it if there's room for the picture at its own size.
++enum { CARD_UNIT = 2, CARD_EDGE = 8, CARD_GAP = 5, CARD_LINES = 40 };  // The unit: pixels of the game's windows.
++static void draw_card(Canvas *c, const StoryCard *card) {
++  float width = (float)card->width / CARD_UNIT, height = (float)card->height / CARD_UNIT, inside = width - 2 * CARD_EDGE, size = 1, text_height;
++  int across = 200, down = 268;
++  const uint32_t *pixels = story_card_picture(card->tale, &across, &down);
++  if (!pixels) across = 200, down = 268;
++  float own = (float)down / CARD_UNIT;
++  for (;; size -= 0.05f) {
++    text_height = note_at(0, 0, 0, inside / size, CARD_LINES, card->text, WHITE) * size;
++    if (size < 0.75f || text_height + own + 2 * CARD_EDGE + CARD_GAP <= height) break;
++  }
++  float high = height - 2 * CARD_EDGE - CARD_GAP - text_height, wide = high * (float)across / (float)down;
++  if (wide > inside) wide = inside, high = wide * (float)down / (float)across;
++  window_at(c, 0, height);
++  float x = (width - wide) / 2, y = CARD_EDGE;
++  if (pixels) box(c, x - 0.5f, y - 0.5f, x + wide + 0.5f, y + high + 0.5f, GRAY(0x20)), painting_at(c, x, y, wide, high, pixels, across, down);
++  Canvas letters = *c;
++  letters.across *= size, letters.down *= size;
++  note_at(&letters, CARD_EDGE / size, (y + high + CARD_GAP) / size, inside / size, CARD_LINES, card->text, WHITE);
++}
++
++int options_screen_card(int x0, int y0, int x1, int y1, OptionsPicture *out) {
++  static Canvas c;
++  static short pieces[MOST_PIECES][4];
++  static int piece_count;
++  static unsigned built, card_made, options_made;
++  StoryCard card;
++  unsigned card_now = story_card_get(&card);
++  if (!card.shown || card.screen_width <= 0 || x1 - x0 < 320 || y1 - y0 < 240) return 0;
++  pthread_mutex_lock(&lock);
++  if (!sheet) { pthread_mutex_unlock(&lock); return 0; }
++  float across = (float)(x1 - x0) * CARD_UNIT / (float)card.screen_width, down = (float)(y1 - y0) * CARD_UNIT / STORY_WINDOWS_HIGH;
++  if (card_made != card_now || options_made != version || c.across != across || c.down != down) {  // The options' has the letters and the window's color.
++    c.across = across, c.down = down;
++    c.width = at_x(&c, (float)card.width / CARD_UNIT), c.height = at_y(&c, (float)card.height / CARD_UNIT);
++    uint32_t *larger = realloc(c.pixels, (size_t)c.width * (size_t)c.height * 4);
++    if (!larger) { pthread_mutex_unlock(&lock); return 0; }
++    c.pixels = larger;
++    window_wide = (float)card.width / CARD_UNIT;
++    draw_card(&c, &card);
++    piece_count = window_pieces(&c, 0, (float)card.height / CARD_UNIT, pieces, 0);
++    window_wide = WIDTH;
++    card_made = card_now, options_made = version, built++;
++  }
++  *out = (OptionsPicture){.pixels = c.pixels, .version = built, .x = x0 + at_x(&c, (float)card.x / CARD_UNIT), .y = y0 + at_y(&c, (float)card.y / CARD_UNIT), .width = c.width, .height = c.height,
++                          .pieces = pieces, .piece_count = piece_count};
++  pthread_mutex_unlock(&lock);
++  return 1;
 +}
 +
 +int options_screen_picture(int width, int height, OptionsPicture *out) {
@@ -8373,6 +8491,136 @@ index 0000000..1575c08
 +void stat_icons_set(const StatIcon *icons, int count, int screen_width, int window_width);  // Game thread: those to show; the sprites' screen is that wide and 240 high, and the windows' one 480 high.
 +// Window thread, from 0 on for each picture: the n-th badge, to copy over the picture of the game, which went from x0,y0 to x1,y1. 0 when there are no more.
 +int stat_icons_picture(int n, int x0, int y0, int x1, int y1, OptionsPicture *out);
+diff --git a/recomp/runtime/story_card.c b/recomp/runtime/story_card.c
+new file mode 100644
+index 0000000..24455d5
+--- /dev/null
++++ b/recomp/runtime/story_card.c
+@@ -0,0 +1,98 @@
++// The card of a tale in the list of the title menu. See story_card.h.
++#include <pthread.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "story_card.h"
++
++// By the game's number of each tale. The list leaves out Ceodore's and Kain's (0 and 7), and the last parts of The Crystals.
++static const struct { const char *file; int text; } tales[STORY_TALES] = {
++  [1] = {"ryd", 261}, [2] = {"yan", 262}, [3] = {"pal", 263}, [4] = {"edg", 264}, [5] = {"pol", 265}, [6] = {"gil", 266}, [8] = {"gol", 267}, [9] = {"endA", 268}};
++
++static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++static StoryCard shared;
++static unsigned version = 1;
++static struct { uint32_t *pixels; int width, height, tried; } pictures[STORY_TALES];
++static int wanted = -1;
++
++static int has_card(int tale) { return tale >= 0 && tale < STORY_TALES && tales[tale].file; }
++int story_card_text(int tale) { return has_card(tale) ? tales[tale].text : -1; }
++
++void story_card_set(const StoryCard *card) {
++  pthread_mutex_lock(&lock);
++  if (memcmp(&shared, card, sizeof shared)) shared = *card, version++;
++  pthread_mutex_unlock(&lock);
++}
++
++unsigned story_card_get(StoryCard *out) {
++  pthread_mutex_lock(&lock);
++  *out = shared;
++  unsigned now = version;
++  pthread_mutex_unlock(&lock);
++  return now;
++}
++
++const uint32_t *story_card_picture(int tale, int *width, int *height) {
++  if (!has_card(tale)) return 0;
++  pthread_mutex_lock(&lock);
++  if (!pictures[tale].tried) wanted = tale;
++  const uint32_t *pixels = pictures[tale].pixels;
++  *width = pictures[tale].width, *height = pictures[tale].height;
++  pthread_mutex_unlock(&lock);
++  return pixels;
++}
++
++int story_card_picture_wanted(char *name, size_t size) {
++  pthread_mutex_lock(&lock);
++  int tale = wanted;
++  pthread_mutex_unlock(&lock);
++  if (tale < 0) return -1;
++  snprintf(name, size, "scenario/%s.gif", tales[tale].file);
++  return STORY_PICTURE_FIRST + tale;
++}
++
++static uint32_t big(const uint8_t *at, int bytes) {
++  uint32_t value = 0;
++  while (bytes--) value = value << 8 | *at++;
++  return value;
++}
++
++static uint32_t color_of(uint32_t v) {  // RGB5A3. All of them are opaque.
++  if (v & 0x8000) return 0xff000000u | (v & 31) * 255 / 31 << 16 | (v >> 5 & 31) * 255 / 31 << 8 | (v >> 10 & 31) * 255 / 31;
++  return 0xff000000u | (v & 15) * 17 << 16 | (v >> 4 & 15) * 17 << 8 | (v >> 8 & 15) * 17;
++}
++
++// Really a TPL, of 8-bit pixels with 256 colors, in blocks of 8 x 4.
++static uint32_t *decode(const uint8_t *file, size_t size, int *width, int *height) {
++  enum { HEAD = 20, CI8 = 9, RGB5A3 = 2, COLORS = 256, BLOCK_WIDTH = 8, BLOCK_HEIGHT = 4, MOST = 1024 };
++  if (size < HEAD) return 0;
++  size_t image = big(file + 12, 4), palette = big(file + 16, 4);
++  if (!palette || image > size || size - image < 12 || palette > size || size - palette < 12) return 0;
++  size_t high = big(file + image, 2), wide = big(file + image + 2, 2), at = big(file + image + 8, 4), count = big(file + palette, 2), colors = big(file + palette + 8, 4);
++  size_t across = (wide + BLOCK_WIDTH - 1) / BLOCK_WIDTH * BLOCK_WIDTH, down = (high + BLOCK_HEIGHT - 1) / BLOCK_HEIGHT * BLOCK_HEIGHT;
++  if (!wide || !high || wide > MOST || high > MOST || big(file + image + 4, 4) != CI8 || big(file + palette + 4, 4) != RGB5A3) return 0;
++  if (count > COLORS || colors > size || 2 * count > size - colors || at > size || across * down > size - at) return 0;
++  uint32_t *pixels = malloc(wide * high * sizeof *pixels);
++  if (!pixels) return 0;
++  for (size_t y = 0; y < high; y++) for (size_t x = 0; x < wide; x++) {
++    size_t index = file[at + y / BLOCK_HEIGHT * across * BLOCK_HEIGHT + x / BLOCK_WIDTH * BLOCK_WIDTH * BLOCK_HEIGHT + y % BLOCK_HEIGHT * BLOCK_WIDTH + x % BLOCK_WIDTH];
++    pixels[y * wide + x] = index < count ? color_of(big(file + colors + 2 * index, 2)) : 0xff000000u;
++  }
++  *width = (int)wide, *height = (int)high;
++  return pixels;
++}
++
++void story_card_picture_give(int number, const uint8_t *file, size_t size) {
++  int tale = number - STORY_PICTURE_FIRST;
++  if (!has_card(tale)) return;
++  pthread_mutex_lock(&lock);
++  if (!pictures[tale].tried) {
++    pictures[tale].tried = 1;
++    if (file) pictures[tale].pixels = decode(file, size, &pictures[tale].width, &pictures[tale].height);
++    if (!pictures[tale].pixels) fprintf(stderr, "story_card: the picture of %s can't be read\n", tales[tale].file);
++  }
++  if (wanted == tale) wanted = -1;
++  version++;
++  pthread_mutex_unlock(&lock);
++}
+diff --git a/recomp/runtime/story_card.h b/recomp/runtime/story_card.h
+new file mode 100644
+index 0000000..61e3d2b
+--- /dev/null
++++ b/recomp/runtime/story_card.h
+@@ -0,0 +1,20 @@
++// The card of a tale, beside the list where the title menu has it chosen: its picture and what it's about. Both are the game's
++// own (scenario/*.gif of res.bin and texts 261-268 of progmes.dat), which only the closed Wii shop showed.
++// The game's thread says what to show and gives the pictures; the drawing thread asks (options_screen_card).
++#pragma once
++#include <stddef.h>
++#include <stdint.h>
++enum { STORY_TALES = 13, STORY_TEXT = 640, STORY_WINDOWS_HIGH = 480, STORY_PICTURE_FIRST = 1000 };  // The last: the pictures' numbers, apart from the bestiary's.
++typedef struct {
++  int shown, tale;
++  int x, y, width, height, screen_width;  // In the screen of the game's windows, STORY_WINDOWS_HIGH high.
++  char text[STORY_TEXT];  // Windows-1252, without line breaks.
++} StoryCard;
++
++int story_card_text(int tale);  // The number of its text, or -1 for a tale without a card.
++void story_card_set(const StoryCard *card);
++unsigned story_card_get(StoryCard *out);  // Returns a number that goes up with each change, also when a picture comes.
++// Pixels 0xAABBGGRR, which stay for good, or 0 while the game hasn't given it: then it's left wanted.
++const uint32_t *story_card_picture(int tale, int *width, int *height);
++int story_card_picture_wanted(char *name, size_t size);  // Its number and the name of its file, or -1.
++void story_card_picture_give(int number, const uint8_t *file, size_t size);  // With no bytes, there's no such file.
 diff --git a/recomp/runtime/textures.c b/recomp/runtime/textures.c
 new file mode 100644
 index 0000000..59c82f0

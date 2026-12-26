@@ -3862,10 +3862,10 @@ index 0000000..1263a11
 +int minimap_picture(int width, int height, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..429de11
+index 0000000..faba22d
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,1189 @@
+@@ -0,0 +1,1208 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -4138,28 +4138,46 @@ index 0000000..429de11
 +  return narrow ? (uint32_t)narrow : width;
 +}
 +
-+// The title menu with New Game marked: the card of Ceodore's tale, between the logo (which ends at 657) and the edge of a wide screen.
-+static int new_game_card(StoryCard *card) {
-+  enum { STEP_MENU = 1, MENU_MARKED = 0x4f0, MENU_IDS = 0x57c, MENU_COUNT = 0x564, NEW_GAME = 0, LOGO_END = 662, CARD_WIDTH = 186, CARD_HEIGHT = 412 };
-+  if (!game || rd32(game + GAME_MODE) != TITLE_MODE || rd32(game + GAME_NEXT_MODE) != TITLE_MODE || rd32(game + TITLE_STEP) != STEP_MENU) return 0;
-+  uint32_t marked = rd32(game + MENU_MARKED);
-+  if (!rd32(WIDE_SCREEN) || marked >= rd32(game + MENU_COUNT) || rd32(game + MENU_IDS + 4 * marked) != NEW_GAME || !options_screen_ready()) return 0;
++// Ceodore's tale is chosen in Select Story, as the others, and not with New Game. The game has it first in its table of tales, with
++// all that it needs but a title, a line about it and a summary, which are empty or missing.
++static const char *in_language(const char *english, const char *french, const char *spanish, const char *portuguese) {
 +  const char *word = mods_translation();
-+  *card = (StoryCard){.shown = 1, .tale = 0, .x = LOGO_END, .y = WINDOWS_TOP, .width = CARD_WIDTH, .height = CARD_HEIGHT, .screen_width = 854};
-+  snprintf(card->text, sizeof card->text, "%s",
-+           word && !strcmp(word, "spanish") ? "Ceodore, hijo de Cecil y Rosa, parte con las Alas Rojas a su prueba de caballero, justo cuando la segunda luna vuelve al cielo."
-+           : word ? "Ceodore, filho de Cecil e Rosa, parte com as Asas Vermelhas para sua prova de cavaleiro, justo quando a segunda lua volta ao c\xe9u."
-+           : rd8(LANGUAGE_NOW) == FRENCH ? "Ceodore, fils de Cecil et Rosa, part avec les Ailes Rouges passer son \xe9preuve de chevalier, alors que la seconde lune revient."
-+           : "Ceodore, son of Cecil and Rosa, leaves with the Red Wings on his trial of knighthood, just as the second moon returns to the sky.");
-+  return 1;
++  return word ? !strcmp(word, "spanish") ? spanish : portuguese : rd8(LANGUAGE_NOW) == FRENCH ? french : english;
++}
++
++static void name_first_tale(void) {
++  enum { TITLES = 0x85b44, LINES = 0x85b50, TITLE_COUNT = 0x85b40 };  // As TEXT_TABLES. Ceodore's is the first record.
++  if (!game || !rd32(game + TITLE_COUNT)) return;
++  for (uint32_t language = ENGLISH_TEXTS; language <= FRENCH_TEXTS; language++) {
++    int first = language == ENGLISH_TEXTS;
++    uint32_t titles = rd32(game + TITLES + 4 * language), lines = rd32(game + LINES + 4 * language);
++    if (titles) rename_text(rd32(titles), first ? "Ceodore's Tale" : in_language("", "L'histoire de Ceodore", "Historia de Ceodore", "Hist\xf3ria do Ceodore"));
++    if (lines) rename_text(rd32(lines), first ? "The Last of the Red Wings" : in_language("", "Le dernier des Ailes Rouges", "El \xfaltimo de las Alas Rojas", "O \xfaltimo das Asas Vermelhas"));
++  }
++}
++
++// The title menu has just been made: without New Game. The one marked stays so; if it was New Game, now it's the next, Select Story.
++void mods_title_menu(uint32_t context) {
++  enum { MENU_MARKED = 0x4f0, MENU_IDS = 0x57c, MENU_COUNT = 0x564, NEW_GAME = 0 };
++  uint32_t count = rd32(context + MENU_COUNT), marked = rd32(context + MENU_MARKED), at = 0;
++  while (at < count && rd32(context + MENU_IDS + 4 * at) != NEW_GAME) at++;
++  if (at == count) return;
++  for (uint32_t i = at; i + 1 < count; i++) wr32(context + MENU_IDS + 4 * i, rd32(context + MENU_IDS + 4 * (i + 1)));
++  wr32(context + MENU_COUNT, count - 1);
++  if (marked > at) wr32(context + MENU_MARKED, marked - 1);
 +}
 +
 +static void story_frame(void) {
 +  StoryCard card;
 +  memset(&card, 0, sizeof card);
-+  if (new_game_card(&card)) { story_card_set(&card); return; }
 +  if (!story_place(&card)) memset(&card, 0, sizeof card);
-+  else {
++  else if (story_card_text(card.tale) == STORY_OWN_TEXT) {
++    snprintf(card.text, sizeof card.text, "%s", in_language(
++        "Prince Ceodore, son of Cecil and Rosa, has just joined the Red Wings. To become a knight, he sets out on a trial far from Baron. But a second moon has returned to the sky, and monsters close in on the castle while he is away...",
++        "Le prince Ceodore, fils de Cecil et Rosa, vient de rejoindre les Ailes Rouges. Pour devenir chevalier, il part passer une \xe9preuve loin de Baron. Mais une seconde lune est revenue dans le ciel, et des monstres cernent le ch\xe2teau en son absence...",
++        "El pr\xedncipe Ceodore, hijo de Cecil y Rosa, acaba de unirse a las Alas Rojas. Para ser caballero, parte a una prueba lejos de Baron. Pero una segunda luna ha vuelto al cielo, y los monstruos rodean el castillo en su ausencia...",
++        "O pr\xedncipe Ceodore, filho de Cecil e Rosa, acaba de entrar para as Asas Vermelhas. Para ser cavaleiro, parte para uma prova longe de Baron. Mas uma segunda lua voltou ao c\xe9u, e os monstros cercam o castelo na sua aus\xeancia..."));
++  } else {
 +    uint32_t number = (uint32_t)story_card_text(card.tale), language = rd8(LANGUAGE_NOW) == FRENCH ? FRENCH_TEXTS : ENGLISH_TEXTS;
 +    uint32_t table = number < rd32(game + TEXT_COUNT) ? rd32(game + TEXT_TABLES + 4 * language) : 0, at = table ? rd32(table + 4 * number) : 0;
 +    for (uint32_t i = 0; at && i < STORY_TEXT - 1; i++) {
@@ -4496,6 +4514,7 @@ index 0000000..429de11
 +  skill_tree_frame(game);
 +  window_colors();
 +  rename_texts();
++  name_first_tale();
 +  story_frame();
 +  if (atomic_load_explicit(&effect_wanted, memory_order_relaxed) < 0 || rd32(sounds + EFFECT_WANTED) != NO_EFFECT) return;
 +  wr32(sounds + EFFECT_WANTED, (uint32_t)atomic_exchange(&effect_wanted, -1));
@@ -8510,7 +8529,7 @@ index 0000000..1575c08
 +int stat_icons_picture(int n, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/story_card.c b/recomp/runtime/story_card.c
 new file mode 100644
-index 0000000..0e4b795
+index 0000000..7800133
 --- /dev/null
 +++ b/recomp/runtime/story_card.c
 @@ -0,0 +1,99 @@
@@ -8522,10 +8541,10 @@ index 0000000..0e4b795
 +
 +#include "story_card.h"
 +
-+// By the game's number of each tale. The list leaves out Ceodore's and Kain's (0 and 7), and the last parts of The Crystals. Ceodore's
-+// is for New Game, and the game has no text about it.
++// By the game's number of each tale. The game's list leaves out Ceodore's and Kain's (0 and 7), and the last parts of The Crystals. Ceodore's
++// is put in the list by mods.c, as New Game is gone from the menu, and the game has no text about it.
 +static const struct { const char *file; int text; } tales[STORY_TALES] = {
-+  [0] = {"pro", -1}, [1] = {"ryd", 261}, [2] = {"yan", 262}, [3] = {"pal", 263}, [4] = {"edg", 264}, [5] = {"pol", 265}, [6] = {"gil", 266}, [8] = {"gol", 267}, [9] = {"endA", 268}};
++  [0] = {"pro", STORY_OWN_TEXT}, [1] = {"ryd", 261}, [2] = {"yan", 262}, [3] = {"pal", 263}, [4] = {"edg", 264}, [5] = {"pol", 265}, [6] = {"gil", 266}, [8] = {"gol", 267}, [9] = {"endA", 268}};
 +
 +static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 +static StoryCard shared;
@@ -8615,7 +8634,7 @@ index 0000000..0e4b795
 +}
 diff --git a/recomp/runtime/story_card.h b/recomp/runtime/story_card.h
 new file mode 100644
-index 0000000..61e3d2b
+index 0000000..e3a1112
 --- /dev/null
 +++ b/recomp/runtime/story_card.h
 @@ -0,0 +1,20 @@
@@ -8625,14 +8644,14 @@ index 0000000..61e3d2b
 +#pragma once
 +#include <stddef.h>
 +#include <stdint.h>
-+enum { STORY_TALES = 13, STORY_TEXT = 640, STORY_WINDOWS_HIGH = 480, STORY_PICTURE_FIRST = 1000 };  // The last: the pictures' numbers, apart from the bestiary's.
++enum { STORY_OWN_TEXT = 1 << 20, STORY_TALES = 13, STORY_TEXT = 640, STORY_WINDOWS_HIGH = 480, STORY_PICTURE_FIRST = 1000 };  // The last: the pictures' numbers, apart from the bestiary's.
 +typedef struct {
 +  int shown, tale;
 +  int x, y, width, height, screen_width;  // In the screen of the game's windows, STORY_WINDOWS_HIGH high.
 +  char text[STORY_TEXT];  // Windows-1252, without line breaks.
 +} StoryCard;
 +
-+int story_card_text(int tale);  // The number of its text, or -1 for a tale without a card.
++int story_card_text(int tale);  // The number of its text, STORY_OWN_TEXT if the game has none, or -1 for a tale without a card.
 +void story_card_set(const StoryCard *card);
 +unsigned story_card_get(StoryCard *out);  // Returns a number that goes up with each change, also when a picture comes.
 +// Pixels 0xAABBGGRR, which stay for good, or 0 while the game hasn't given it: then it's left wanted.

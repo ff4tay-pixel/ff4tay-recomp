@@ -266,12 +266,18 @@ PATCHES[0x80041294] = (NAME, 'cpu.r[0] = mods_shop_label(cpu.r[0]); ' + NAME, 'u
 # 0x800417C4: the width of the windows of the list of tales (r20), which leave room for the card of the one chosen.
 WIDTH = 'cpu.lr = 0x800417c4u; f_800197b4();'
 PATCHES[0x80041294] += (WIDTH, WIDTH + ' cpu.r[3] = mods_story_width(cpu.r[3]);', 'uint32_t mods_story_width(uint32_t);')
-# Ceodore's tale in Select Story and no New Game. 0x80037838: the list of tales leaves out the number 0. 0x80033758: the title menu is made.
-# 0x80034338: a tale begins (r28), and the game looks for others to take data from, which New Game didn't do.
-PATCHES[0x800377F8] = ('cpu.cr[0] = cr_compare((int32_t)cpu.r[25], 0);', 'cpu.cr[0] = cr_compare((int32_t)cpu.r[25], -1);', '')
+# Ceodore's and Kain's tales in Select Story and no New Game. 0x80037838 and 0x80037840: the list of tales leaves out the numbers 0 and 7. 0x80033758: the title menu is made.
+# 0x80034338: a tale begins (r28), and the game looks for others to take data from, which New Game didn't do. 0x800347BC: it begins without
+# taking them; 0x8002E414 (object of the game, character, spell, 1) teaches a spell.
+PATCHES[0x800377F8] = ('cpu.cr[0] = cr_compare((int32_t)cpu.r[25], 0);', 'cpu.cr[0] = cr_compare((int32_t)cpu.r[25], -1);', '',
+                       'cpu.cr[0] = cr_compare((int32_t)cpu.r[25], 7);', 'cpu.cr[0] = cr_compare((int32_t)cpu.r[25], -2);', '')
 PATCHES[0x8003314C] += ('wr32s((cpu.r[1] + 300), cpu.r[4]);', 'wr32s((cpu.r[1] + 300), cpu.r[4]); mods_title_menu(cpu.r[31]);', 'void mods_title_menu(uint32_t);')
 CALL = 'cpu.lr = 0x8003433cu; f_80037d08();'
 PATCHES[0x80033A8C] += (CALL, 'if (cpu.r[28]) { ' + CALL + ' } else cpu.r[3] = cpu.r[4] = 0;', '')
+CALL = 'cpu.lr = 0x800347c0u; f_80038964();'
+PATCHES[0x80033A8C] += (CALL, CALL + ''' for (uint32_t n = 0, spell; (spell = mods_kains_start(cpu.r[29], n)); n++) {
+  cpu.r[3] = cpu.r[29] + 0x70000 - 0x366c, cpu.r[4] = 12, cpu.r[5] = spell, cpu.r[6] = 1, cpu.lr = 0x800347c0u; f_8002e414();
+ }''', 'uint32_t mods_kains_start(uint32_t, uint32_t); void f_8002e414(void);')
 PATCHES[0x80033DE0] = ('cpu.lr = 0x80033decu; f_800466a0();', 'mods_shop();', 'void mods_shop(void);')
 # Adjust Screen. 0x80033E3C: in the title menu, its option 7. 0x8004F854: in Settings, the row 4. It went on to its own screen.
 PATCHES[0x80033E3C] = ('cpu.lr = 0x80033e4cu; f_8004c2d4(); }\ncpu.r[3] = (uint32_t)(11);\ncpu.r[0] = (uint32_t)(1);\nwr32((cpu.r[29] + 1256), cpu.r[3]);\nwr32((cpu.r[29] + 1372), cpu.r[0]);',

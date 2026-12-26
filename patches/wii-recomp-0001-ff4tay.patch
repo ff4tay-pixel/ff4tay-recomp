@@ -3862,10 +3862,10 @@ index 0000000..1263a11
 +int minimap_picture(int width, int height, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..faba22d
+index 0000000..221f3d5
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,1208 @@
+@@ -0,0 +1,1267 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -4138,22 +4138,48 @@ index 0000000..faba22d
 +  return narrow ? (uint32_t)narrow : width;
 +}
 +
-+// Ceodore's tale is chosen in Select Story, as the others, and not with New Game. The game has it first in its table of tales, with
-+// all that it needs but a title, a line about it and a summary, which are empty or missing.
++// Ceodore's and Kain's tales are chosen in Select Story, as the others, and not with New Game or by ending Ceodore's. The game has them
++// first in its table of tales, with all that they need but a title, a line about each and a summary, which are empty or missing.
++enum { KAINS_TALE = 7 };
 +static const char *in_language(const char *english, const char *french, const char *spanish, const char *portuguese) {
 +  const char *word = mods_translation();
 +  return word ? !strcmp(word, "spanish") ? spanish : portuguese : rd8(LANGUAGE_NOW) == FRENCH ? french : english;
 +}
 +
-+static void name_first_tale(void) {
-+  enum { TITLES = 0x85b44, LINES = 0x85b50, TITLE_COUNT = 0x85b40 };  // As TEXT_TABLES. Ceodore's is the first record.
-+  if (!game || !rd32(game + TITLE_COUNT)) return;
++static void name_first_tales(void) {
++  enum { TITLES = 0x85b44, LINES = 0x85b50, TITLE_COUNT = 0x85b40, KAINS = 4 };  // As TEXT_TABLES. Ceodore's is the first record and Kain's the second.
++  if (!game || rd32(game + TITLE_COUNT) < 2) return;
 +  for (uint32_t language = ENGLISH_TEXTS; language <= FRENCH_TEXTS; language++) {
 +    int first = language == ENGLISH_TEXTS;
 +    uint32_t titles = rd32(game + TITLES + 4 * language), lines = rd32(game + LINES + 4 * language);
 +    if (titles) rename_text(rd32(titles), first ? "Ceodore's Tale" : in_language("", "L'histoire de Ceodore", "Historia de Ceodore", "Hist\xf3ria do Ceodore"));
 +    if (lines) rename_text(rd32(lines), first ? "The Last of the Red Wings" : in_language("", "Le dernier des Ailes Rouges", "El \xfaltimo de las Alas Rojas", "O \xfaltimo das Asas Vermelhas"));
++    if (titles) rename_text(rd32(titles + KAINS), first ? "Kain's Tale" : in_language("", "L'histoire de Kain", "Historia de Kain", "Hist\xf3ria do Kain"));
++    if (lines) rename_text(rd32(lines + KAINS), first ? "Return of the Dragoon" : in_language("", "Le retour du chevalier dragon", "El regreso del dragontino", "O retorno do dragontino"));
 +  }
++}
++
++// Kain's tale begins without the data of a saved game: Ceodore, who is in it from the start, would be at level 1. He is given the level
++// of the Hooded Man who goes with him, with what he would have gained by then. Returns the n-th spell for him to learn, or 0.
++uint32_t mods_kains_start(uint32_t context, uint32_t n) {
++  enum { TALE_NOW = 0x802b0d40 - 0x76c4, CEODORE = 12, LEVEL = 15, RECORD = 0x1844 + CEODORE * 0x26c, EXPERIENCE = 0x24, HP = 0x2c, MP = 0x30 };
++  enum { LEVELS = 0x7924 + CEODORE * 0x7bc, LEVEL_BYTES = 0x14, NEEDS = 4, SPELLS = 0xe, SPELLS_EACH = 2 };  // A level: gains of HP and MP, each the least and the most.
++  if (rd32(TALE_NOW) != KAINS_TALE) return 0;
++  if (!n) {
++    uint32_t hp = 0, mp = 0;
++    for (uint32_t level = 1; level < LEVEL; level++) {
++      uint32_t at = context + LEVELS + level * LEVEL_BYTES;
++      hp += rd8(at) + rd8(at + 1), mp += rd8(at + 2) + rd8(at + 3);
++    }
++    wr32(context + RECORD + HP, rd32(context + RECORD + HP) + hp / 2);
++    wr32(context + RECORD + MP, rd32(context + RECORD + MP) + mp / 2);
++    wr32(context + RECORD + EXPERIENCE, rd32(context + LEVELS + (LEVEL - 1) * LEVEL_BYTES + NEEDS));
++  }
++  for (uint32_t i = SPELLS_EACH; i < LEVEL * SPELLS_EACH; i++) {
++    uint32_t at = context + LEVELS + i / SPELLS_EACH * LEVEL_BYTES + SPELLS + 2 * (i % SPELLS_EACH), spell = rd8(at) << 8 | rd8(at + 1);
++    if (spell && spell < 0x8000 && !n--) return spell;
++  }
++  return 0;
 +}
 +
 +// The title menu has just been made: without New Game. The one marked stays so; if it was New Game, now it's the next, Select Story.
@@ -4172,7 +4198,11 @@ index 0000000..faba22d
 +  memset(&card, 0, sizeof card);
 +  if (!story_place(&card)) memset(&card, 0, sizeof card);
 +  else if (story_card_text(card.tale) == STORY_OWN_TEXT) {
-+    snprintf(card.text, sizeof card.text, "%s", in_language(
++    snprintf(card.text, sizeof card.text, "%s", card.tale == KAINS_TALE ? in_language(
++        "One by one, the Crystals of the world are being stolen, and the thief looks like Kain, the dragoon who left Baron years ago. Meanwhile, a Hooded Man leads young Ceodore on the long way home, where nothing is as it was...",
++        "Un \xe0 un, les cristaux du monde sont vol\xe9s, et le voleur ressemble \xe0 Kain, le chevalier dragon qui a quitt\xe9 Baron il y a des ann\xe9" "es. Pendant ce temps, un homme encapuchonn\xe9 ram\xe8ne le jeune Ceodore chez lui, o\xf9 plus rien n'est comme avant...",
++        "Uno a uno, alguien roba los cristales del mundo, y el ladr\xf3n se parece a Kain, el dragontino que dej\xf3 Baron hace a\xf1os. Mientras, un encapuchado gu\xed" "a al joven Ceodore en el largo camino a casa, donde ya nada es como antes...",
++        "Um a um, algu\xe9m rouba os cristais do mundo, e o ladr\xe3o parece ser Kain, o dragontino que deixou Baron h\xe1 anos. Enquanto isso, um homem encapuzado guia o jovem Ceodore no longo caminho para casa, onde nada mais \xe9 como antes...") : in_language(
 +        "Prince Ceodore, son of Cecil and Rosa, has just joined the Red Wings. To become a knight, he sets out on a trial far from Baron. But a second moon has returned to the sky, and monsters close in on the castle while he is away...",
 +        "Le prince Ceodore, fils de Cecil et Rosa, vient de rejoindre les Ailes Rouges. Pour devenir chevalier, il part passer une \xe9preuve loin de Baron. Mais une seconde lune est revenue dans le ciel, et des monstres cernent le ch\xe2teau en son absence...",
 +        "El pr\xedncipe Ceodore, hijo de Cecil y Rosa, acaba de unirse a las Alas Rojas. Para ser caballero, parte a una prueba lejos de Baron. Pero una segunda luna ha vuelto al cielo, y los monstruos rodean el castillo en su ausencia...",
@@ -4514,7 +4544,7 @@ index 0000000..faba22d
 +  skill_tree_frame(game);
 +  window_colors();
 +  rename_texts();
-+  name_first_tale();
++  name_first_tales();
 +  story_frame();
 +  if (atomic_load_explicit(&effect_wanted, memory_order_relaxed) < 0 || rd32(sounds + EFFECT_WANTED) != NO_EFFECT) return;
 +  wr32(sounds + EFFECT_WANTED, (uint32_t)atomic_exchange(&effect_wanted, -1));
@@ -4848,6 +4878,30 @@ index 0000000..faba22d
 +  return music;
 +}
 +
++// The end of Ceodore's Tale (map 3602) asks to save as any other game and goes on to Kain's. Here it ends as the other tales
++// do, with their own line: it marks the tale as completed, asks to save, and goes to the title. What is saved is below Mist
++// Cave, where its way out leads, so that the Challenge Dungeon can be played. A game saved at the old question, which begins
++// again on this map, comes to the same end when it's loaded.
++enum { TALE_END_BYTES = 806, TALE_END_LONGER = 4 };
++static const uint8_t asks_to_save[] = {0x3b, 6, 0, 0x15, 0, 0x17, 0, 0}, goes_on[] = {GO_TO, 6, 0, 0x17, 0, 0, 0, 0};  // To line 23, after it.
++static const uint8_t next_tale[] = {0x61, 2, 7, 0}, tale_ends[] = {0x55, 6, 0, 1, 0, 0x51, 0x78, 0};  // World map, 81,120.
++
++static int same_bytes(uint32_t at, const uint8_t *what, uint32_t size) {
++  for (uint32_t i = 0; i < size; i++) if (rd8(at + i) != what[i]) return 0;
++  return 1;
++}
++
++static void tale_end_change(uint32_t to, uint32_t map, uint32_t bytes) {
++  for (uint32_t i = 0, out = 0; i < bytes;) {
++    if (i + sizeof asks_to_save <= bytes && same_bytes(map + i, asks_to_save, sizeof asks_to_save)) {
++      put(to, &out, goes_on, sizeof goes_on), i += sizeof asks_to_save;
++    } else if (i + sizeof next_tale <= bytes && same_bytes(map + i, next_tale, sizeof next_tale)) {
++      put(to, &out, tale_ends, sizeof tale_ends), i += sizeof next_tale;
++    } else wr8(to + out++, rd8(map + i++));
++  }
++  fprintf(stderr, "mods: Ceodore's Tale ends as the others do\n");
++}
++
 +uint32_t mods_map_bytes(uint32_t map, uint32_t bytes) {
 +  talk_map = NO_TALK, loading_print = 0;
 +  if (!map || !getenv("WII_RECOMP_MODS")) return 0;
@@ -4858,6 +4912,7 @@ index 0000000..faba22d
 +  if (dungeon) return dungeon;
 +  const Talk *talk = talk_of(map, bytes);
 +  if (talk) { talk_map = talk->falcon ? ON_FALCON : AT_CHALLENGE; return talk_change(talk, 0, map, bytes); }
++  if (bytes == TALE_END_BYTES && loading_print == 0x83d7a5ceu) return bytes + TALE_END_LONGER;
 +  if (!is_on("ceodore_dungeon")) return 0;
 +  if (bytes == MIST_CAVE_BYTES && map_print(map, bytes) == 0xfa2cbcf7u) return bytes + sizeof door;
 +  if (bytes == ROOM_BYTES && map_print(map, bytes) == 0xe1200f6du) return bytes - sizeof if_flag + sizeof always;
@@ -4871,6 +4926,10 @@ index 0000000..faba22d
 +  if (talk) {
 +    talk_change(talk, to, map, bytes);
 +    fprintf(stderr, "mods: %s: the party setup opens here\n", talk->falcon ? "falcon_party" : "challenge_party");
++    return;
++  }
++  if (bytes == TALE_END_BYTES) {
++    tale_end_change(to, map, bytes);
 +    return;
 +  }
 +  if (bytes == MIST_CAVE_BYTES) {
@@ -8529,7 +8588,7 @@ index 0000000..1575c08
 +int stat_icons_picture(int n, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/story_card.c b/recomp/runtime/story_card.c
 new file mode 100644
-index 0000000..7800133
+index 0000000..9e4c4f3
 --- /dev/null
 +++ b/recomp/runtime/story_card.c
 @@ -0,0 +1,99 @@
@@ -8541,10 +8600,10 @@ index 0000000..7800133
 +
 +#include "story_card.h"
 +
-+// By the game's number of each tale. The game's list leaves out Ceodore's and Kain's (0 and 7), and the last parts of The Crystals. Ceodore's
-+// is put in the list by mods.c, as New Game is gone from the menu, and the game has no text about it.
++// By the game's number of each tale. The game's list leaves out Ceodore's and Kain's (0 and 7), and the last parts of The Crystals. Those two
++// are put in the list by mods.c, as New Game is gone from the menu, and the game has no text about them.
 +static const struct { const char *file; int text; } tales[STORY_TALES] = {
-+  [0] = {"pro", STORY_OWN_TEXT}, [1] = {"ryd", 261}, [2] = {"yan", 262}, [3] = {"pal", 263}, [4] = {"edg", 264}, [5] = {"pol", 265}, [6] = {"gil", 266}, [8] = {"gol", 267}, [9] = {"endA", 268}};
++  [0] = {"pro", STORY_OWN_TEXT}, [1] = {"ryd", 261}, [2] = {"yan", 262}, [3] = {"pal", 263}, [4] = {"edg", 264}, [5] = {"pol", 265}, [6] = {"gil", 266}, [7] = {"cai", STORY_OWN_TEXT}, [8] = {"gol", 267}, [9] = {"endA", 268}};
 +
 +static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 +static StoryCard shared;

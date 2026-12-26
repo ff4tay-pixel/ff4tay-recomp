@@ -439,6 +439,13 @@ PATCHES[0x800468D0] = ('L_800469a4:;', 'L_800469a4:; cpu.r[7] = crystals_return_
 PATCHES[0x80054A74] += ('skill_tree_load(cpu.r[4]);', 'skill_tree_load(cpu.r[4]); crystals_return_load(rd32(cpu.r[3]), cpu.r[4]);', 'void crystals_return_load(uint32_t, uint32_t);')
 # 0x8006BA94: the map that each ship of the world map leads to, as they are read (r28 + 0x1648 = which one).
 PATCHES[0x8006B940] = ('wr32((cpu.r[28] + 5724), cpu.r[0]);', 'wr32((cpu.r[28] + 5724), crystals_return_ship(rd32(cpu.r[28] + 5704), cpu.r[0]));', 'uint32_t crystals_return_ship(uint32_t, uint32_t);')
+# The sheet of a character in Equip and Status (runtime/menu_sheet.c). Its drawings are made one by one, with their texts under the stack.
+SHEET = '''{
+  cpu.r[1] -= 0x100, wr32(cpu.r[1], cpu.r[1] + 0x100);
+  for (uint32_t call; (call = menu_sheet_next(rd32(cpu.r[%d]) + 0x1de6c, cpu.r[1] + 0x20));) { if (call == 1) f_800686e4(); else if (call == 2) f_80067f60(); else f_80067934(); }
+  cpu.r[1] += 0x100;
+ }'''
+NEXT = 'uint32_t menu_sheet_next(uint32_t, uint32_t); '
 # The Equip screen (runtime/equip_menu.c). 0x8004E7A8 moves it: r29 = the menu, r30 = the character. Three options instead of two, and Y.
 PATCHES[0x8004E7A8] = (
     'L_8004e888:;', 'L_8004e888:; if (equip_mode_turned(cpu.r[29])) { cpu.r[3] = rd32(cpu.r[29]) + 0x1de08, cpu.r[4] = 0; f_80066b74(); }', 'int equip_mode_turned(uint32_t);',
@@ -496,6 +503,16 @@ PATCHES[0x80058EE4] = (
   for (uint32_t i = 0; i < 3; i++) { cpu.r[3] = rd32(cpu.r[28]) + 0x1de6c, cpu.r[4] = rd32(cpu.r[1] + 0x18 + 4 * i); f_800677b4(); equip_option_width(i, cpu.r[3]); }
   cpu.r[22] = window;
  }
+ if (rd32(cpu.r[28] + 0x1c) == 3) {
+  uint32_t slot = 4 * rd32(cpu.r[28] + 0x14), item = cpu.r[21] ? rd32(cpu.r[21] + 0x34 + slot) : 0, name = rd32(cpu.r[1] + 0x44 + slot), room;
+  cpu.r[3] = rd32(cpu.r[28]) + 0x1de6c, cpu.r[4] = name;
+  f_800677b4();
+  room = cpu.r[3];
+  if (item) { cpu.r[3] = rd32(cpu.r[28]), cpu.r[4] = item; f_8003d8ac(); item = cpu.r[3]; }
+  menu_sheet_bar(name, room, item, cpu.r[30], cpu.r[31]);
+  ''' + SHEET % 28 + '''
+  goto after_options;
+ }
 L_80059044:;''', 'void equip_option_text(uint32_t); void equip_option_width(uint32_t, uint32_t);',
     'cpu.r[18] = cpu.r[0] - cpu.r[4];\ncpu.r[3] = cpu.r[3] + 0x20000u;\ncpu.r[4] = rd32((cpu.r[24] + 0));',
     'cpu.r[18] = equip_option_x(cpu.r[23], cpu.r[30], cpu.r[22]);\ncpu.r[3] = cpu.r[3] + 0x20000u;\ncpu.r[4] = rd32((cpu.r[24] + 0));', 'uint32_t equip_option_x(uint32_t, uint32_t, uint32_t);',
@@ -510,6 +527,49 @@ L_80059044:;''', 'void equip_option_text(uint32_t); void equip_option_width(uint
     f_80067bd0();
   }
   cpu.r[1] += 0x100;''', 'int equip_note(uint32_t, uint32_t);')
+# 0x8004EC8C: with a slot marked, the items for it were shown where the sheet is now. They come when it is chosen.
+CALL = 'if (1) { cpu.lr = 0x8004ec90u; f_80039e70(); }'
+PATCHES[0x8004E7A8] += (CALL, 'if (rd32(cpu.r[29] + 0x1c) != 2) { cpu.lr = 0x8004ec90u; f_80039e70(); }', '')
+# 0x80058EE4, as an item is chosen (r28+0x1c = 3): the slot and what is in it go in place of the options (r21 = the character's record,
+# r1+0x44 = the names of the slots), and the sheet in place of the slots. 0x8003ADBC tells whether the one marked can be put on.
+AFTER_BAR = 'cpu.r[23] = cpu.r[30] + cpu.r[29];'
+FACE = 'cpu.r[18] = cpu.r[30] + cpu.r[0];\ncpu.r[4] = cpu.r[4] + (uint32_t)(33);'
+SLOTS = 'L_800592d8:;'
+AFTER_SLOTS = 'cpu.r[3] = 0x801c0000u;\n{ uint32_t e = (cpu.r[3] + -22304);'
+MIDDLE = 'L_80059710:;'
+PATCHES[0x80058EE4] += (
+    AFTER_BAR, 'after_options:;\n' + AFTER_BAR, NEXT + 'void menu_sheet_bar(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);',
+    FACE, 'cpu.r[18] = menu_sheet_face(cpu.r[28], cpu.r[30] + cpu.r[0]);\ncpu.r[4] = cpu.r[4] + (uint32_t)(33);', 'uint32_t menu_sheet_face(uint32_t, uint32_t);',
+    SLOTS, ''' if (rd32(cpu.r[28] + 0x1c) == 3) {
+  cpu.r[3] = rd32(cpu.r[28]), cpu.r[4] = rd32(cpu.r[28] + 0x18);
+  f_8003adbc();
+  menu_sheet_try(cpu.r[28], cpu.r[30], cpu.r[31], cpu.r[3]);
+  ''' + SHEET % 28 + '''
+  goto after_slots;
+ }
+L_800592d8:;''', 'void menu_sheet_try(uint32_t, uint32_t, uint32_t, uint32_t); void f_8003adbc(void);',
+    AFTER_SLOTS, 'after_slots:;\n' + AFTER_SLOTS, '',
+    # 0x80059710: the window in the middle is empty, but for a message (4).
+    MIDDLE, '''L_80059710:;
+ if (rd32(cpu.r[28] + 0x1c) == 1 || rd32(cpu.r[28] + 0x1c) == 2) {
+  menu_sheet_equip(cpu.r[28], cpu.r[30], cpu.r[31]);
+  ''' + SHEET % 28 + '''
+ }''', 'void menu_sheet_equip(uint32_t, uint32_t, uint32_t);')
+# 0x80059960 draws Status: r30 = the menu, r21 and r28 = the left and the top of its window. In the first page the second column goes
+# to the left, to leave room for the elements. 0x8005A23C, 0x8005A33C, 0x8005A390, 0x8005A3C8: the columns; r23 and r25 = the second, r26 = the right of the window.
+FIRST_PAGE = 'if (1) { cpu.lr = 0x8005a1a4u; f_8001932c(); }'
+STATS = 'cpu.r[24] = cpu.r[24] + cpu.r[0];\nL_8005a240:;'
+NAMES = 'cpu.r[23] = cpu.r[25] - cpu.r[0];\nL_8005a340:;'
+VALUES = 'cpu.r[25] = cpu.r[26] - cpu.r[0];\n if (cr_bit(0)) { goto L_8005a3e0; }'
+TIMES = 'cpu.r[5] = cpu.r[25] + (uint32_t)(-60);'
+PATCHES[0x80059960] = (
+    FIRST_PAGE, '''menu_sheet_status(cpu.r[30], cpu.r[21], cpu.r[28]);
+ ''' + SHEET % 30 + '''
+ ''' + FIRST_PAGE, NEXT + 'void menu_sheet_status(uint32_t, uint32_t, uint32_t); void f_800686e4(void); void f_80067f60(void); void f_80067934(void);',
+    STATS, 'cpu.r[24] = menu_sheet_column(0, 0, cpu.r[24] + cpu.r[0]);\nL_8005a240:;', 'uint32_t menu_sheet_column(uint32_t, uint32_t, uint32_t);',
+    NAMES, 'cpu.r[23] = menu_sheet_column(1, cpu.r[26], 0);\nL_8005a340:;', '',
+    VALUES, 'cpu.r[25] = menu_sheet_column(2, cpu.r[26], 0);\n if (cr_bit(0)) { goto L_8005a3e0; }', '',
+    TIMES, 'cpu.r[5] = cpu.r[25] + (uint32_t)(-44);', '')
 # 0x80058794 draws the Bands of a character: r23 = the menu, r22 and r29 = the x and the width of the window with the title, r26 = the y above it.
 # A "!" after the title if there is one to discover.
 PATCHES[0x80058794] = (

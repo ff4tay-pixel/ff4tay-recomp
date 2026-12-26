@@ -3512,6 +3512,224 @@ index 1fce4fb..f83d761 100644
  // A host controller's share of a player's buttons, kept apart from the keyboard's holds so
  // each lets go of only its own.
  void input_pad_buttons(int player, uint32_t buttons);
+diff --git a/recomp/runtime/menu_sheet.c b/recomp/runtime/menu_sheet.c
+new file mode 100644
+index 0000000..ee3e73b
+--- /dev/null
++++ b/recomp/runtime/menu_sheet.c
+@@ -0,0 +1,189 @@
++// The sheet of a character in Equip and Status. See menu_sheet.h.
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "cpu.h"
++#include "menu_sheet.h"
++#include "mods.h"
++#include "stat_icons.h"
++
++enum { STATE = 0x1c, CHOOSING_ITEM = 3, NOW = 0x510, THEN = 0xbc0 };  // In the menu: the stats as they are, and with the item marked.
++enum { ACCURACY = 0x28, EVASION = 0x34, MAGIC_EVASION = 0x40, SPEED = 0x44, WEAPON = 0x54, RESISTED = 0x6c, IMMUNE = 0x74, STRENGTH = 0x7c, STAMINA = 0x80, INTELLECT = 0x84, SPIRIT = 0x88 };  // In them (0x800614C8).
++enum { ABSORBS = 0x40, ALL_ELEMENTS = 0x1f };  // The first, among the elements resisted, is for all of them; in a weapon it takes HP.
++enum { WIDE_SCREEN = 0x802b0d40 - 0x76d4, LANGUAGE_NOW = 0x802b0d40 - 0x76cb, FRENCH_GAME = 3 };
++enum { LAYER = 8, ROW = 28, ICON = 11, STATS = 5, STATUSES = 14, HITS = 7, STEP = 20, MOST_DRAWN = 1100, MOST_TEXT = 64 };
++#define WHITE 0xffffffffu
++#define YELLOW 0xffff40ffu
++#define DIM 0x9a9ac8ffu
++#define BETTER 0x80ff80ffu
++#define WORSE 0xff8078ffu
++
++enum { ENGLISH, FRENCH, SPANISH, PORTUGUESE, LANGUAGES };
++typedef struct { const char *stats[STATS], *accuracy, *evasion, *magic_evasion, *magic_evasion_short, *attack, *resists, *absorbs, *safe, *rest; } Words;
++static const Words words[LANGUAGES] = {
++  {{"Strength", "Speed", "Stamina", "Intellect", "Spirit"}, "Accuracy", "Evasion", "Magic Evasion", "Mag. Eva.", "Attack", "Resist", "Absorb", "Immune", "Other stats: same"},
++  {{"Force", "Vitesse", "Endurance", "Intellect", "Esprit"}, "Pr\xe9" "cision", "Esquive", "Esquive mag.", "Esq. mag.", "Attaque", "R\xe9siste", "Absorbe", "Immunit\xe9", "Autres stats : idem"},
++  {{"Fuerza", "Velocidad", "Vigor", "Intelecto", "Esp\xedritu"}, "Precisi\xf3n", "Evasi\xf3n", "Evasi\xf3n m\xe1g.", "Eva. m\xe1g.", "Ataque", "Resiste", "Absorbe", "Inmune", "El resto, igual"},
++  {{"For\xe7" "a", "Velocidade", "Vigor", "Intelecto", "Esp\xedrito"}, "Precis\xe3o", "Evas\xe3o", "Evas\xe3o m\xe1g.", "Eva. m\xe1g.", "Ataque", "Resiste", "Absorve", "Imune", "O resto, igual"}};
++typedef struct { uint16_t mask; uint8_t icon; } Badge;
++static const Badge hits[HITS] = {{0x1, STAT_FIRE}, {0x2, STAT_ICE}, {0x4, STAT_THUNDER}, {0x8, ICON_DARK}, {0x10, STAT_HOLY}, {0x20, ICON_WIND}, {0x40, ICON_SAP}};
++static const Badge statuses[STATUSES] = {
++  {0x1, ICON_POISON}, {0x2, ICON_BLIND}, {0x4, ICON_SILENCE}, {0x8, ICON_PIG}, {0x10, ICON_MINI}, {0x20, ICON_TOAD}, {0x8000, ICON_CURSE},
++  {0x400, ICON_BERSERK}, {0x800, ICON_CONFUSE}, {0x1000, ICON_SLEEP}, {0x2000, ICON_PARALYZE}, {0x300, ICON_GRADUAL}, {0x40, ICON_PETRIFY}, {0x80, ICON_KO}};
++
++static struct { uint8_t call; int16_t x, y, width, height; uint32_t color, text; char own[MOST_TEXT]; } drawn[MOST_DRAWN];  // text: in the guest's memory, or 0 for own.
++static int count, next;
++
++static int wide(void) { return rd32(WIDE_SCREEN) != 0; }
++
++static const Words *language(void) {
++  const char *word = mods_translation();
++  return &words[word ? !strcmp(word, "spanish") ? SPANISH : PORTUGUESE : rd8(LANGUAGE_NOW) == FRENCH_GAME ? FRENCH : ENGLISH];
++}
++
++static int add(int call, int x, int y, uint32_t color) {
++  if (count >= MOST_DRAWN) return MOST_DRAWN - 1;
++  drawn[count].call = (uint8_t)call, drawn[count].x = (int16_t)x, drawn[count].y = (int16_t)y, drawn[count].color = color, drawn[count].text = 0, drawn[count].own[0] = 0;
++  return count++;
++}
++
++static void rectangle(int x, int y, int width, int height, uint32_t color) {
++  int n = add(SHEET_RECTANGLE, x, y, color);
++  drawn[n].width = (int16_t)width, drawn[n].height = (int16_t)height;
++}
++
++static void text(int call, int x, int y, const char *what, uint32_t color) { snprintf(drawn[add(call, x, y, color)].own, MOST_TEXT, "%s", what); }
++
++// The badge of something, a rectangle for each piece of the same color.
++static void badge(int kind, int x, int y) {
++  uint32_t left[ICON][ICON];
++  for (int j = 0; j < ICON; j++) for (int i = 0; i < ICON; i++) left[j][i] = stat_icon_dot(kind, i, j);
++  for (int j = 0; j < ICON; j++) for (int i = 0; i < ICON; i++) {
++    uint32_t color = left[j][i];
++    int across = 1, down = 1, same = 1;
++    if (!color) continue;
++    while (i + across < ICON && left[j][i + across] == color) across++;
++    while (j + down < ICON && same) {
++      for (int k = 0; k < across; k++) same &= left[j + down][i + k] == color;
++      down += same;
++    }
++    for (int l = 0; l < down; l++) for (int k = 0; k < across; k++) left[j + l][i + k] = 0;
++    rectangle(x + i, y + j, across, down, color);
++  }
++}
++
++static const struct { uint8_t at, share; } stats[] = {{STRENGTH, 0}, {SPEED, 0}, {STAMINA, 0}, {INTELLECT, 0}, {SPIRIT, 0}, {ACCURACY, 1}, {EVASION, 1}, {MAGIC_EVASION, 1}};
++enum { ALL_STATS = sizeof stats / sizeof *stats };
++
++static const char *stat_name(int which, int brief) {
++  const Words *in = language();
++  return which < STATS ? in->stats[which] : which == STATS ? in->accuracy : which == STATS + 1 ? in->evasion : brief ? in->magic_evasion_short : in->magic_evasion;
++}
++
++// A stat, up to right; if it changes, what it was goes before what it will be, but only its color tells if there's no room.
++enum { AS_IT_IS, CHANGE, NO_ROOM };
++static void stat_row(int x, int right, int y, int which, uint32_t menu, int how) {
++  int before = (int32_t)rd32(menu + NOW + stats[which].at), after = how == AS_IT_IS ? before : (int32_t)rd32(menu + THEN + stats[which].at);
++  uint32_t color = after > before ? BETTER : after < before ? WORSE : WHITE;
++  const char *unit = stats[which].share && (how == AS_IT_IS || (how == CHANGE && wide())) ? "%" : "";
++  char number[24];
++  text(SHEET_TEXT, x, y, stat_name(which, how != AS_IT_IS), WHITE);
++  snprintf(number, sizeof number, "%d%s", after, unit);
++  text(SHEET_RIGHT, right, y, number, color);
++  if (how != CHANGE) return;
++  int arrow = right - (*unit ? 46 : 32);
++  for (int i = 0; i < 6; i++) rectangle(arrow + i, y + 7 + i, 1, 12 - 2 * i, color);
++  snprintf(number, sizeof number, "%d", before);
++  text(SHEET_RIGHT, arrow - 4, y, number, WHITE);
++}
++
++// The badges of a mask, only those there are. Gives how many rows they take.
++static int badges(int x, int y, int step, int in_a_row, const Badge *of, int kinds, uint32_t mask) {
++  int shown = 0;
++  for (int i = 0; i < kinds; i++) {
++    if (!(mask & of[i].mask)) continue;
++    badge(of[i].icon, x + shown % in_a_row * step, y + shown / in_a_row * ROW + 7);
++    shown++;
++  }
++  return (shown + in_a_row - 1) / in_a_row;
++}
++
++// What the weapon hits with, what is resisted or absorbed, and what someone is safe from: a line for each one there is.
++// stats_at: the stats as they are, or with an item.
++static void lines(int x, int icons, int right, int y, int step, uint32_t stats_at) {
++  const Words *in = language();
++  uint32_t resisted = rd32(stats_at + RESISTED), of = resisted & ALL_ELEMENTS;
++  const struct { const char *name; uint32_t mask; const Badge *of; int kinds; } those[] = {
++    {in->attack, rd32(stats_at + WEAPON), hits, HITS}, {in->resists, resisted & ABSORBS ? 0 : of, hits, HITS}, {in->absorbs, resisted & ABSORBS ? of : 0, hits, HITS},
++    {in->safe, rd32(stats_at + IMMUNE), statuses, STATUSES}};
++  for (int i = 0; i < 4; i++) {
++    int rows = badges(icons + 3, y, step, (right - icons) / step, those[i].of, those[i].kinds, those[i].mask);
++    if (rows) text(SHEET_TEXT, x, y, those[i].name, YELLOW);
++    y += rows * ROW;
++  }
++}
++
++void menu_sheet_equip(uint32_t menu, uint32_t left, uint32_t top) {
++  static const int of[2][7] = {{20, 150, 176, 350, 376, 450, 598}, {24, 160, 214, 400, 454, 538, 730}};
++  const int *at = of[wide()];
++  int x = (int)left, y = (int)top + 234;
++  count = next = 0;
++  for (int i = 0; i < ALL_STATS; i++) stat_row(x + at[i < STATS ? 0 : 2], x + at[i < STATS ? 1 : 3], y + i % STATS * ROW, i, menu, AS_IT_IS);
++  lines(x + at[4], x + at[5], x + at[6], y, STEP, menu + NOW);
++}
++
++// Only the stats that change, and the lines as they would be. More than fit in a column go in two, without what they were.
++void menu_sheet_try(uint32_t menu, uint32_t left, uint32_t top, uint32_t compare) {
++  static const int one[2][5] = {{142, 306, 326, 400, 600}, {224, 400, 454, 538, 730}}, two[2][7] = {{132, 250, 254, 370, 378, 452, 598}, {204, 318, 330, 444, 464, 546, 730}};
++  int x = (int)left, y = (int)top + 51, changed[ALL_STATS], changes = 0, rows[2] = {0, 0};
++  count = next = 0;
++  for (int i = 0; i < ALL_STATS; i++) if (compare && rd32(menu + NOW + stats[i].at) != rd32(menu + THEN + stats[i].at)) changed[changes++] = i;
++  if (changes > STATS) {
++    const int *at = two[wide()];
++    for (int i = 0; i < changes; i++) {
++      int second = stats[changed[i]].share;
++      stat_row(x + at[2 * second], x + at[2 * second + 1], y + rows[second]++ * ROW, changed[i], menu, NO_ROOM);
++    }
++    lines(x + at[4], x + at[5], x + at[6], y, STEP, menu + THEN);
++    return;
++  }
++  const int *at = one[wide()];
++  for (int i = 0; i < changes; i++) stat_row(x + at[0], x + at[1], y + i * ROW, changed[i], menu, CHANGE);
++  if (compare && !changes) text(SHEET_TEXT, x + at[0], y, language()->rest, DIM);
++  lines(x + at[2], x + at[3], x + at[4], y, STEP, menu + (compare ? THEN : NOW));
++}
++
++void menu_sheet_bar(uint32_t slot_name, uint32_t slot_width, uint32_t item_name, uint32_t left, uint32_t top) {
++  count = next = 0;
++  drawn[add(SHEET_TEXT, (int)left + 18, (int)top + 10, YELLOW)].text = slot_name;
++  if (item_name) drawn[add(SHEET_TEXT, (int)(left + 18 + slot_width + 16), (int)top + 10, WHITE)].text = item_name;
++}
++
++void menu_sheet_status(uint32_t menu, uint32_t left, uint32_t top) {
++  static const int of[2][3] = {{440, 514, 598}, {504, 592, 722}};
++  const int *at = of[wide()];
++  int x = (int)left;
++  count = next = 0;
++  lines(x + at[0], x + at[1], x + at[2], (int)top + 246 + ROW, wide() ? STEP : 16, menu + NOW);
++}
++
++uint32_t menu_sheet_next(uint32_t queue, uint32_t text_at) {
++  if (next >= count) return SHEET_END;
++  int n = next++;
++  cpu.r[3] = queue;
++  if (drawn[n].call == SHEET_RECTANGLE) {
++    cpu.r[4] = (uint32_t)drawn[n].x, cpu.r[5] = (uint32_t)drawn[n].y, cpu.r[6] = (uint32_t)drawn[n].width, cpu.r[7] = (uint32_t)drawn[n].height, cpu.r[8] = LAYER, cpu.r[9] = drawn[n].color;
++    return SHEET_RECTANGLE;
++  }
++  for (uint32_t i = 0; i < MOST_TEXT; i++) wr8(text_at + i, (uint8_t)drawn[n].own[i]);
++  cpu.r[4] = drawn[n].text ? drawn[n].text : text_at, cpu.r[5] = (uint32_t)drawn[n].x, cpu.r[6] = (uint32_t)drawn[n].y, cpu.r[7] = LAYER, cpu.r[8] = drawn[n].color;
++  return drawn[n].call;
++}
++
++uint32_t menu_sheet_face(uint32_t menu, uint32_t x) { return rd32(menu + STATE) == CHOOSING_ITEM ? x - (wide() ? 28 : 50) : x; }
++
++uint32_t menu_sheet_column(uint32_t which, uint32_t right, uint32_t x) {
++  static const int16_t of[2][2] = {{-408, -182}, {-492, -268}};  // The names of the second column, and where their values end.
++  return which == SHEET_STATS ? x - (wide() ? 16 : 28) : right + (uint32_t)of[wide()][which - SHEET_NAMES];
++}
+diff --git a/recomp/runtime/menu_sheet.h b/recomp/runtime/menu_sheet.h
+new file mode 100644
+index 0000000..da741be
+--- /dev/null
++++ b/recomp/runtime/menu_sheet.h
+@@ -0,0 +1,17 @@
++// What Equip and Status tell of a character besides what the game did: stats, elements, those of its weapon too, and the statuses
++// it can't get. Equip has only what there is, and what would change. Elements and statuses are badges like those of the battle. All of it goes in the game's own queue of drawings, so it fades with the rest.
++#pragma once
++#include <stdint.h>
++// Each one makes a list of drawings. left and top are those of the first window, and compare = with what is marked put on.
++void menu_sheet_equip(uint32_t menu, uint32_t left, uint32_t top);  // Below the slots.
++void menu_sheet_try(uint32_t menu, uint32_t left, uint32_t top, uint32_t compare);  // In place of the slots, over the list of items: what changes.
++void menu_sheet_bar(uint32_t slot_name, uint32_t slot_width, uint32_t item_name, uint32_t left, uint32_t top);  // In place of the options. Of the guest's memory; item_name may be 0.
++void menu_sheet_status(uint32_t menu, uint32_t left, uint32_t top);  // Beside the stats of the game.
++// The next one of the list: its registers are set, with its text at text_at (up to 64 bytes), and it returns which function is
++// to be called, or 0 after the last. queue is that of the drawings.
++enum { SHEET_END, SHEET_RECTANGLE, SHEET_TEXT, SHEET_RIGHT };
++uint32_t menu_sheet_next(uint32_t queue, uint32_t text_at);
++// Where the game's own things go.
++uint32_t menu_sheet_face(uint32_t menu, uint32_t x);  // The portrait in Equip.
++enum { SHEET_STATS, SHEET_NAMES, SHEET_VALUES };
++uint32_t menu_sheet_column(uint32_t which, uint32_t right, uint32_t x);  // In Status, from the right of the window; x is the game's, for the first one.
 diff --git a/recomp/runtime/minimap.c b/recomp/runtime/minimap.c
 new file mode 100644
 index 0000000..75ac81e
@@ -8363,10 +8581,10 @@ index 0000000..734b758
 +}
 diff --git a/recomp/runtime/stat_icons.c b/recomp/runtime/stat_icons.c
 new file mode 100644
-index 0000000..9572e43
+index 0000000..f42bbd5
 --- /dev/null
 +++ b/recomp/runtime/stat_icons.c
-@@ -0,0 +1,193 @@
+@@ -0,0 +1,204 @@
 +// Badges of the changed stats and the statuses. See stat_icons.h.
 +#include <pthread.h>
 +#include <math.h>
@@ -8420,6 +8638,9 @@ index 0000000..9572e43
 +  [ICON_TAUNT] = { ".#########.", "#oooxxxooo#", "#oooxxxooo#", "#oooxxxooo#", "#ooooxoooo#", "#ooooxoooo#", "#ooooooooo#", "#ooooxoooo#", ".#####oo##.", "......#o#..", ".......##.." },  // A balloon that shouts.
 +  [ICON_COVER] = { "...........", ".###...###.", "#owo#.#ooo#", "#wwoo#oooo#", "#woooooooo#", "#ooooooooo#", ".#ooooooo#.", "..#ooooo#..", "...#ooo#...", "....#o#....", ".....#....." },  // A heart.
 +  [ICON_BLESS] = { "...#####...", "...#owo#...", "...#owo#...", "####owo####", "#ooowwwooo#", "#wwwwwwwww#", "#ooowwwooo#", "####owo####", "...#owo#...", "...#owo#...", "...#####..." },  // A plus.
++  [ICON_KO] = { "...#####...", "..#ooooo#..", ".#ooowooo#.", ".#ooowooo#.", ".#owwwwwo#.", ".#ooowooo#.", ".#ooowooo#.", ".#ooowooo#.", ".#ooooooo#.", ".#########.", "xxxxxxxxxxx" },  // A grave.
++  [ICON_DARK] = { "...####....", "..#oo##....", ".#oo#......", "#ooo#......", "#ooo#......", "#ooo#......", "#oooo#...#.", ".#oooo###o#", ".#oooooooo#", "..#oooooo#.", "...######.." },  // A crescent moon.
++  [ICON_WIND] = { "....www....", "...w...w...", ".......w...", "ooooooo..o.", "........o.o", "..........o", "wwwwwwwwww.", "...........", "ooooooo....", ".......o...", ".....oo...." },  // Gusts.
 +  [STAT_WARD] = { "###########", "#ooooooooo#", "#oooo#oooo#", "#ooo###ooo#", "#o#######o#", "#ooo###ooo#", ".#o#ooo#o#.", ".#ooooooo#.", "..#ooooo#..", "...#ooo#...", "....###...." }};  // A shield with a star.
 +// Those of the game's statuses: what #, o, w and x are.
 +static const uint32_t status_colors[STAT_KINDS - ICON_PETRIFY][4] = {
@@ -8453,6 +8674,9 @@ index 0000000..9572e43
 +  [ICON_TAUNT - ICON_PETRIFY] = {RGB(120, 130, 160), RGB(255, 255, 255), RGB(255, 255, 255), RGB(230, 40, 30)},
 +  [ICON_COVER - ICON_PETRIFY] = {RGB(170, 40, 80), RGB(250, 110, 150), RGB(255, 220, 230), RGB(16, 16, 40)},
 +  [ICON_BLESS - ICON_PETRIFY] = {RGB(30, 140, 60), RGB(130, 245, 140), RGB(255, 255, 255), RGB(16, 16, 40)},
++  [ICON_KO - ICON_PETRIFY] = {RGB(110, 115, 135), RGB(195, 200, 215), RGB(80, 85, 110), RGB(70, 170, 80)},
++  [ICON_WIND - ICON_PETRIFY] = {RGB(90, 200, 150), RGB(130, 240, 185), RGB(225, 255, 240), RGB(16, 16, 40)},
++  [ICON_DARK - ICON_PETRIFY] = {RGB(120, 60, 200), RGB(210, 165, 255), RGB(255, 255, 255), RGB(16, 16, 40)},
 +};
 +static const char *const arrow[2][6] = {
 +  { "#####", "#ooo#", "#ooo#", "ooooo", ".ooo.", "..o.." },  // Down.
@@ -8485,6 +8709,11 @@ index 0000000..9572e43
 +  }
 +  if (element) return dot == '#' ? colors[icon->stat - STAT_FIRE][0] : dot == 'o' ? colors[icon->stat - STAT_FIRE][1] : 0;
 +  return dot == '#' ? RGB(235, 235, 245) : dot == 'o' ? RGB(150, 160, 190) : 0;
++}
++
++uint32_t stat_icon_dot(int kind, int x, int y) {
++  uint32_t color = symbol(&(StatIcon){.stat = (uint8_t)kind}, x, y);
++  return color ? (color & 255) << 24 | (color >> 8 & 255) << 16 | (color >> 16 & 255) << 8 | 255 : 0;
 +}
 +
 +// With a dark edge, to be seen over anything.
@@ -8562,10 +8791,10 @@ index 0000000..9572e43
 +}
 diff --git a/recomp/runtime/stat_icons.h b/recomp/runtime/stat_icons.h
 new file mode 100644
-index 0000000..1575c08
+index 0000000..c2090f2
 --- /dev/null
 +++ b/recomp/runtime/stat_icons.h
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,26 @@
 +// Small badges for the combatants (skill_tree.c): a symbol, up or down, for each stat that is changed for some turns, and
 +// one for each status and effect that the game itself gives. Drawn over the game's picture, as the minimap is.
 +#pragma once
@@ -8577,6 +8806,7 @@ index 0000000..1575c08
 +       // The game's: what is bad, and what is good.
 +       ICON_PETRIFY, ICON_STOP, ICON_DOOM, ICON_PARALYZE, ICON_SLEEP, ICON_CONFUSE, ICON_BERSERK, ICON_GRADUAL, ICON_TOAD, ICON_PIG, ICON_MINI, ICON_SILENCE, ICON_BLIND, ICON_CURSE, ICON_POISON, ICON_SAP, ICON_SLOW,
 +       ICON_HASTE, ICON_PROTECT, ICON_SHELL, ICON_REFLECT, ICON_BARRIER, ICON_BLINK, ICON_FLOAT, ICON_AWAKEN, ICON_FOCUS, ICON_DEFEND, ICON_TAUNT, ICON_COVER, ICON_BLESS,
++       ICON_KO, ICON_DARK, ICON_WIND,  // Only in the menus (menu_sheet.c): what someone is safe from, and the elements; the last is that of projectiles.
 +       STAT_KINDS, STAT_TURNS = 2, STAT_ICONS = 64, STAT_GIVEN = 256, STAT_PAGE = 4, STAT_BOX_PAGE = 8 };  // At once on the screen, in all, and at once for a combatant.
 +typedef struct {
 +  int x, y;  // Of the row of badges; what they are is told by its place.
@@ -8590,6 +8820,7 @@ index 0000000..1575c08
 +void stat_icons_set(const StatIcon *icons, int count, int screen_width, int window_width);  // Game thread: those to show; the sprites' screen is that wide and 240 high, and the windows' one 480 high.
 +// Window thread, from 0 on for each picture: the n-th badge, to copy over the picture of the game, which went from x0,y0 to x1,y1. 0 when there are no more.
 +int stat_icons_picture(int n, int x0, int y0, int x1, int y1, OptionsPicture *out);
++uint32_t stat_icon_dot(int kind, int x, int y);  // A pixel of its symbol, of 11x11: 0xRRGGBBAA, or 0 where there is nothing.
 diff --git a/recomp/runtime/story_card.c b/recomp/runtime/story_card.c
 new file mode 100644
 index 0000000..9e4c4f3

@@ -9,7 +9,7 @@ It plays the whole game, the DLC tales included, with sound and saving, and adds
 - **Options in the game (F1)**: resolution up to 4x, picture filters (sharp, smooth, scanlines, CRT...), sharper text,
   volume, controls for keyboard and gamepads, random battles off / normal / high.
 - **Bestiary and Band list**: every enemy you have beaten and every Band you have learned, with what each one does.
-- **Skill trees for the Bands**: nine nodes each, opened from the Bands menu and bought with points from the battles won.
+- **Effects for the Bands**: what each Band can use depends on who takes part in it. Chosen from the Bands menu and bought with points from the battles won.
 - **Music player** with the game's 59 tracks.
 - **Built in**: faster walking, a Quicksave that stays after loading, party changes on the Falcon, status in the
   party setup, the two hidden Bands can be learned, auto battle with Minus, saved games can be erased with Minus, Ceodore's

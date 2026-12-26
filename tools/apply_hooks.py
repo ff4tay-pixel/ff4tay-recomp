@@ -330,6 +330,10 @@ PATCHES[0x80092750] = ('L_80092854:;', 'L_80092854:; skill_tree_elements(cpu.r[9
                        'L_80092894:;', 'L_80092894:; cpu.r[0] = skill_tree_element(cpu.r[0]);', 'uint32_t skill_tree_element(uint32_t);')
 PATCHES[0x80093318] = ('cpu.r[5] = rotl(cpu.r[0], 0) & 0x3fu;', 'cpu.r[5] = rotl(cpu.r[0], 0) & 0x3fu; skill_tree_elements(cpu.r[5]);', 'void skill_tree_elements(uint32_t);',
                        'L_800933e0:;', 'L_800933e0:; cpu.r[30] = skill_tree_element(cpu.r[30]);', 'uint32_t skill_tree_element(uint32_t);')
+# Then whose attack it is, for Hit Weakness.
+for function, mask, attacker in ((0x80091D94, 8, 28), (0x80092750, 9, 27), (0x80093318, 5, 23)):
+    line = 'skill_tree_elements(cpu.r[%d]);' % mask
+    PATCHES[function] += (line, line + ' skill_tree_attacker(cpu.r[%d]);' % attacker, 'void skill_tree_attacker(uint32_t);')
 # Astra. 0x80095F38: the statuses that wait for a combatant (r30) are given to it.
 PATCHES[0x80095DF8] = ('L_80095f38:;\ncpu.r[0] = rd32((cpu.r[30] + 200));', 'L_80095f38:;\ncpu.r[0] = skill_tree_status(cpu.r[30]);', 'uint32_t skill_tree_status(uint32_t);')
 # And what a spell does (r31 = its record, r30 = the target) that isn't a status: Doom, Stop, Sap and Slow.

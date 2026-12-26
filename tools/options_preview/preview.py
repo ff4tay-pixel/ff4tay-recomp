@@ -4,6 +4,7 @@ Usage:  python -I tools/options_preview/preview.py ddddda options.png
 First E = the question that erases a saved game; K = the effects of a Band (Cross Slash, or the one with the number in BAND), as the game's menu of Bands opens it; T = the catalogs, as the title menu opens them; G = the options, as the menus of the game do.
 Buttons: u d l r = directions, a = accept, b = back, W = the key W, 1 = F1, S = the controller's R (those three only
 count while a control waits for its new key or button). The bestiary has some of Ceodore's and Edward's enemies beaten, from ramdump/mem2.raw of ff4tay-disassembly.
+TRANSLATION=spanish or portuguese in the environment: the page of the effects in it.
 COLOR=822 in the environment: the Window Color of the game (red, green, blue, 0 to 8; 228 if not given).
 It prints what would be saved, the sounds and the state.
 Needs clang (MSYS2) and the letters and the hand dumped in build/textures_dump (WII_RECOMP_TEXTURES_DUMP).
@@ -33,6 +34,7 @@ program, picture = os.path.join(work, 'preview.exe'), os.path.join(work, 'menu.p
 # The skill trees read the game's memory: built from a copy, beside a cpu.h that reads the stand-in of preview.c.
 open(os.path.join(work, 'cpu.h'), 'w').write('#pragma once\n#include <stdint.h>\nuint32_t rd8(uint32_t), rd32(uint32_t); void wr8(uint32_t, uint8_t), wr32(uint32_t, uint32_t);\n')
 shutil.copy(os.path.join(RUNTIME, 'skill_tree.c'), work)
+shutil.copy(os.path.join(RUNTIME, 'skill_tree_texts.h'), work)
 subprocess.run([os.path.join(CLANG, 'clang.exe'), '-O2', '-Dsetenv(a,b,c)=((void)0)', '-I' + RUNTIME, os.path.join(HERE, 'preview.c')]
                + [os.path.join(RUNTIME, n) for n in ('options_screen.c', 'controllers.c', 'settings_file.c', 'bestiary.c', 'band_list.c', 'stat_icons.c')] + [os.path.join(work, 'skill_tree.c')] + ['-o', program, '-lpthread'], check=True, env=env)
 dump = os.path.join(ROOT, 'build', 'textures_dump')

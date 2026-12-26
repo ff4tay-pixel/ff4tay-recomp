@@ -52,8 +52,6 @@ static const Mod mods[] = {
    L"The gauges of everyone, monsters too, wait while a character's command window is open, so the battle goes by turns. Changes the game's balance.", .live = 1},
   {L"Battle", L"mod_full_exp", L"full_exp", 0, L"Full EXP for everyone",
    L"Each character still standing gets all the experience of the battle, instead of a share. Levels go up faster.", .live = 1},
-  {L"Battle", L"mod_band_cover", L"band_cover", 0, L"Bug fix: Cover stays after a Band",
-   L"Cecil and Yang stop covering their ally when they join a Band chosen by someone else, though not when they choose it themselves. With this they go on covering.", .live = 1},
   {L"Commands", L"mod_piercing_sight", L"piercing_sight", 0, L"Piercing Sight works on bosses",
    L"Both its Dispel and its elemental weakness can work on bosses, with the usual chances. The Dispel spell works on them too. Changes the game's balance.", .live = 1},
   {L"Commands", L"mod_analyze", L"analyze", 0, L"Analyze works on bosses",
@@ -66,22 +64,16 @@ static const Mod mods[] = {
    L"Keep moving the cursor past the enemies to choose all of them. Changes the game's balance.", .live = 1},
   {L"Commands", L"mod_payback_wave", L"payback_wave", 0, L"Payback Wave works on bosses",
    L"The lower the HP of the caster, the higher its damage. Changes the game's balance.", .live = 1},
-  {L"Menus and exploration", L"mod_remove_all", L"remove_all", 0, L"Optimize takes everything off",
-   L"Optimize, in the Equip menu, puts all the character's equipment back in the bag, and doesn't put on the best.", .live = 1},
   {L"Menus and exploration", L"mod_party_setup", L"party_setup", 0, L"Party setup with Minus",
    L"Minus opens the party setup in towns and dungeons, but not on the world map, if someone else can join. Some scenes may expect a certain party.", .live = 1},
   {L"Menus and exploration", L"mod_challenge_party", L"challenge_party", 0, L"Change the party for Challenge Dungeons",
    L"In each tale, Challengingway lets you choose the party before you go in, from those who play a part in it.", .live = 1},
-  {L"Menus and exploration", L"mod_crystals_dungeon", L"crystals_dungeon", 0, L"Challenge Dungeon in The Crystals Part 3",
-   L"A light on Depths B29 leads to a new dungeon, made from maps left unused. It has three parts, and each needs a different party. Three guardians close the way. On its last floor anyone can join the party, you can save, and five paths lead to five bosses from other Final Fantasies."},
-  {L"Menus and exploration", L"mod_crystals_return", L"crystals_return", 0, L"Back to the Blue Planet",
-   L"In The Crystals Part 2, the Crystal inside the Lunar Whale takes you to the world map of Part 1, with the Falcon. Its towns and dungeons are open. To go back to the moon, enter the Lunar Whale beside Baron."},
   {L"Menus and exploration", L"mod_map_music", L"map_music", 0, L"Music in silent maps",
    L"Some 77 maps (Damcyan in Edward's tale, many castles and towns of The Crystals) start with no music, and their events play it only for some story flags. They start with the track their own events use, or one that suits the place.", .live = 1},
-  {L"Menus and exploration", L"mod_resume_music", L"resume_music", 0, L"Map music goes on after a battle",
-   L"After a battle, the music of the map goes on from where it was, instead of starting again.", .live = 1},
   {L"Menus and exploration", L"mod_minimap", L"minimap", 0, L"Minimap and chest count",
    L"A small map of the area at the top right while you explore towns and dungeons: walls, doors, save points, chests and where you are, with how many chests of the map are open (3/7). Large maps show the part around you.", .live = 1},
+  {L"Menus and exploration", L"mod_band_notice", L"band_notice", 0, L"Hint of Bands to discover",
+   L"A \"!\" when a character can discover a new Band by combining commands with the party: in the Bands menu, beside the title, and in battle, in the list of Bands.", .live = 1},
   {L"Descriptions", L"mod_bands", L"bands", L"mods\\bands.txt", L"Band descriptions",
    L"The 83 Band descriptions say what each character does: damage, elements, spells and chances. Text only, the game plays the same."},
   {L"Descriptions", L"mod_commands", L"commands", L"mods\\commands.txt", L"Command descriptions",
@@ -244,17 +236,17 @@ static int play_once(HWND owner, int again) {
   SetEnvironmentVariableW(L"WII_RECOMP_SATURATION", saturation);
   swprintf(volume, 8, L"%d", read_volume());
   SetEnvironmentVariableW(L"WII_RECOMP_VOLUME", volume);
-  wchar_t on[1024] = L"", textures[1024] = L"";
+  wchar_t on[1024] = L"", textures[1024] = L"data/textures/windows";  // The corners of the windows: always.
   static wchar_t list[16384];
   *list = 0;
-  if (read_text()) wcscat(textures, L"data/textures/text");
+  if (read_text()) wcscat(textures, L";data/textures/text");
   for (int i = 0; i < MOD_COUNT; i++) {
     int wanted = read_yes(mods[i].key, L"yes");
     size_t used = wcslen(list);
     swprintf(list + used, sizeof list / sizeof *list - used, L"%ls|%ls|%d|%d|%ls|%ls|%ls\n", mods[i].key, mods[i].mod ? mods[i].mod : L"", wanted, mods[i].live, mods[i].group, mods[i].label, mods[i].note);
     if (!wanted) continue;
     if (mods[i].textures) {
-      if (*textures) wcscat(textures, L";");
+      wcscat(textures, L";");
       wcscat(textures, mods[i].textures);
       continue;
     }

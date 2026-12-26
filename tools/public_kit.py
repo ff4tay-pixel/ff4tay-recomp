@@ -119,8 +119,9 @@ def main():
     with open(os.path.join(out, 'settings.ini'), 'wb') as f:
         f.write(settings)
     print('%d mods, all off' % off)
-    for path in glob.glob(os.path.join(ROOT, 'textures', 'text', '*.tga')):
-        copy(path, 'data', 'textures', 'text', os.path.basename(path))
+    for kind in ('text', 'windows'):
+        for path in glob.glob(os.path.join(ROOT, 'textures', kind, '*.tga')):
+            copy(path, 'data', 'textures', kind, os.path.basename(path))
     copy(os.path.join(TOOL, 'LICENSE'), 'licenses', 'wii-recomp-GPLv3.txt')
     copy(os.path.join(TOOL, 'CREDITS.md'), 'licenses', 'wii-recomp-credits.md')
     for folder in {folder for _, folder, _ in PACKAGES}:

@@ -2747,6 +2747,200 @@ index 0000000..41f96be
 +uint32_t crystals_return_map_bytes(uint32_t map, uint32_t bytes, uint32_t print);  // The size of a map once made again, or 0.
 +int crystals_return_map_write(uint32_t to, uint32_t map, uint32_t bytes, uint32_t print);
 +uint8_t *crystals_return_text(const uint8_t *from, uint32_t *size);  // fld/message.dat with one more text: new memory, or 0.
+diff --git a/recomp/runtime/equip_menu.c b/recomp/runtime/equip_menu.c
+new file mode 100644
+index 0000000..5fc450c
+--- /dev/null
++++ b/recomp/runtime/equip_menu.c
+@@ -0,0 +1,160 @@
++// The Equip screen has a third option, Remove All, and up, down or Y change what Optimize looks for: a stat or Magic Defense, instead of the
++// most Attack and Defense. The game's own Optimize goes first, always. Then each slot takes, of what the character can wear, what
++// has the most of it, but only if it's more than what the game chose, so that nothing is lost where it makes no difference.
++// The hands are looked at together, in every pair the game allows, and Attack only decides between those that give the same. The functions of the game are called from the code that
++// tools/apply_hooks.py of ff4tay-recomp puts in the translated one.
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "cpu.h"
++#include "equip_menu.h"
++#include "mods.h"
++#include "options.h"
++
++enum { CONTEXT = 0, CURSOR = 0x10, STATE = 0x1c, CHOOSING = 1 };  // In the menu.
++enum { EQUIP, OPTIMIZE, REMOVE_ALL, OPTIONS };
++enum { PRESSED = 0x48, REPEATED = 0x68, LEFT = 0x10000, UP = 0x20000, DOWN = 0x80000, Y = 0x8000000 };  // In the context of the game: its buttons. Y is that of a Classic Controller, and B of a Wii Remote.
++enum { ITEMS = 0x1d5d4, ITEM_BYTES = 0x350 };
++enum { TYPE = 0xb0, ATTACK = 0xca, MAGIC_DEFENSE = 0xce, STATS = 0xd2 };  // Of an item. Attack is Defense in armor.
++enum { BOW = 0x10, ARROWS = 0x11, SHIELD = 0x13 };
++
++typedef enum { DEFAULT, STRENGTH, SPEED, STAMINA, INTELLECT, SPIRIT, WARD, MODES } Mode;
++enum { ENGLISH, FRENCH, SPANISH, PORTUGUESE, LANGUAGES };
++static const char *const words[MODES] = {"default", "strength", "speed", "stamina", "intellect", "spirit", "magic_defense"};
++static const char *const names[LANGUAGES][MODES] = {
++  {"Default", "Strength", "Speed", "Stamina", "Intellect", "Spirit", "Magic Defense"},
++  {"Normal", "Force", "Vitesse", "Endurance", "Intellect", "Esprit", "D\xe9" "fense magique"},
++  {"Normal", "Fuerza", "Velocidad", "Vigor", "Intelecto", "Esp\xedritu", "Defensa m\xe1gica"},
++  {"Normal", "For\xe7" "a", "Velocidade", "Vigor", "Intelecto", "Esp\xedrito", "Defesa m\xe1gica"}};
++static const struct { const char *remove, *mode, *usual, *all, *removes; } texts[LANGUAGES] = {
++  {"Remove All", "Optimize for: %s   (Up / Down)", "The most Attack and Defense.", "All the equipment with the most of it.", "Puts all the equipment back in the bag."},
++  {"Tout enlever", "Optimiser : %s   (Haut / Bas)", "Le plus d'Attaque et de D\xe9" "fense.", "Tout l'\xe9quipement qui en donne le plus.", "Remet tout l'\xe9quipement dans le sac."},
++  {"Quitar todo", "Optimizar: %s   (Arriba / Abajo)", "El mayor Ataque y Defensa.", "Todo el equipo que m\xe1s d\xe9.", "Devuelve todo el equipo a la bolsa."},
++  {"Remover tudo", "Otimizar: %s   (Cima / Baixo)", "O maior Ataque e Defesa.", "Todo o equipamento que d\xe1 mais.", "Devolve todo o equipamento \xe0 bolsa."}};
++
++static int removing;
++static uint32_t widths[OPTIONS];
++
++static int language(void) {
++  const char *word = mods_translation(), *chosen = getenv("WII_RECOMP_LANGUAGE");
++  if (word) return !strcmp(word, "spanish") ? SPANISH : PORTUGUESE;
++  return chosen && !strcmp(chosen, "french") ? FRENCH : ENGLISH;
++}
++
++// Kept in the options' file.
++static Mode *mode(void) {
++  static Mode now;
++  static int read;
++  if (read) return &now;
++  read = 1;
++  const char *name = getenv("WII_RECOMP_OPTIONS");
++  FILE *file = name ? fopen(name, "r") : 0;
++  char line[256], word[32];
++  while (file && fgets(line, sizeof line, file)) {
++    if (sscanf(line, " optimize = %31s", word) != 1) continue;
++    for (int i = 0; i < MODES; i++) if (!strcmp(words[i], word)) now = (Mode)i;
++  }
++  if (file) fclose(file);
++  return &now;
++}
++
++static void write_text(uint32_t to, const char *text) {
++  do wr8(to++, (uint8_t)*text); while (*text++);
++}
++
++uint32_t equip_cursor(uint32_t context, uint32_t cursor) {
++  return (cursor + (rd32(context + REPEATED) & LEFT ? OPTIONS - 1 : 1)) % OPTIONS;
++}
++
++int equip_mode_turned(uint32_t menu) {
++  uint32_t pressed = rd32(rd32(menu + CONTEXT) + PRESSED);
++  if (rd32(menu + CURSOR) != OPTIMIZE || !(pressed & (UP | DOWN | Y))) return 0;
++  *mode() = (Mode)((*mode() + (pressed & UP ? MODES - 1 : 1)) % MODES);
++  options_keep("optimize", words[*mode()]);
++  return 1;
++}
++
++void equip_option_text(uint32_t to) { write_text(to, texts[language()].remove); }
++void equip_option_width(uint32_t option, uint32_t width) { if (option < OPTIONS) widths[option] = width; }
++
++// The same room between them all, with that of the hand before each name.
++uint32_t equip_option_x(uint32_t option, uint32_t left, uint32_t window) {
++  enum { HAND = 32 };
++  int room = (int)window;
++  for (int i = 0; i < OPTIONS; i++) room -= (int)widths[i] + HAND;
++  int gap = room > 0 ? room / (OPTIONS + 1) : 0, x = (int)left + gap + HAND;
++  for (uint32_t i = 0; i < option && i < OPTIONS; i++) x += (int)widths[i] + HAND + gap;
++  return (uint32_t)x;
++}
++
++int equip_note(uint32_t menu, uint32_t to) {
++  uint32_t cursor = rd32(menu + CURSOR);
++  int in = language();
++  char text[160], first[80];
++  if (rd32(menu + STATE) != CHOOSING || (cursor != OPTIMIZE && cursor != REMOVE_ALL)) return 0;
++  if (cursor == REMOVE_ALL) snprintf(text, sizeof text, "%s", texts[in].removes);
++  else {
++    snprintf(first, sizeof first, texts[in].mode, names[in][*mode()]);
++    snprintf(text, sizeof text, "%s\n%s", first, *mode() == DEFAULT ? texts[in].usual : texts[in].all);
++  }
++  write_text(to, text);
++  return 1;
++}
++
++void equip_accepted(uint32_t menu) { removing = rd32(menu + CURSOR) == REMOVE_ALL; }
++int equip_removes(void) { return removing; }
++int equip_wanted(void) { return !removing && *mode() != DEFAULT; }
++
++// --- What to put on ---
++static struct { uint32_t items, item, main, off; int worth, second; } look;
++
++static uint32_t record_of(uint32_t item) { return look.items + item * ITEM_BYTES; }
++static int type_of(uint32_t item) { return item ? (int)rd8(record_of(item) + TYPE) : 0; }
++static int half(uint32_t at) { return (int16_t)(rd8(at) << 8 | rd8(at + 1)); }
++static int attack_of(uint32_t item) { return item ? half(record_of(item) + ATTACK) : 0; }
++
++static int worth(uint32_t item) {
++  if (!item) return 0;
++  return *mode() == WARD ? half(record_of(item) + MAGIC_DEFENSE) : (int8_t)rd8(record_of(item) + STATS + (uint32_t)(*mode() - STRENGTH));
++}
++
++// Of two worth the same, the one the game would rather have.
++static int second(uint32_t item) { return item ? attack_of(item) * 256 + half(record_of(item) + MAGIC_DEFENSE) : -1; }
++
++void equip_look(uint32_t game, uint32_t worn) {
++  memset(&look, 0, sizeof look);
++  look.items = rd32(game + ITEMS);
++  look.worth = worth(worn), look.second = -1;
++}
++
++void equip_offer(uint32_t item) {
++  int more = worth(item);
++  if (more < look.worth || (more == look.worth && (!look.item || second(item) <= look.second))) return;
++  look.item = item, look.worth = more, look.second = second(item);
++}
++
++uint32_t equip_choice(void) {
++  if (look.item) fprintf(stderr, "mods: optimize for %s: item %u, worth %d\n", words[*mode()], look.item, look.worth);
++  return look.item;
++}
++
++// The hands: first what the game chose, which stays unless another pair is worth more.
++void equip_look_hands(uint32_t game, uint32_t main_item, uint32_t off_item) {
++  equip_look(game, main_item);
++  look.main = main_item, look.off = off_item, look.worth += worth(off_item);
++}
++
++void equip_offer_hands(uint32_t main_item, uint32_t off_item) {
++  int main_type = type_of(main_item), off_type = type_of(off_item), more = worth(main_item) + worth(off_item);
++  int bow = (main_type == BOW) + (off_type == BOW), arrows = (main_type == ARROWS) + (off_type == ARROWS);
++  if (main_type == SHIELD || bow != arrows || more < look.worth) return;  // A bow and its arrows are no use apart.
++  int shield = off_type == SHIELD, rather = (attack_of(main_item) + (shield ? 0 : attack_of(off_item))) * 65536 + (shield ? attack_of(off_item) * 256 : 0) + (attack_of(main_item) & 0xff);
++  if (more == look.worth && (look.second < 0 || rather <= look.second)) return;
++  look.main = main_item, look.off = off_item, look.worth = more, look.second = rather;
++}
++
++uint32_t equip_choice_hands(int off_hand) {
++  if (!off_hand) fprintf(stderr, "mods: optimize for %s: items %u and %u in the hands, worth %d\n", words[*mode()], look.main, look.off, look.worth);
++  return off_hand ? look.off : look.main;
++}
+diff --git a/recomp/runtime/equip_menu.h b/recomp/runtime/equip_menu.h
+new file mode 100644
+index 0000000..0abf3e0
+--- /dev/null
++++ b/recomp/runtime/equip_menu.h
+@@ -0,0 +1,22 @@
++// The Equip screen: Remove All, a third option beside Equip and Optimize, and what Optimize looks for. See equip_menu.c.
++#pragma once
++#include <stdint.h>
++
++uint32_t equip_cursor(uint32_t context, uint32_t cursor);  // Where left or right moves it, of the three.
++int equip_mode_turned(uint32_t menu);  // Whether Y has just changed what Optimize looks for.
++void equip_option_text(uint32_t to);  // Writes the name of the third option there.
++void equip_option_width(uint32_t option, uint32_t width);  // As they are measured, before they are drawn.
++uint32_t equip_option_x(uint32_t option, uint32_t left, uint32_t window);  // Where the name of each starts.
++int equip_note(uint32_t menu, uint32_t to);  // Writes what the option does there, in two lines. 0 if there's nothing to say.
++void equip_accepted(uint32_t menu);
++int equip_removes(void);  // Whether the one accepted is Remove All.
++
++// After Optimize. The head, the body and the arms: equip_look with what is worn there, equip_offer for each item that can go there, and
++// equip_choice, 0 to leave it as it is. The hands, together: the same with pairs, and equip_choice_hands for each hand.
++int equip_wanted(void);  // Whether Optimize looks for something else than the game.
++void equip_look(uint32_t game, uint32_t worn);
++void equip_offer(uint32_t item);
++uint32_t equip_choice(void);
++void equip_look_hands(uint32_t game, uint32_t main_item, uint32_t off_item);
++void equip_offer_hands(uint32_t main_item, uint32_t off_item);  // One that the game allows. Those of no use are left out here.
++uint32_t equip_choice_hands(int off_hand);
 diff --git a/recomp/runtime/gx.h b/recomp/runtime/gx.h
 index ce6e63d..892d9f0 100644
 --- a/recomp/runtime/gx.h
@@ -3107,7 +3301,7 @@ index e6cdd1b..d16724b 100644
    if (key->bump_alpha) gx_text_add(text, "  int bump_alpha = 0;\n");
    if (key->no_coordinates) gx_text_add(text, "  vec2 uv0 = vec2(0.0);\n");
 diff --git a/recomp/runtime/gx_vulkan.c b/recomp/runtime/gx_vulkan.c
-index 8c397e5..5d29f5f 100644
+index 8c397e5..c53a042 100644
 --- a/recomp/runtime/gx_vulkan.c
 +++ b/recomp/runtime/gx_vulkan.c
 @@ -11,6 +11,9 @@
@@ -3129,7 +3323,7 @@ index 8c397e5..5d29f5f 100644
    // The raster must be the vertex color itself, unlit, for the white check to mean white.
    if (!s->reads_raster || s->raster != 0 || s->raster_swap != SWAP_IDENTITY || !gx_light_plain(0)) return 0;
    return c->red == GX_CHANNEL_RED && c->green == GX_CHANNEL_GREEN && c->blue == GX_CHANNEL_BLUE && c->alpha == GX_CHANNEL_ALPHA;
-@@ -1629,6 +1632,83 @@ static void copy_depth_requested(GxTexture *to, const GxRectangle *from, int wid
+@@ -1629,6 +1632,84 @@ static void copy_depth_requested(GxTexture *to, const GxRectangle *from, int wid
    }
  }
  
@@ -3178,9 +3372,10 @@ index 8c397e5..5d29f5f 100644
 +  }
 +  barrier(commands, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 +          VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
-+  VkBufferImageCopy regions[128];
++  enum { MOST_REGIONS = 512 };
++  VkBufferImageCopy regions[MOST_REGIONS + 2];
 +  uint32_t used = 0;
-+  for (int i = 0; i < picture->piece_count && used < 128; i++) {
++  for (int i = 0; i < picture->piece_count && used < MOST_REGIONS; i++) {
 +    const short *piece = picture->pieces[i];
 +    regions[used++] = (VkBufferImageCopy){.bufferOffset = ((VkDeviceSize)piece[1] * (VkDeviceSize)picture->width + (VkDeviceSize)piece[0]) * BYTES_PER_PIXEL, .bufferRowLength = (uint32_t)picture->width,
 +                                          .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageOffset = {picture->x + piece[0], picture->y + piece[1], 0},
@@ -3213,7 +3408,7 @@ index 8c397e5..5d29f5f 100644
  static void blit_to_window(VkCommandBuffer commands, uint32_t image_index, const GxRectangle *from) {
    VkImage image = vk.swap_images[image_index];
    barrier(commands, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-@@ -1636,8 +1716,10 @@ static void blit_to_window(VkCommandBuffer commands, uint32_t image_index, const
+@@ -1636,8 +1717,10 @@ static void blit_to_window(VkCommandBuffer commands, uint32_t image_index, const
    efb_color_to_source(commands);
    VkImageBlit blit = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}};
    blit_areas(from, (int)vk.swap_extent.width, (int)vk.swap_extent.height, blit.srcOffsets, blit.dstOffsets);
@@ -3225,7 +3420,7 @@ index 8c397e5..5d29f5f 100644
    barrier(commands, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0);
  }
-@@ -1727,6 +1809,7 @@ static void present(const GxRectangle *from) {
+@@ -1727,6 +1810,7 @@ static void present(const GxRectangle *from) {
    leave_strip();
    Frame *frame = vk.frame;
    end_pass();
@@ -3666,10 +3861,10 @@ index 0000000..1263a11
 +int minimap_picture(int width, int height, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..51023d0
+index 0000000..b2e74fe
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,1071 @@
+@@ -0,0 +1,1129 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -3683,6 +3878,7 @@ index 0000000..51023d0
 +#include "cpu.h"
 +#include "crystals_dungeon.h"
 +#include "crystals_return.h"
++#include "equip_menu.h"
 +#include "gx.h"
 +#include "minimap.h"
 +#include "mods.h"
@@ -3730,7 +3926,8 @@ index 0000000..51023d0
 +}
 +
 +// Part of the game for good: always on, and not listed in the launcher or in F1.
-+static const char *const built_in[] = {"ceodore_dungeon", "walk_speed", "quicksave", "falcon_party", "party_status", "hidden_bands", "auto_battle", "skip_intro"};
++static const char *const built_in[] = {"ceodore_dungeon", "walk_speed", "quicksave", "falcon_party", "party_status", "hidden_bands", "auto_battle", "skip_intro",
++                                       "band_cover", "crystals_return", "crystals_dungeon", "resume_music"};
 +
 +static int is_on(const char *mod) {
 +  for (size_t i = 0; i < sizeof built_in / sizeof *built_in; i++) if (!strcmp(built_in[i], mod)) return 1;
@@ -4320,8 +4517,8 @@ index 0000000..51023d0
 +
 +uint32_t mods_exp_shares(uint32_t members) { return getenv("WII_RECOMP_MODS") && is_on("full_exp") ? 1 : members; }
 +
-+// Optimize takes everything off, back to the bag, and then puts on the best. With the mod it stops halfway.
-+uint32_t mods_optimize_empties(void) { return getenv("WII_RECOMP_MODS") && is_on("remove_all"); }
++// Optimize takes everything off, back to the bag, and then puts on the best. For Remove All (equip_menu.c) it stops halfway.
++uint32_t mods_optimize_empties(void) { return (uint32_t)equip_removes(); }
 +
 +// Ceodore's Challenge Dungeon. His tale has all of it (maps 109-115) and the room of Challengingway before it (3707),
 +// whose way out leads to the tile 16,30 of Mist Cave B1 (3700), but the cave has no door to the room. This puts it there,
@@ -4672,6 +4869,62 @@ index 0000000..51023d0
 +  band_list_learned(learned, count);
 +}
 +
++// A "!" where the Bands are chosen, if a character can discover one by putting it together: no one in it knows it, all are there and
++// have the command (0x800A7534, which doesn't look at the weapons), and it isn't one that only the story teaches.
++enum { PARTY_AT = 0x1b2ec, IN_PARTY = 5, PARTY_ENTRY = 0x30, ITS_COMMANDS = 0x228, COMMAND_PLACES = 5, SHUT = 0x23c };  // The last three, in a character. Shut: a bit for each command.
++enum { ITS_BANDS = 0x1c8, BAND_PLACES = 24, NEEDS = 0xc5, NEEDS_WHO = 0xc6, NEEDS_COMMAND = 0xcb, BAND_FLAGS = 0xc3, NEEDS_STATUS = 0xd6 };  // From the third on, in a Band.
++enum { BATTLE = 0x7dc48, FIGHTERS = 0x358, FIGHTER_BYTES = 0x6b0, FIGHTER_WHO = 8, FIGHTER_COMMANDS = 0x26c, CHOOSING_NOW = 0xb08 };
++enum { STATUS = 0x98, KEEPS_OUT = 0x3cc0, KEEPS_OUT_MORE = 0x0c0d8082, KEEPS_OUT_LAST = 0x60000 };  // As 0x8007FA54 looks at who can join a Band.
++enum { LIST_COUNT = 0xcf4, LIST_FIRST = 0xcf8, LIST_BANDS = 0xcfc, FREE_BAND = 0xffff, ROWS_SEEN = 5 };
++
++static int has_command(uint32_t character, uint32_t command) {
++  for (uint32_t i = 0; i < COMMAND_PLACES; i++) if (rd32(character + ITS_COMMANDS + 4 * i) == command) return !(rd8(character + SHUT) >> i & 1);
++  return 0;
++}
++
++// Fighters: in a battle, each one by its character; else 0.
++static int can_discover(uint32_t context, const uint32_t *fighters, uint32_t with) {
++  uint32_t records = rd32(context + BATTLE + bands.records), count = rd32(context + BATTLE + bands.count), party[CHARACTERS] = {0};
++  if (!getenv("WII_RECOMP_MODS") || !is_on("band_notice") || !records || count > 128 || with >= CHARACTERS) return 0;
++  for (uint32_t i = 0; i < IN_PARTY; i++) {
++    uint32_t who = rd32(context + PARTY_AT + i * PARTY_ENTRY);
++    if (who < CHARACTERS) party[who] = context + RECORDS + who * RECORD_BYTES;
++  }
++  for (uint32_t band = 0; band < count; band++) {
++    uint32_t record = records + band * bands.record_bytes, members = rd8(record + NEEDS);
++    int here = members > 0 && members <= IN_PARTY && !(mods_band_flags(rd8(record + BAND_FLAGS), band) & ONLY_IN_STORY), takes_part = 0;
++    for (uint32_t i = 0; here && i < members; i++) {
++      uint32_t who = rd8(record + NEEDS_WHO + i), command = rd8(record + NEEDS_COMMAND + i);
++      if (who >= CHARACTERS || !party[who]) { here = 0; break; }
++      if (fighters) {
++        uint32_t at = fighters[who], status = record + NEEDS_STATUS + 2 * i;
++        here = at && rd32(at + FIGHTER_COMMANDS + 4 * command) && !(rd32(at + STATUS) & (KEEPS_OUT | (uint32_t)rd8(status) << 8 | rd8(status + 1)));
++      } else here = has_command(party[who], command);
++      for (uint32_t n = 0; here && n < BAND_PLACES; n++) if (rd32(party[who] + ITS_BANDS + 4 * n) == band) here = 0;
++      takes_part |= who == with;
++    }
++    if (here && takes_part) return 1;
++  }
++  return 0;
++}
++
++uint32_t mods_band_hint_menu(uint32_t context, uint32_t place) {
++  return place < IN_PARTY && can_discover(context, 0, rd32(context + PARTY_AT + place * PARTY_ENTRY));
++}
++
++int mods_band_hint_battle(uint32_t battle) {
++  uint32_t fighters[CHARACTERS] = {0}, all = rd32(battle + FIGHTERS), now = rd32(battle + CHOOSING_NOW), count = rd32(battle + LIST_COUNT), first = rd32(battle + LIST_FIRST);
++  if (!all || !now || !count || count > BAND_PLACES + 1 || rd32(battle + LIST_BANDS + 4 * (count - 1)) != FREE_BAND) return -1;
++  for (uint32_t i = 0; i < IN_PARTY; i++) {
++    uint32_t at = all + i * FIGHTER_BYTES, who = rd32(at + FIGHTER_WHO);
++    if (!rd32(at) || who >= CHARACTERS || rd32(at + STATUS) & KEEPS_OUT || rd32(at + STATUS + 4) & KEEPS_OUT_MORE || rd32(at + STATUS + 8) & KEEPS_OUT_LAST) continue;
++    fighters[who] = at;
++  }
++  if (!can_discover(rd32(battle), fighters, rd32(now + FIGHTER_WHO))) return -1;
++  uint32_t row = count - 1 - first;
++  return row < ROWS_SEEN ? (int)row : ROWS_SEEN;
++}
++
 +static void change_text(const Change *change, const Table *table, uint32_t number, const char *before, const char *after, uint32_t context) {
 +  uint32_t records = rd32(context + table->records), record = records + number * table->record_bytes;
 +  char now[TEXT_BYTES + 1] = "", new[2 * TEXT_BYTES] = "";
@@ -4743,10 +4996,10 @@ index 0000000..51023d0
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..be66a1e
+index 0000000..50287df
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,71 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stdint.h>
@@ -4785,6 +5038,8 @@ index 0000000..be66a1e
 +uint32_t mods_shop_label(uint32_t text);  // As the title menu is drawn: the new names are in place.
 +void mods_advanced(void);  // Adjust Screen is chosen, in the title menu or in Settings.
 +void mods_shop(void);  // It's chosen.
++uint32_t mods_band_hint_menu(uint32_t context, uint32_t place);  // Whether the one in that place of the party can discover a Band with the others.
++int mods_band_hint_battle(uint32_t battle);  // The same of the one who chooses: the row of the list, of 5, where a Band is put together, 5 if it's further down, or -1.
 +int mods_hidden_bands(void);  // Whether Blizzara Storm and Flame Zapper can be learned.
 +uint32_t mods_band_flags(uint32_t flags, uint32_t band);  // Those of a Band, as the game looks for the one the party has put together.
 +void mods_monster_beaten(uint32_t monster);  // As its experience is added.
@@ -4872,14 +5127,15 @@ index 0000000..667aea9
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..c2e3bd0
+index 0000000..68c6474
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,1088 @@
+@@ -0,0 +1,1165 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and Window Color.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
 +// shows each frame. The game carries on behind, so a filter can be seen as it's chosen.
++#include <math.h>
 +#include <pthread.h>
 +#include <stdio.h>
 +#include <stdlib.h>
@@ -5442,6 +5698,76 @@ index 0000000..c2e3bd0
 +  return color;
 +}
 +
++// The corners are arcs, as those of the game's windows (tools/window_corners/make.py of ff4tay-recomp): the same bands as the sides,
++// with the light from the top left, so that the white one crosses the border along the other two corners.
++enum { CORNER = 4, SAMPLES = 4, MOST_PIECES = 512 };
++
++// How far from the side, in the menus' pixels, a point is. Edges: where each of them starts, so that the bands meet those of the sides.
++static float depth_at(const int edges[CORNER + 1], float distance) {
++  int i = 0;
++  while (i < CORNER - 1 && distance >= (float)edges[i + 1]) i++;
++  int wide = edges[i + 1] - edges[i];
++  return (float)i + (wide > 0 ? (distance - (float)edges[i]) / (float)wide : 0);
++}
++
++static void corner_edges(const Canvas *c, float top, float bottom, int right, int below, int across[CORNER + 1], int down[CORNER + 1]) {
++  for (int i = 0; i <= CORNER; i++) {
++    across[i] = right ? at_x(c, WIDTH) - at_x(c, (float)(WIDTH - i)) : at_x(c, (float)i);
++    down[i] = below ? at_y(c, bottom) - at_y(c, bottom - (float)i) : at_y(c, top + (float)i) - at_y(c, top);
++  }
++}
++
++static uint32_t corner_color(float dx, float dy, int right, int below, uint32_t edge) {  // From the center of the arc.
++  float r = sqrtf(dx * dx + dy * dy), light = below ? 2.0f / 3 : -2.0f / 3;
++  if (r < 1) return edge;
++  if (right != below) {  // From the lit side, the top or the left, to the other.
++    float t = atan2f(right ? dx : dy, right ? dy : dx) / 1.5707963f;
++    light = -2.0f / 3 + 4.0f / 3 * t * t * (3 - 2 * t);
++  }
++  float away = fabsf(1 - 2 * (r - 1) / (CORNER - 1) - light);  // The border goes from -1, outside, to 1.
++  return away <= 1.0f / 3 ? GRAY(0xf8) : away <= 1 ? GRAY(0xc8) : GRAY(0x20);
++}
++
++static void corners_at(Canvas *c, float top, float bottom, uint32_t edge) {
++  for (int n = 0; n < 4; n++) {
++    int right = n & 1, below = n >> 1, across[CORNER + 1], down[CORNER + 1];
++    corner_edges(c, top, bottom, right, below, across, down);
++    for (int j = 0; j < down[CORNER]; j++) for (int i = 0; i < across[CORNER]; i++) {
++      unsigned sum[3] = {0};
++      for (int s = 0; s < SAMPLES * SAMPLES; s++) {
++        float x = depth_at(across, (float)i + ((float)(s % SAMPLES) + 0.5f) / SAMPLES), y = depth_at(down, (float)j + ((float)(s / SAMPLES) + 0.5f) / SAMPLES);
++        uint32_t color = corner_color(CORNER - x, CORNER - y, right, below, edge);
++        for (int k = 0; k < 3; k++) sum[k] += color >> 8 * k & 255;
++      }
++      uint32_t color = 0xff000000u;
++      for (int k = 0; k < 3; k++) color |= (sum[k] + SAMPLES * SAMPLES / 2) / (SAMPLES * SAMPLES) << 8 * k;
++      int x = right ? at_x(c, WIDTH) - 1 - i : i, y = below ? at_y(c, bottom) - 1 - j : at_y(c, top) + j;
++      if (x >= 0 && x < c->width && y >= 0 && y < c->height) c->pixels[y * c->width + x] = color;
++    }
++  }
++}
++
++// The parts of a window to show: all but what is outside of its corners, where the game is seen. Rows alike go together.
++static int window_pieces(const Canvas *c, float top, float height, short (*pieces)[4], int count) {
++  int first = at_y(c, top), last = at_y(c, top + height), across[2][CORNER + 1], down[2][CORNER + 1], start = count;
++  if (last > c->height) last = c->height;
++  for (int below = 0; below < 2; below++) corner_edges(c, top, top + height, below, below, across[below], down[below]);
++  for (int y = first; y < last; y++) {
++    int below = y - first >= down[0][CORNER], from = below ? last - 1 - y : y - first, cut[2] = {0, 0};
++    if (from < down[below][CORNER]) for (int right = 0; right < 2; right++) {
++      float dy = CORNER - depth_at(down[below], (float)from + 0.5f);
++      for (; cut[right] < across[right][CORNER]; cut[right]++) {
++        float dx = CORNER - depth_at(across[right], (float)cut[right] + 0.5f);
++        if (dx * dx + dy * dy <= CORNER * CORNER) break;
++      }
++    }
++    short left = (short)cut[0], end = (short)(c->width - cut[1]);
++    if (count > start && pieces[count - 1][0] == left && pieces[count - 1][2] == end) pieces[count - 1][3] = (short)(y + 1);
++    else if (count < MOST_PIECES) pieces[count][0] = left, pieces[count][1] = (short)y, pieces[count][2] = end, pieces[count][3] = (short)(y + 1), count++;
++  }
++  return count;
++}
++
 +static void window_at(Canvas *c, float top, float height) {
 +  float above[3], below[3], line[3];
 +  window_color(0, above), window_color(window_plain ? 0 : DARKER_BOTTOM, below), window_color(DARKER_EDGE, line);
@@ -5460,6 +5786,7 @@ index 0000000..c2e3bd0
 +    uint32_t color = color_between(above, below, t);
 +    for (int x = at_x(c, 4); x < at_x(c, WIDTH - 4) && x < c->width; x++) c->pixels[y * c->width + x] = color;
 +  }
++  corners_at(c, top, bottom, edge);
 +}
 +
 +static uint32_t blend(uint32_t under, uint32_t over, float amount) {
@@ -5887,20 +6214,20 @@ index 0000000..c2e3bd0
 +  Effects all = {0};
 +  if (!skill_tree_effects(tree_band, &all) || !all.count) return "";
 +  text_at(c, NOTE_X, PADDING + 2, all.name, YELLOW);
-+  snprintf(text, sizeof text, "Points: %d   In use: %d of %d", all.points, all.used, all.slots);
++  snprintf(text, sizeof text, skill_tree_word("Points: %d   In use: %d of %d"), all.points, all.used, all.slots);
 +  text_at(c, WIDTH - NOTE_X - text_width(text), PADDING + 2, text, WHITE);
 +  for (int i = 0; i < rows_seen() && first_row + i < all.count; i++) {
 +    const MemberEffect *one = &all.effect[first_row + i];
 +    float y = (float)(PADDING + (i + 1) * ROW) + 2;
 +    uint32_t color = one->state == EFFECT_WORN ? OWNED : one->state == EFFECT_NEW || one->state == EFFECT_LEARNED ? WHITE : GRAY(0x90);
-+    snprintf(text, sizeof text, "Cost: %d", one->cost);
++    snprintf(text, sizeof text, skill_tree_word("Cost: %d"), one->cost);
 +    text_at(c, NAME_X, y, one->label, color);
-+    text_at(c, STATE_X, y, one->state == EFFECT_WORN ? "In use" : one->state == EFFECT_NEW || one->state == EFFECT_NO_POINTS ? text : "Learned", color);
++    text_at(c, STATE_X, y, one->state == EFFECT_WORN ? skill_tree_word("In use") : one->state == EFFECT_NEW || one->state == EFFECT_NO_POINTS ? text : skill_tree_word("Learned"), color);
 +  }
 +  const MemberEffect *one = &all.effect[row < all.count ? row : 0];
 +  static const char *const says[] = {[EFFECT_WORN] = "A: Take it off.", [EFFECT_LEARNED] = "A: Use it.", [EFFECT_NEW] = "A: Learn it.", [EFFECT_NO_POINTS] = "Not enough points.",
 +                                     [EFFECT_NO_SLOT] = "Take off another first."};
-+  snprintf(note, sizeof note, "%s %s", one->note, says[one->state]);
++  snprintf(note, sizeof note, "%s %s", one->note, skill_tree_word(says[one->state]));
 +  return note;
 +}
 +
@@ -5929,6 +6256,7 @@ index 0000000..c2e3bd0
 +
 +static void draw_all(Canvas *c) {
 +  const char *back = page == PAGE_OPTIONS || page == PAGE_CATALOGS || page == PAGE_EFFECTS || page == PAGE_ERASE ? "B: Close" : "B: Back";
++  if (page == PAGE_EFFECTS) back = skill_tree_word(back);
 +  float under = (float)(rows_height() + GAP);
 +  window_at(c, 0, (float)rows_height());
 +  window_at(c, under, (float)note_height());
@@ -5943,6 +6271,8 @@ index 0000000..c2e3bd0
 +int options_screen_picture(int width, int height, OptionsPicture *out) {
 +  static Canvas c;
 +  static unsigned made, given_before;
++  static short pieces[MOST_PIECES][4];
++  static int piece_count;
 +  static int track_before;
 +  pthread_mutex_lock(&lock);
 +  drawable = 1;
@@ -5957,10 +6287,12 @@ index 0000000..c2e3bd0
 +    if (!larger) { pthread_mutex_unlock(&lock); return 0; }
 +    c.pixels = larger;
 +    draw_all(&c);
++    piece_count = window_pieces(&c, 0, (float)rows_height(), pieces, 0);
++    piece_count = window_pieces(&c, (float)(rows_height() + GAP), (float)note_height(), pieces, piece_count);
 +    made = version;
 +  }
 +  *out = (OptionsPicture){.pixels = c.pixels, .version = made, .x = at_x(&c, LEFT), .y = height - at_y(&c, UNDER) - c.height, .width = c.width, .height = c.height,
-+                          .rows = {{0, at_y(&c, (float)rows_height())}, {at_y(&c, (float)(rows_height() + GAP)), c.height}}};
++                          .pieces = pieces, .piece_count = piece_count};
 +  pthread_mutex_unlock(&lock);
 +  return 1;
 +}
@@ -6164,10 +6496,10 @@ index ed3e855..d519930 100644
    if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
 diff --git a/recomp/runtime/skill_tree.c b/recomp/runtime/skill_tree.c
 new file mode 100644
-index 0000000..739af44
+index 0000000..49bec2d
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.c
-@@ -0,0 +1,1192 @@
+@@ -0,0 +1,1220 @@
 +// Effects of the Bands: each one can use some of those that its members bring, as many as it has members, and no two the same. They are paid for once,
 +// with points of the Band from the battles won, and then put on and taken off for free. It is all kept in each saved game. There were trees of nodes
 +// before, a list for each Band: what was spent in them is given back. They are why the files and the functions are called so.
@@ -6181,6 +6513,7 @@ index 0000000..739af44
 +#include "cpu.h"
 +#include "skill_tree.h"
 +#include "crystals_return.h"
++#include "mods.h"
 +#include "stat_icons.h"
 +
 +enum { MOST_BANDS = 128, MOST_MEMBERS = 5, NODES = 9, NAME_LETTERS = 48 };
@@ -6188,7 +6521,7 @@ index 0000000..739af44
 +enum { RECORDS = 0x1844, RECORD_BYTES = 0x26c, EXPERIENCE = 0x24, LEVEL_TABLE = 0x7928, TABLE_BYTES = 0x7bc, ROW_BYTES = 0x14, MOST_LEVEL = 99, GIL = 0x1b2d0, CHARACTERS = 40 };
 +enum { BAND_COUNT = 0x2bc, BAND_RECORDS = 0x2c0, SCRIPTS = 0x4854 };  // In the battle context.
 +// A Band's record.
-+enum { BAND_BYTES = 0x274, BAND_SCRIPT = 0xc0, BAND_MP = 0xc1, BAND_CHARGE = 0xc2, BAND_FLAGS = 0xc3, BAND_TARGET = 0xc4, BAND_MEMBERS = 0xc5, BAND_WHO = 0xc6, BAND_NAME = 0xf4, LIMIT_BREAK = 0x20 };
++enum { BAND_BYTES = 0x274, BAND_SCRIPT = 0xc0, BAND_MP = 0xc1, BAND_CHARGE = 0xc2, BAND_FLAGS = 0xc3, BAND_TARGET = 0xc4, BAND_MEMBERS = 0xc5, BAND_WHO = 0xc6, BAND_NAME = 0xf4, BAND_NAME_FRENCH = 0x1b4, LIMIT_BREAK = 0x20 };
 +// The scripts' file: at 5, where the section of the Bands is; there, how many and where each one starts.
 +enum { SECTION_AT = 5, MOST_SECTION = 0x3000 };
 +enum { OWN = 0xff, OP_TARGETS = 0x03, OP_PHYSICAL = 0x09, OP_INTELLECT = 0x0a, OP_SPIRIT = 0x0b, OP_CAST = 0x0c, OP_CAST_WAIT = 0x0d, OP_HP_PERCENT = 0x0e, OP_HP = 0x10, OP_CAST_TIMES = 0x11, OP_IF = 0x1e, OP_END = 0xff, RANDOM = 0x64 };
@@ -6237,6 +6570,20 @@ index 0000000..739af44
 +  [FEMALE_POWER] = {"Female Power", "10 % more damage for each woman standing in the party, but 20 % more MP.", 15},
 +  [ADRENALINE] = {"Adrenaline", "No charge time if a member is in critical HP when it's chosen.", 20},
 +};
++
++#include "skill_tree_texts.h"
++static int translated(void) {  // 0 Spanish, 1 Portuguese, or -1: in English, for the French too.
++  const char *word = mods_translation();
++  return !word ? -1 : strcmp(word, "spanish") ? 1 : 0;
++}
++
++const char *skill_tree_word(const char *english) {
++  int into = translated();
++  for (size_t i = 0; into >= 0 && i < sizeof words_translated / sizeof *words_translated; i++) if (!strcmp(words_translated[i].english, english)) return words_translated[i].translated[into];
++  return english;
++}
++
++static const char *label_of(int effect) { return translated() < 0 ? effects[effect].label : effects_translated[translated()][effect].label; }
 +
 +// All the effects. The place in this list is the bit of each in the saved games: add new ones at the end.
 +static const uint8_t special[] = {
@@ -6724,6 +7071,17 @@ index 0000000..739af44
 +// What an effect does.
 +static const char *note_of(int effect, char *text, size_t room) {
 +  static const char *const stats[] = {"Attack", "Defense", "Magic power", "Magic Defense"};
++  int into = translated();
++  if (into >= 0) {
++    int breaks = effect >= ATTACK_BREAK && effect <= WARD_BREAK;
++    if (effect == DARKNESS) snprintf(text, room, effects_translated[into][effect].note, DARKNESS_MORE, DARKNESS_COST);
++    else if (breaks) snprintf(text, room, effects_translated[into][ATTACK_BREAK].note, CHANGE, stats_translated[into][effect - ATTACK_BREAK], STAT_TURNS);
++    else if (effect == BRACE) snprintf(text, room, effects_translated[into][effect].note, CHANGE);
++    else if (effect == BULWARK) snprintf(text, room, effects_translated[into][effect].note, CHANGE, STAT_TURNS);
++    else if (effect >= ATTACK_UP && effect <= CRITICAL_UP) snprintf(text, room, effects_translated[into][ATTACK_UP].note, CHANGE, stats_translated[into][effect == CRITICAL_UP ? 4 : effect - ATTACK_UP], STAT_TURNS);
++    else return effects_translated[into][effect].note;
++    return text;
++  }
 +  if (effect == DARKNESS) snprintf(text, room, "%d %% more damage, but members lose %d %% of their max HP.", DARKNESS_MORE, DARKNESS_COST);
 +  else if (effect >= ATTACK_BREAK && effect <= WARD_BREAK)
 +    snprintf(text, room, "Enemies hit lose %d %% of their %s for %d turns.", CHANGE, stats[effect - ATTACK_BREAK], STAT_TURNS);
@@ -6748,7 +7106,7 @@ index 0000000..739af44
 +  int can = known(band);
 +  if (can) {
 +    uint8_t bits[MOST_EFFECTS];
-+    static char notes[MOST_EFFECTS][100];
++    static char notes[MOST_EFFECTS][140];
 +    out->name = bands[band].name, out->points = points[band], out->slots = slots_of(&bands[band]), out->used = count_of(worn[band]);
 +    out->count = list_brought(band, bits);
 +    for (int n = 0; n < out->count; n++) {
@@ -6757,8 +7115,8 @@ index 0000000..739af44
 +      int state = worn[band] & bit ? EFFECT_WORN : learned[band] & bit ? (out->used < out->slots ? EFFECT_LEARNED : EFFECT_NO_SLOT) : cost > points[band] && !bonus ? EFFECT_NO_POINTS : EFFECT_NEW;
 +      static char label[48];
 +      int place = effect == CHOICE ? drawn_of(band) : -1;
-+      if (place >= 0) snprintf(label, sizeof label, "%s: %s", drawn[place].label, drawn[place].outcomes[chosen[band]]);
-+      out->effect[n] = (MemberEffect){place >= 0 ? label : effects[effect].label, note_of(effect, notes[n], sizeof notes[n]), cost, state};
++      if (place >= 0) snprintf(label, sizeof label, "%s: %s", skill_tree_word(drawn[place].label), skill_tree_word(drawn[place].outcomes[chosen[band]]));
++      out->effect[n] = (MemberEffect){place >= 0 ? label : label_of(effect), note_of(effect, notes[n], sizeof notes[n]), cost, state};
 +    }
 +  }
 +  pthread_mutex_unlock(&lock);
@@ -6815,7 +7173,8 @@ index 0000000..739af44
 +    uint32_t at = records + i * BAND_BYTES;
 +    Band *band = &bands[i];
 +    memset(band, 0, sizeof *band);
-+    for (int n = 0; n < NAME_LETTERS - 1 && rd8(at + BAND_NAME + (uint32_t)n); n++) band->name[n] = (char)rd8(at + BAND_NAME + (uint32_t)n);
++    uint32_t name = at + (translated() < 0 ? BAND_NAME : BAND_NAME_FRENCH);  // Where the translations go.
++    for (int n = 0; n < NAME_LETTERS - 1 && rd8(name + (uint32_t)n); n++) band->name[n] = (char)rd8(name + (uint32_t)n);
 +    band->members = (int)rd8(at + BAND_MEMBERS);
 +    if (band->members > MOST_MEMBERS) band->members = MOST_MEMBERS;
 +    for (int m = 0; m < band->members; m++) band->who[m] = (uint8_t)rd8(at + BAND_WHO + (uint32_t)m);
@@ -7097,13 +7456,14 @@ index 0000000..739af44
 +// The name of the Band has just been written as the message of the battle: it says so there.
 +void skill_tree_named(uint32_t battle) {
 +  enum { MESSAGE = 0x1d4c, MOST_MESSAGE = 255 };
-+  static const char note[] = "  (No MP!)";
++  const char *note = skill_tree_word("  (No MP!)");
++  uint32_t size = (uint32_t)strlen(note) + 1;
 +  uint32_t length = 0;
 +  if (!free_now) return;
 +  free_now = 0;
 +  while (length < MOST_MESSAGE && rd8(battle + MESSAGE + length)) length++;
-+  if (length + sizeof note > MOST_MESSAGE) return;
-+  for (uint32_t i = 0; i < sizeof note; i++) wr8(battle + MESSAGE + length + i, (uint8_t)note[i]);
++  if (length + size > MOST_MESSAGE) return;
++  for (uint32_t i = 0; i < size; i++) wr8(battle + MESSAGE + length + i, (uint8_t)note[i]);
 +}
 +
 +static void forget_darkness(void);
@@ -7362,10 +7722,10 @@ index 0000000..739af44
 +}
 diff --git a/recomp/runtime/skill_tree.h b/recomp/runtime/skill_tree.h
 new file mode 100644
-index 0000000..d2d635b
+index 0000000..1e98010
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.h
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,44 @@
 +// Effects of the Bands: see skill_tree.c.
 +// The game's thread changes the battle; the window's and the drawing thread ask and buy.
 +#pragma once
@@ -7377,6 +7737,7 @@ index 0000000..d2d635b
 +enum { MOST_EFFECTS = 31 };
 +typedef struct { const char *label, *note; int cost, state; } MemberEffect;
 +typedef struct { const char *name; int points, slots, used, count; MemberEffect effect[MOST_EFFECTS]; } Effects;
++const char *skill_tree_word(const char *english);  // One of the words of their page, in the language of the game.
 +int skill_tree_effects(int band, Effects *out);  // 0 if there are none.
 +int skill_tree_effect_press(int band, int n);  // Pays for it, puts it on or takes it off. Whether it could.
 +int skill_tree_effect_turn(int band, int n, int way);  // Another outcome for the one that chooses it. Whether it is that one.
@@ -7409,6 +7770,118 @@ index 0000000..d2d635b
 +int skill_tree_astra(uint32_t who);  // An ailment that is no status (Slow, Stop, Doom, Sap) is next: whether Astra keeps it off.
 +uint32_t skill_tree_status(uint32_t who);  // The statuses that wait are given now: which ones are left.
 +uint32_t skill_tree_momentum(uint32_t actor, uint32_t speed);  // As a Band ends, for each member's next turn.
+diff --git a/recomp/runtime/skill_tree_texts.h b/recomp/runtime/skill_tree_texts.h
+new file mode 100644
+index 0000000..8f02b35
+--- /dev/null
++++ b/recomp/runtime/skill_tree_texts.h
+@@ -0,0 +1,106 @@
++// The effects of the Bands in Spanish and Portuguese, in Windows-1252, with the words of the translations of the game (Band = Combo, MP = PM).
++// Used by skill_tree.c.
++static const struct { const char *label, *note; } effects_translated[2][EFFECTS] = {
++ {
++  [MP_GAMBLE] = {"PM al azar", "50 % de probabilidad de que el Combo no cueste PM."},
++  [MP_SAVE] = {"Ahorro de PM", "El Combo cuesta un 20 % menos de PM."},
++  [QUICKCAST] = {"Carga r\341pida", "El Combo tarda un 25 % menos en cargarse."},
++  [CHOICE] = {"Maestr\355a", "75 % de probabilidad de este resultado. Izquierda y derecha: otro."},
++  [HEALING_UP] = {"M\341s curaci\363n", "El Combo cura un 10 % m\341s."},
++  [DARKNESS] = {"Oscuridad", "%d %% m\341s de da\361o, pero los miembros pierden el %d %% de sus PV m\341ximos."},
++  [FULL_POWER] = {"Plena forma", "20 % m\341s de da\361o si todos los miembros tienen los PV al m\341ximo."},
++  [LAST_STAND] = {"\332ltimo esfuerzo", "20 % m\341s de da\361o si un miembro est\341 en estado cr\355tico."},
++  [OUTNUMBERED] = {"En minor\355a", "10 % m\341s de da\361o si hay dos enemigos o m\341s."},
++  [STAGGER] = {"Aturdir", "Cada golpe retrasa el turno del enemigo."},
++  [TREASURE_UP] = {"M\341s bot\355n", "Los enemigos golpeados sueltan objetos el triple de veces."},
++  [RARE_UP] = {"M\341s bot\355n raro", "Los enemigos golpeados sueltan su objeto m\341s raro el triple de veces."},
++  [ATTACK_BREAK] = {"Romper Ataque", "Los enemigos golpeados pierden un %d %% de %s durante %d turnos."},
++  [ATTACK_UP] = {"M\341s Ataque", "Todos los aliados ganan un %d %% de %s durante %d turnos."},
++  [DEFENSE_BREAK] = {"Romper Defensa", 0},
++  [DEFENSE_UP] = {"M\341s Defensa", 0},
++  [MAGIC_BREAK] = {"Romper Magia", 0},
++  [MAGIC_UP] = {"M\341s Magia", 0},
++  [WARD_BREAK] = {"Romper Def. m\341gica", 0},
++  [WARD_UP] = {"M\341s Def. m\341gica", 0},
++  [BULWARK] = {"Baluarte", "Quien cubre y su aliado ganan un %d %% de ambas Defensas durante %d turnos."},
++  [CRITICAL_UP] = {"M\341s cr\355ticos", 0},
++  [ENFIRE] = {"Campo de fuego", "Fuego un 25 % m\341s fuerte hasta acabar el combate, tambi\351n el del enemigo."},
++  [ENBLIZZARD] = {"Campo de hielo", "Hielo un 25 % m\341s fuerte hasta acabar el combate, tambi\351n el del enemigo."},
++  [ENTHUNDER] = {"Campo de rayo", "Rayo un 25 % m\341s fuerte hasta acabar el combate, tambi\351n el del enemigo."},
++  [ENLIGHT] = {"Campo sagrado", "Sagrado un 25 % m\341s fuerte hasta acabar el combate, tambi\351n el del enemigo."},
++  [ASTRA] = {"Astra", "Evita el pr\363ximo estado alterado de cada aliado, durante 2 turnos como mucho."},
++  [BRACE] = {"En guardia", "Los miembros reciben un %d %% menos de da\361o mientras se carga el Combo."},
++  [HIT_WEAKNESS] = {"Punto d\351bil", "20 % m\341s de da\361o a los d\351biles al elemento del ataque."},
++  [FEMALE_POWER] = {"Poder femenino", "10 % m\341s de da\361o por cada mujer en pie en el grupo, pero 20 % m\341s de PM."},
++  [ADRENALINE] = {"Adrenalina", "Sin tiempo de carga si un miembro est\341 en estado cr\355tico al elegirlo."},
++ },
++ {
++  [MP_GAMBLE] = {"PM ao acaso", "50 % de chance de o Combo n\343o custar PM."},
++  [MP_SAVE] = {"Economia de PM", "O Combo custa 20 % menos PM."},
++  [QUICKCAST] = {"Carga r\341pida", "O Combo leva 25 % menos tempo para carregar."},
++  [CHOICE] = {"Maestria", "75 % de chance deste resultado. Esquerda e direita: outro."},
++  [HEALING_UP] = {"Mais cura", "O Combo cura 10 % mais."},
++  [DARKNESS] = {"Escurid\343o", "%d %% mais dano, mas os membros perdem %d %% dos PV m\341ximos."},
++  [FULL_POWER] = {"Plena forma", "20 % mais dano se todos os membros estiverem com os PV cheios."},
++  [LAST_STAND] = {"\332ltimo esfor\347o", "20 % mais dano se um membro estiver em estado cr\355tico."},
++  [OUTNUMBERED] = {"Em minoria", "10 % mais dano se houver dois inimigos ou mais."},
++  [STAGGER] = {"Atordoar", "Cada golpe atrasa o turno do inimigo."},
++  [TREASURE_UP] = {"Mais itens", "Os inimigos atingidos deixam itens tr\352s vezes mais."},
++  [RARE_UP] = {"Mais itens raros", "Os inimigos atingidos deixam seu item mais raro tr\352s vezes mais."},
++  [ATTACK_BREAK] = {"Quebrar Ataque", "Os inimigos atingidos perdem %d %% de %s por %d turnos."},
++  [ATTACK_UP] = {"Mais Ataque", "Todos os aliados ganham %d %% de %s por %d turnos."},
++  [DEFENSE_BREAK] = {"Quebrar Defesa", 0},
++  [DEFENSE_UP] = {"Mais Defesa", 0},
++  [MAGIC_BREAK] = {"Quebrar Magia", 0},
++  [MAGIC_UP] = {"Mais Magia", 0},
++  [WARD_BREAK] = {"Quebrar Def. m\341gica", 0},
++  [WARD_UP] = {"Mais Def. m\341gica", 0},
++  [BULWARK] = {"Baluarte", "Quem cobre e seu aliado ganham %d %% de ambas as Defesas por %d turnos."},
++  [CRITICAL_UP] = {"Mais cr\355ticos", 0},
++  [ENFIRE] = {"Campo de fogo", "Fogo 25 % mais forte at\351 o fim da batalha, tamb\351m o dos inimigos."},
++  [ENBLIZZARD] = {"Campo de gelo", "Gelo 25 % mais forte at\351 o fim da batalha, tamb\351m o dos inimigos."},
++  [ENTHUNDER] = {"Campo de raio", "Raio 25 % mais forte at\351 o fim da batalha, tamb\351m o dos inimigos."},
++  [ENLIGHT] = {"Campo sagrado", "Sagrado 25 % mais forte at\351 o fim da batalha, tamb\351m o dos inimigos."},
++  [ASTRA] = {"Astra", "Evita o pr\363ximo estado alterado de cada aliado, por at\351 2 turnos."},
++  [BRACE] = {"Em guarda", "Os membros recebem %d %% menos dano enquanto o Combo carrega."},
++  [HIT_WEAKNESS] = {"Ponto fraco", "20 % mais dano aos fracos ao elemento do ataque."},
++  [FEMALE_POWER] = {"Poder feminino", "10 % mais dano por cada mulher de p\351 no grupo, mas 20 % mais PM."},
++  [ADRENALINE] = {"Adrenalina", "Sem tempo de carga se um membro estiver em estado cr\355tico ao escolh\352-lo."},
++ },
++};
++static const char *const stats_translated[2][5] = {{"Ataque", "Defensa", "poder m\341gico", "Defensa m\341gica", "probabilidad de cr\355tico"},
++                                                   {"Ataque", "Defesa", "poder m\341gico", "Defesa m\341gica", "chance de cr\355tico"}};
++static const struct { const char *english, *translated[2]; } words_translated[] = {
++  {"Choreography", {"Coreograf\355a", "Coreografia"}},
++  {"Mastery", {"Maestr\355a", "Maestria"}},
++  {"Strike", {"Golpe", "Golpe"}},
++  {"Heal", {"Curar", "Curar"}},
++  {"Fira", {"Piro+", "Fogo+"}},
++  {"Thundara", {"Electro+", "Raio+"}},
++  {"Blizzara", {"Hielo+", "Gelo+"}},
++  {"Sacrifice", {"Sacrificio", "Sacrif\355cio"}},
++  {"Ailments", {"Estados alterados", "Estados alterados"}},
++  {"Damage", {"Da\361o", "Dano"}},
++  {"Fireburst", {"Explosi\363n \355gnea", "Explos\343o \355gnea"}},
++  {"Comet", {"Cometa", "Cometa"}},
++  {"Firaga", {"Piro++", "Fogo++"}},
++  {"Thundaga", {"Electro++", "Raio++"}},
++  {"Blizzaga", {"Hielo++", "Gelo++"}},
++  {"Holy, Flare", {"Sanctus, Fulgor", "Sagrado, Clar\343o"}},
++  {"Fire", {"Piro", "Fogo"}},
++  {"Blizzard", {"Hielo", "Gelo"}},
++  {"Thunder", {"Electro", "Raio"}},
++  {"Strongest", {"El m\341s fuerte", "O mais forte"}},
++  {"Meteor", {"Meteo", "Meteoro"}},
++  {"  (No MP!)", {"  (\241Sin PM!)", "  (Sem PM!)"}},
++  {"Points: %d   In use: %d of %d", {"Puntos: %d   En uso: %d de %d", "Pontos: %d   Em uso: %d de %d"}},
++  {"Cost: %d", {"Coste: %d", "Custo: %d"}},
++  {"In use", {"En uso", "Em uso"}},
++  {"Learned", {"Aprendido", "Aprendido"}},
++  {"A: Take it off.", {"A: Quitarlo.", "A: Tirar."}},
++  {"A: Use it.", {"A: Usarlo.", "A: Usar."}},
++  {"A: Learn it.", {"A: Aprenderlo.", "A: Aprender."}},
++  {"Not enough points.", {"Faltan puntos.", "Faltam pontos."}},
++  {"Take off another first.", {"Quita otro antes.", "Tire outro antes."}},
++  {"B: Close", {"B: Cerrar", "B: Fechar"}},
++};
 diff --git a/recomp/runtime/spanish.c b/recomp/runtime/spanish.c
 new file mode 100644
 index 0000000..734b758

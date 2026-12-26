@@ -13,13 +13,14 @@ It plays the whole game, the DLC tales included, with sound and saving, and adds
 - **Music player** with the game's 59 tracks.
 - **Built in**: faster walking, a Quicksave that stays after loading, party changes on the Falcon, status in the
   party setup, the two hidden Bands can be learned, auto battle with Minus, saved games can be erased with Minus, Ceodore's
-  Challenge Dungeon restored, and no opening logos.
+  Challenge Dungeon restored, no opening logos, a fix so that Cover stays after a Band, music that goes on after a battle,
+  a way back to the Blue Planet in The Crystals Part 2, and a new Challenge Dungeon for The Crystals Part 3 made from
+  unused maps, with five bosses from other Final Fantasies at its end.
+- **Equip screen**: Remove All, and Optimize for a stat or for Magic Defense (up and down change it).
 - **Optional mods** (on or off in the launcher or F1): an ATB rebalance, time stops while you choose (CTB), full EXP
-  for everyone, a fix so that Cover stays after a Band, Piercing Sight, Analyze, Bluff and Payback Wave work on bosses,
-  Pressure and Illusions on all enemies, party setup with Minus and before Challenge Dungeons, Optimize takes everything
-  off, a minimap with the chest count, music that goes on after a battle, a way back to the Blue Planet in The Crystals
-  Part 2, a new Challenge Dungeon for The Crystals Part 3 made from unused maps, with five bosses from other Final
-  Fantasies at its end, and descriptions that say what Bands, commands and spells really do.
+  for everyone, Piercing Sight, Analyze, Bluff and Payback Wave work on bosses,
+  Pressure and Illusions on all enemies, party setup with Minus and before Challenge Dungeons,
+  a minimap with the chest count, a "!" when there is a Band to discover with your party, music in silent maps, and descriptions that say what Bands, commands and spells really do.
 - **Spanish and Portuguese (Brazil)** translations, downloaded when you choose the language
   ([ff4tay-translations](https://github.com/ff4tay-pixel/ff4tay-translations)).
 
@@ -106,7 +107,7 @@ them are welcome.
 | `tools/` | making the game from a WAD (`from_wad.py`), the hooks of the mods (`apply_hooks.py`), packaging, the Challenge Dungeon of The Crystals, picture and text tools |
 | `mods/` | description texts of the mods (Bands, commands, spells) |
 | `config/WF4E/` | the map of the game's functions and data (for [decomp-toolkit](https://github.com/encounter/decomp-toolkit)) |
-| `textures/` | sharper letters for the game's font |
+| `textures/` | sharper letters for the game's font, and smooth corners for its windows |
 
 ## License
 

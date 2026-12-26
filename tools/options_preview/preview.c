@@ -26,7 +26,7 @@ const char*input_attachment_name(Attachment a){(void)a;return "";} int input_att
 void input_board_enable(int e){(void)e;} void input_connect(int p,int c){(void)p;(void)c;} void input_attach(int p,Attachment a){(void)p;(void)a;} void input_attach_motionplus(int p,int a){(void)p;(void)a;}
 void mods_play(int e){printf("sound %d\n",e);}
 static int track=3; void mods_music(int t){track=t==-2?3:t;printf("music %d\n",t);} int mods_music_playing(void){return track;}
-int mods_hidden_bands(void){return 1;} static int often=1; int mods_encounters(void){return often;} void mods_choose_encounters(int h){often=h;}
+int mods_hidden_bands(void){return 1;} const char*mods_translation(void){return getenv("TRANSLATION");} static int often=1; int mods_encounters(void){return often;} void mods_choose_encounters(int h){often=h;}
 void mods_set(const char*m,int o){printf("live %s %d\n",m,o);}
 int gx_scale_numerator=3, gx_scale_denominator=1; static int f=5,s=120,v=50;
 int gx_pixel_filter(void){return f;} void gx_choose_pixel_filter(int x){f=x;} int gx_saturation(void){return s;} void gx_choose_saturation(int x){s=x;}
@@ -50,5 +50,5 @@ int main(int c,char**a){(void)c;uint8_t*o=tga(a[1],512,4),*h=tga(a[2],2048,1),*m
  if(!options_screen_picture(W,H,&p))return 1;
  {char n[32],q[600];int k;while((k=bestiary_picture_wanted(n,32))>=0){for(char*z=n;*z;z++)if(*z=='/')*z='_';snprintf(q,600,"%s/%s",a[7],n);FILE*i=fopen(q,"rb");static uint8_t d[1<<20];size_t l=i?fread(d,1,sizeof d,i):0;if(i)fclose(i);printf("picture %s %d\n",n,(int)l);bestiary_picture_give(k,l?d:0,l);options_screen_picture(W,H,&p);}}
  uint32_t*s=calloc(W*H,4);for(int i=0;i<W*H;i++)s[i]=0xff304030;
- for(int r=0;r<2;r++)for(int y=p.rows[r][0];y<p.rows[r][1];y++)memcpy(s+(p.y+y)*W+p.x,p.pixels+y*p.width,p.width*4);
+ printf("pieces %d\n",p.piece_count);for(int r=0;r<p.piece_count;r++){const short*q=p.pieces[r];for(int y=q[1];y<q[3];y++)memcpy(s+(p.y+y)*W+p.x+q[0],p.pixels+y*p.width+q[0],(q[2]-q[0])*4);}
  FILE*f=fopen(a[5],"wb");fprintf(f,"P6\n%d %d\n255\n",W,H);for(int i=0;i<W*H;i++)fwrite(s+i,1,3,f);fclose(f);return 0;}

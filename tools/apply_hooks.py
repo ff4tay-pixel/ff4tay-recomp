@@ -412,6 +412,119 @@ PATCHES[0x800468D0] = ('L_800469a4:;', 'L_800469a4:; cpu.r[7] = crystals_return_
 PATCHES[0x80054A74] += ('skill_tree_load(cpu.r[4]);', 'skill_tree_load(cpu.r[4]); crystals_return_load(rd32(cpu.r[3]), cpu.r[4]);', 'void crystals_return_load(uint32_t, uint32_t);')
 # 0x8006BA94: the map that each ship of the world map leads to, as they are read (r28 + 0x1648 = which one).
 PATCHES[0x8006B940] = ('wr32((cpu.r[28] + 5724), cpu.r[0]);', 'wr32((cpu.r[28] + 5724), crystals_return_ship(rd32(cpu.r[28] + 5704), cpu.r[0]));', 'uint32_t crystals_return_ship(uint32_t, uint32_t);')
+# The Equip screen (runtime/equip_menu.c). 0x8004E7A8 moves it: r29 = the menu, r30 = the character. Three options instead of two, and Y.
+PATCHES[0x8004E7A8] = (
+    'L_8004e888:;', 'L_8004e888:; if (equip_mode_turned(cpu.r[29])) { cpu.r[3] = rd32(cpu.r[29]) + 0x1de08, cpu.r[4] = 0; f_80066b74(); }', 'int equip_mode_turned(uint32_t);',
+    'cpu.r[0] = cpu.r[0] ^ 0x1u;', 'cpu.r[0] = equip_cursor(rd32(cpu.r[29]), cpu.r[0]);', 'uint32_t equip_cursor(uint32_t, uint32_t);',
+    'cpu.lr = 0x8004e8ecu; f_8005ea6c();', 'equip_accepted(cpu.r[29]); cpu.lr = 0x8004e8ecu; f_8005ea6c(); if (!cpu.r[3] && equip_wanted()) equip_better(cpu.r[29], cpu.r[30]);',
+    '''void equip_accepted(uint32_t); int equip_wanted(void); void equip_look(uint32_t, uint32_t); void equip_offer(uint32_t); uint32_t equip_choice(void);
+void equip_look_hands(uint32_t, uint32_t, uint32_t); void equip_offer_hands(uint32_t, uint32_t); uint32_t equip_choice_hands(int);
+// 0x80060BC4: can this character wear it there, with what the other hand has? 0x80060EA8: the same, whatever the other has. 0x80060A04 puts
+// it on, 0x80060B24 takes off what is there, 0x800614C8 works out the stats.
+static uint32_t equip_can(void (*asks)(void), uint32_t menu, uint32_t item, uint32_t slot, uint32_t who) {
+  cpu.r[3] = menu, cpu.r[4] = item, cpu.r[5] = slot, cpu.r[6] = who;
+  asks();
+  return cpu.r[3];
+}
+static void equip_bare(uint32_t menu, uint32_t slot, uint32_t who) { cpu.r[3] = menu, cpu.r[4] = slot, cpu.r[5] = who; f_80060b24(); }
+static void equip_better(uint32_t menu, uint32_t who) {
+  uint32_t game = rd32(menu), record = game + 0x1844 + who * 0x26c, worn = record + 0x34, bag = game + 0x1b3d0;
+  uint32_t handed = rd32(record + 0x28), first = handed == 1 || handed == 3 ? 0 : 1, other = 1 - first, item, slot;  // As Optimize takes them.
+  uint32_t firsts[0x200], others[0x200], first_count = 0, other_count = 0;
+  equip_look_hands(game, rd32(worn + 4 * first), rd32(worn + 4 * other));
+  equip_bare(menu, first, who), equip_bare(menu, other, who);
+  for (item = 1; item < 0x200; item++) {
+    if ((int32_t)rd32(bag + 4 * item) <= 0) continue;
+    if (equip_can(f_80060ea8, menu, item, first, who)) firsts[first_count++] = item;
+    if (equip_can(f_80060ea8, menu, item, other, who)) others[other_count++] = item;
+  }
+  for (uint32_t i = 0; i < first_count; i++) {
+    if (!equip_can(f_80060bc4, menu, firsts[i], first, who)) continue;
+    equip_offer_hands(firsts[i], 0);
+    wr32(worn + 4 * first, firsts[i]);  // Only to ask: the bag doesn't change.
+    for (uint32_t n = 0; n < other_count; n++) {
+      if (others[n] == firsts[i] && (int32_t)rd32(bag + 4 * others[n]) < 2) continue;
+      if (equip_can(f_80060bc4, menu, others[n], other, who)) equip_offer_hands(firsts[i], others[n]);
+    }
+    wr32(worn + 4 * first, 0);
+  }
+  if ((item = equip_choice_hands(0))) equip_can(f_80060a04, menu, item, first, who);
+  if ((item = equip_choice_hands(1))) equip_can(f_80060a04, menu, item, other, who);
+  for (slot = 2; slot < 5; slot++) {
+    equip_look(game, rd32(worn + 4 * slot));
+    for (item = 1; item < 0x200; item++) if ((int32_t)rd32(bag + 4 * item) > 0 && equip_can(f_80060ea8, menu, item, slot, who)) equip_offer(item);
+    if ((item = equip_choice())) equip_can(f_80060a04, menu, item, slot, who);
+  }
+  cpu.r[3] = menu, cpu.r[4] = who, cpu.r[5] = menu + 0x510;
+  f_800614c8();
+  cpu.r[3] = 0;
+}''')
+# 0x80058EE4 draws it: r28 = the menu, r24 = the list of names at r1+0x18, r23 = which one, r22 = the width of the window (a third of it, from 0x80059040 on).
+# What the option does goes in the window at the bottom, empty until a slot is chosen.
+PATCHES[0x80058EE4] = (
+    'cpu.r[22] = cpu.r[3] + cpu.r[0];\nL_80059044:;', '''{
+  uint32_t window = cpu.r[22];
+  wr32(cpu.r[1] + 0x20, cpu.r[1] + 0x58);
+  equip_option_text(cpu.r[1] + 0x58);
+  for (uint32_t i = 0; i < 3; i++) { cpu.r[3] = rd32(cpu.r[28]) + 0x1de6c, cpu.r[4] = rd32(cpu.r[1] + 0x18 + 4 * i); f_800677b4(); equip_option_width(i, cpu.r[3]); }
+  cpu.r[22] = window;
+ }
+L_80059044:;''', 'void equip_option_text(uint32_t); void equip_option_width(uint32_t, uint32_t);',
+    'cpu.r[18] = cpu.r[0] - cpu.r[4];\ncpu.r[3] = cpu.r[3] + 0x20000u;\ncpu.r[4] = rd32((cpu.r[24] + 0));',
+    'cpu.r[18] = equip_option_x(cpu.r[23], cpu.r[30], cpu.r[22]);\ncpu.r[3] = cpu.r[3] + 0x20000u;\ncpu.r[4] = rd32((cpu.r[24] + 0));', 'uint32_t equip_option_x(uint32_t, uint32_t, uint32_t);',
+    'cpu.cr[0] = cr_compare((int32_t)cpu.r[3], 1);\n if (!cr_bit(2)) { goto L_800590d4; }', ' if (!cpu.r[3]) { goto L_800590d4; }', '',
+    'cpu.cr[0] = cr_compare((int32_t)cpu.r[23], 2);', 'cpu.cr[0] = cr_compare((int32_t)cpu.r[23], 3);', '',
+    'L_80059868:;', '''L_80059868:;
+  cpu.r[1] -= 0x100, wr32(cpu.r[1], cpu.r[1] + 0x100);
+  if (equip_note(cpu.r[28], cpu.r[1] + 0x10)) {
+    f_8001932c();
+    cpu.r[5] = cpu.r[30] + (cpu.r[3] ? 21 : 16), cpu.r[6] = cpu.r[31] + 0x186, cpu.r[7] = 8, cpu.r[8] = 0xffffffffu;
+    cpu.r[3] = rd32(cpu.r[28]) + 0x1de6c, cpu.r[4] = cpu.r[1] + 0x10;
+    f_80067bd0();
+  }
+  cpu.r[1] += 0x100;''', 'int equip_note(uint32_t, uint32_t);')
+# 0x80058794 draws the Bands of a character: r23 = the menu, r22 and r29 = the x and the width of the window with the title, r26 = the y above it.
+# A "!" after the title if there is one to discover.
+PATCHES[0x80058794] = (
+    'cpu.lr = 0x8005893cu; f_80067a78(); }', '''cpu.lr = 0x8005893cu; f_80067a78(); }
+  if (mods_band_hint_menu(rd32(cpu.r[23]), rd32(cpu.r[23] + 0xc))) {
+    cpu.r[3] = rd32(cpu.r[23]), cpu.r[4] = 5;
+    f_8004074c();
+    cpu.r[4] = cpu.r[3], cpu.r[3] = rd32(cpu.r[23]) + 0x1de6c;
+    f_800677b4();
+    cpu.r[1] -= 0x20, wr32(cpu.r[1], cpu.r[1] + 0x20), wr32(cpu.r[1] + 0x10, 0x21000000u);
+    cpu.r[5] = cpu.r[22] + (cpu.r[29] + cpu.r[3]) / 2 + 8, cpu.r[6] = cpu.r[26] + 8, cpu.r[7] = 8, cpu.r[8] = 0xffff00ffu;
+    cpu.r[3] = rd32(cpu.r[23]) + 0x1de6c, cpu.r[4] = cpu.r[1] + 0x10;
+    f_80067f60();
+    cpu.r[1] += 0x20;
+  }''', 'uint32_t mods_band_hint_menu(uint32_t, uint32_t);')
+# 0x80084800 draws the list of Bands in battle: r30 = the battle, r31 and r21 = the x and the y of the window (rows of 29 from 10
+# on). At 0x80084A74 the names are drawn. The "!" goes after the name of the row where a Band is put together; if it's further down, at the foot.
+EVERYWHERE += ((
+    'L_80084a74:;\ncpu.r[4] = rd32((cpu.r[30] + 16016));', 'L_80084a74:;\nband_hint(cpu.r[30], cpu.r[31], cpu.r[21]);\ncpu.r[4] = rd32((cpu.r[30] + 16016));',
+    '''int mods_band_hint_battle(uint32_t);
+void f_80067f60(void);
+void f_800677b4(void);
+void f_8001931c(void);
+void f_8001932c(void);
+static void band_hint(uint32_t battle, uint32_t x, uint32_t y) {
+  int row = mods_band_hint_battle(battle);
+  if (row < 0) return;
+  uint32_t at = x + 16;
+  if (row < 5) {  // After the name of the row, text 46 of the language: where the game starts it, and how wide it is.
+    f_8001931c();
+    uint32_t language = cpu.r[3] & 0xff, name = rd32(rd32(battle + (!language ? 0xc : language == 3 ? 0x14 : 0x10)) + 0xb8);
+    f_8001932c();
+    at = x + (cpu.r[3] ? 67 : 48) + 10;
+    cpu.r[3] = rd32(battle) + 0x1de6c, cpu.r[4] = name;
+    if (name) f_800677b4(), at += cpu.r[3];
+  }
+  cpu.r[1] -= 0x20, wr32(cpu.r[1], cpu.r[1] + 0x20), wr32(cpu.r[1] + 0x10, 0x21000000u);
+  cpu.r[3] = rd32(battle) + 0x1de6c, cpu.r[4] = cpu.r[1] + 0x10, cpu.r[5] = at, cpu.r[6] = y + 10 + (row < 5 ? 29 * (uint32_t)row : 118), cpu.r[7] = 9, cpu.r[8] = 0xffff00ffu;
+  f_80067f60();
+  cpu.r[1] += 0x20;
+}'''),)
+everywhere.add(EVERYWHERE[-1][0])
 missing = dict(HOOKS)
 missing.update(PATCHES)
 for path in glob.glob(os.path.join(GENERATED, 'part*.c')) + glob.glob(os.path.join(GENERATED, 'cold*.c')):

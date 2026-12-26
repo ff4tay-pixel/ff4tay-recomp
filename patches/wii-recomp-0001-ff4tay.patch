@@ -3862,7 +3862,7 @@ index 0000000..1263a11
 +int minimap_picture(int width, int height, int x0, int y0, int x1, int y1, OptionsPicture *out);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..221f3d5
+index 0000000..2bd594d
 --- /dev/null
 +++ b/recomp/runtime/mods.c
 @@ -0,0 +1,1267 @@
@@ -4103,7 +4103,7 @@ index 0000000..221f3d5
 +  static const struct { uint32_t number; const char *english, *spanish, *portuguese; } names[] = {
 +    {173, "Advanced Options", "Opciones avanzadas", "Op\xe7\xf5" "es avan\xe7" "adas"},
 +    {174, "Graphics, sound, controls, mods...", "Gr\xe1" "ficos, sonido, controles, mods...", "Gr\xe1" "ficos, som, controles, mods..."},
-+    {239, "Bestiary & Bands", "Bestiario y Combos", "Besti\xe1rio e Combos"}};
++    {239, "Bestiary, Bands & Music", "Bestiario, Combos y M\xfasica", "Besti\xe1rio, Combos e M\xfasica"}};
 +  const char *word = mods_translation();
 +  if (!game) return;
 +  uint32_t count = rd32(game + TEXT_COUNT);
@@ -5268,10 +5268,10 @@ index 0000000..d51d851
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..cd9c592
+index 0000000..ffd6897
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,1237 @@
+@@ -0,0 +1,1241 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and Window Color.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -5511,7 +5511,7 @@ index 0000000..cd9c592
 +  pthread_mutex_unlock(&lock);
 +}
 +
-+enum { CATALOG_BESTIARY, CATALOG_BANDS, CATALOGS };
++enum { CATALOG_BESTIARY, CATALOG_BANDS, CATALOG_MUSIC, CATALOGS };
 +int options_screen_open_catalogs(void) {
 +  pthread_mutex_lock(&lock);
 +  int can = sheet && drawable && !shown;
@@ -5679,7 +5679,7 @@ index 0000000..cd9c592
 +  Band unused_band;
 +  int item = item_of_row();
 +  if (item >= 0) return (item == MODS && !mod_count) || (item == BESTIARY && !bestiary_tales()) || (item == BANDS && !band_list_rows());
-+  if (page == PAGE_CATALOGS) return row == CATALOG_BESTIARY ? !bestiary_tales() : !band_list_rows();
++  if (page == PAGE_CATALOGS) return row == CATALOG_BESTIARY ? !bestiary_tales() : row == CATALOG_BANDS && !band_list_rows();
 +  if (page == PAGE_BANDS) return !band_list_row(row, &unused_band);
 +  return page == PAGE_BESTIARY && !bestiary_row(row, &unused);
 +}
@@ -5699,10 +5699,10 @@ index 0000000..cd9c592
 +  else if (item == MODS) go_to(PAGE_GROUPS, 0);
 +  else if (item == BESTIARY) go_to(PAGE_TALES, bestiary_playing());
 +  else if (page == PAGE_CATALOGS && row == CATALOG_BESTIARY) go_to(PAGE_TALES, bestiary_playing());
-+  else if (page == PAGE_CATALOGS) go_to(PAGE_BANDS, 0);
++  else if (page == PAGE_CATALOGS && row == CATALOG_BANDS) go_to(PAGE_BANDS, 0);
 +  else if (item == BANDS) go_to(PAGE_BANDS, 0);
 +  else if (page == PAGE_BANDS) band = row, go_to(PAGE_BAND, 0);
-+  else if (item == MUSIC) go_to(PAGE_MUSIC, track_playing() < 0 ? 0 : track_playing());
++  else if (item == MUSIC || page == PAGE_CATALOGS) go_to(PAGE_MUSIC, track_playing() < 0 ? 0 : track_playing());
 +  else if (page == PAGE_MUSIC) mods_music(track_playing() == row ? MUSIC_NONE : tracks[row].number);
 +  else if (page == PAGE_TALES) tale = row, bestiary_show(tale), go_to(PAGE_BESTIARY, 0);
 +  else if (page == PAGE_BESTIARY) enemy = bestiary_first(row), go_to(PAGE_ENEMY, 0);
@@ -5735,7 +5735,10 @@ index 0000000..cd9c592
 +    else if ((button & (BUTTON_A | BUTTON_B | BUTTON_UP | BUTTON_DOWN)) || (across && !asks() && (!menu_of(page) || adjusts(item_of_row())))) mods_play(SOUND_MENU);
 +    if (button & BUTTON_B) {
 +      if (page == PAGE_OPTIONS || page == PAGE_CATALOGS || page == PAGE_EFFECTS || page == PAGE_ERASE) close_screen();
-+      else if (from_title && (page == PAGE_TALES || page == PAGE_BANDS)) go_to(PAGE_CATALOGS, page == PAGE_BANDS ? CATALOG_BANDS : CATALOG_BESTIARY);
++      else if (from_title && (page == PAGE_TALES || page == PAGE_BANDS || page == PAGE_MUSIC)) {
++        if (page == PAGE_MUSIC) mods_music(MUSIC_OF_GAME);
++        go_to(PAGE_CATALOGS, page == PAGE_BANDS ? CATALOG_BANDS : page == PAGE_MUSIC ? CATALOG_MUSIC : CATALOG_BESTIARY);
++      }
 +      else if (page == PAGE_MODS) go_to(PAGE_GROUPS, group);
 +      else if (page == PAGE_BESTIARY) go_to(PAGE_TALES, tale);
 +      else if (page == PAGE_BAND) go_to(PAGE_BANDS, band);
@@ -6045,17 +6048,18 @@ index 0000000..cd9c592
 +}
 +
 +static const char *draw_catalogs(Canvas *c) {
-+  static const char *const names[CATALOGS] = {"Bestiary", "Bands"};
-+  text_at(c, NOTE_X, PADDING + 2, "Bestiary & Bands", YELLOW);
++  static const char *const names[CATALOGS] = {"Bestiary", "Bands", "Music"};
++  text_at(c, NOTE_X, PADDING + 2, "Bestiary, Bands & Music", YELLOW);
 +  for (int i = 0; i < CATALOGS; i++) {
 +    float y = (float)(PADDING + (i + 1) * ROW) + 2;
 +    char text[64];
 +    if (i == CATALOG_BESTIARY) bestiary_count(text, sizeof text);
-+    else band_count_text(text, sizeof text);
++    else if (i == CATALOG_BANDS) band_count_text(text, sizeof text);
++    else snprintf(text, sizeof text, "%d tracks", TRACK_COUNT);
 +    text_at(c, NAME_X, y, names[i], WHITE);
 +    text_at(c, VALUE_X, y, text, WHITE);
 +  }
-+  return row == CATALOG_BESTIARY ? "The enemies of each tale." : "The Bands your characters have learned.";
++  return row == CATALOG_BESTIARY ? "The enemies of each tale." : row == CATALOG_BANDS ? "The Bands your characters have learned." : "The music of the game.";
 +}
 +
 +static int mod_waits(void) {
@@ -8869,6 +8873,154 @@ index 0000000..14b86dd
 +#include <stdint.h>
 +// The replacement for a texture, with its size and levels, or 0 for none. The caller frees it.
 +uint8_t *textures_replace(const uint8_t *rgba, unsigned format, unsigned *width, unsigned *height, unsigned *levels);
+diff --git a/recomp/runtime/title_menu.c b/recomp/runtime/title_menu.c
+new file mode 100644
+index 0000000..11a3118
+--- /dev/null
++++ b/recomp/runtime/title_menu.c
+@@ -0,0 +1,126 @@
++// The menu of the title screen. See title_menu.h.
++#include <math.h>
++#include <string.h>
++
++#include "cpu.h"
++#include "mods.h"
++#include "title_menu.h"
++
++// In the context of the game.
++enum { FRAMES = 0x34, STEP = 0x4e8, MARKED = 0x4f0, COUNT = 0x564, IDS = 0x57c, TALE_LIST = 0x15c4, TALE_COUNT = 0x15c8, QUEUE = 0x20000 - 0x2194 };
++enum { STEP_PRESS = 0, STEP_NOTHING = 2, STEP_MESSAGE = 7, STEP_OTHER_MESSAGE = 0xc };  // Those of 0x80041294 without the menu.
++enum { WIDE_SCREEN = 0x802b0d40 - 0x76d4, LANGUAGE_NOW = 0x802b0d40 - 0x76cb, FRENCH = 3 };
++enum { LOAD_GAME = 1, QUICKLOAD = 2, CATALOGS = 3, HOW_TO_PLAY = 5, ADVANCED = 7, SELECT_STORY = 8 };
++
++// In the game's units: the screen is 480 high.
++enum { LAYER = 2, ROW = 28, ROWS_TOP = 236, ROWS_BOTTOM = 406, LINE_Y = 412, HINT_Y = 420, FOOT = 476, LOGO_TOP = 8, HAND_LEFT = 36, HAND_DOWN = 0 };
++enum { BAND_LEFT = 46, BAND_RIGHT = 24, BAND_FADE = 90, BAND_UP = 3, LINE_HALF = 260, SNAP_FRAMES = 30 };
++#define LOGO_SCALE 1.35f  // Of its own size; the game draws it at 2.
++#define OPEN_FRAMES 26.0f
++#define MENU_FROM 0.8f  // Of the way: the entries come once the logo is out of their place.
++enum { WHITE = 0xffffff, VIOLET = 0x6a4a9c, BLUE = 0x7fbbe6, INK = 0x3c3850, HINT_INK = 0x5a5470, DISABLED = 0xb4b4bc };
++enum { STACK_TEXT = 0x48, MOST_TEXT = 0xd0, STACK_NAMES = 0x18 };  // In the frame of 0x80041294.
++
++static float opened, band;  // 0 to 1, and the row it's at.
++static uint32_t frame_before;
++
++static float smooth(float t) { return t * t * (3 - 2 * t); }
++
++static uint32_t mix(uint32_t from, uint32_t to, float t) {  // 0xRRGGBB, and gives 0xRRGGBBFF.
++  uint32_t color = 0;
++  if (t < 0) t = 0;
++  if (t > 1) t = 1;
++  for (int shift = 16; shift >= 0; shift -= 8) {
++    float a = (float)(from >> shift & 255), b = (float)(to >> shift & 255);
++    color = color << 8 | (uint32_t)(a + (b - a) * t + 0.5f);
++  }
++  return color << 8 | 0xff;
++}
++
++static int has_menu(uint32_t context) {
++  uint32_t step = rd32(context + STEP);
++  return step != STEP_PRESS && step != STEP_NOTHING && step != STEP_MESSAGE && step != STEP_OTHER_MESSAGE;
++}
++
++void title_menu_logo(uint32_t context) {
++  uint32_t now = rd32(context + FRAMES), passed = now - frame_before, step = rd32(context + STEP);
++  float marked = (float)rd32(context + MARKED), wanted = has_menu(context) ? 1 : step == STEP_PRESS ? 0 : opened;
++  frame_before = now;
++  if (passed > SNAP_FRAMES) opened = wanted, band = marked;  // Back from another screen: there's nothing to move from.
++  else {
++    float by = (float)passed / OPEN_FRAMES;
++    opened = opened < wanted ? fminf(opened + by, wanted) : fmaxf(opened - by, wanted);
++    for (uint32_t i = 0; i < passed; i++) band += (marked - band) * 0.35f;
++    if (fabsf(marked - band) < 0.02f) band = marked;
++  }
++  float t = smooth(opened), width = (float)cpu.r[7], height = (float)cpu.r[8], scale = 1 + (LOGO_SCALE / 2 - 1) * t;
++  float middle = (float)(int32_t)cpu.r[5] + width / 2, top = (float)(int32_t)cpu.r[6];
++  cpu.r[5] = (uint32_t)(int32_t)lroundf(middle - width * scale / 2);
++  cpu.r[6] = (uint32_t)(int32_t)lroundf(top + (LOGO_TOP - top) * t);
++  cpu.r[7] = (uint32_t)lroundf(width * scale), cpu.r[8] = (uint32_t)lroundf(height * scale);
++}
++
++uint32_t title_menu_foot(uint32_t bottom) { return (uint32_t)lroundf((float)bottom + (FOOT - (float)bottom) * smooth(opened)); }
++
++static const char *hint_of(uint32_t id) {
++  static const struct { uint32_t id; const char *english, *french, *spanish, *portuguese; } hints[] = {
++    {LOAD_GAME, "Continue from one of your saved games.", "Reprendre l'une de vos parties.", "Contin\xfa" "a una de tus partidas guardadas.", "Continue um dos seus jogos salvos."},
++    {QUICKLOAD, "Continue from your Quicksave.", "Reprendre la sauvegarde rapide.", "Contin\xfa" "a desde el guardado r\xe1pido.", "Continue do salvamento r\xe1pido."},
++    {SELECT_STORY, "Begin one of the tales.", "Commencer l'une des histoires.", "Empieza una de las historias.", "Comece uma das hist\xf3rias."},
++    {CATALOGS, "Enemies beaten, Bands learned and the music.", "Ennemis vaincus, Combos appris et musique.", "Enemigos vencidos, Combos aprendidos y m\xfasica.", "Inimigos vencidos, Combos aprendidos e m\xfasica."},
++    {HOW_TO_PLAY, "The basics of the game.", "Les bases du jeu.", "Lo b\xe1sico del juego.", "O b\xe1sico do jogo."},
++    {ADVANCED, "Graphics, sound, controls, mods...", "Graphismes, son, commandes, mods...", "Gr\xe1" "ficos, sonido, controles, mods...", "Gr\xe1" "ficos, som, controles, mods..."}};
++  const char *word = mods_translation();
++  for (size_t i = 0; i < sizeof hints / sizeof *hints; i++) {
++    if (hints[i].id == id) return word ? !strcmp(word, "spanish") ? hints[i].spanish : hints[i].portuguese : rd8(LANGUAGE_NOW) == FRENCH ? hints[i].french : hints[i].english;
++  }
++  return "";
++}
++
++// 0x800686E4 takes a color, and 0x80068860 those of its left and right sides.
++static uint32_t shape(uint32_t context, float x, float y, float width, int height, uint32_t left, uint32_t right) {
++  cpu.r[3] = context + QUEUE, cpu.r[4] = (uint32_t)(int32_t)lroundf(x), cpu.r[5] = (uint32_t)(int32_t)lroundf(y);
++  cpu.r[6] = (uint32_t)lroundf(width), cpu.r[7] = (uint32_t)height, cpu.r[8] = LAYER, cpu.r[9] = left, cpu.r[10] = right;
++  return left == right ? TITLE_CALL_RECTANGLE : TITLE_CALL_RAMP;
++}
++
++static uint32_t view(uint32_t context, uint32_t mode) { return cpu.r[3] = context + QUEUE, cpu.r[4] = mode, cpu.r[5] = LAYER, TITLE_CALL_VIEW; }
++
++uint32_t title_menu_call(uint32_t context, uint32_t stack, uint32_t widest, uint32_t n) {
++  enum { VIEW, BAND_L, BAND_M, BAND_R, LINE_L, LINE_R, HINT, HAND, ENTRIES };
++  uint32_t count = rd32(context + COUNT), marked = rd32(context + MARKED), screen = rd32(WIDE_SCREEN) ? 854 : 640;
++  float seen = (opened - MENU_FROM) / (1 - MENU_FROM);
++  if (seen <= 0) return TITLE_CALL_END;
++  uint32_t white = mix(WHITE, WHITE, 0), violet = mix(WHITE, VIOLET, seen), blue = mix(WHITE, BLUE, seen);
++  float middle = (float)screen / 2, x = floorf(middle - (float)widest / 2 + 8), top = floorf(ROWS_TOP + (ROWS_BOTTOM - ROWS_TOP - (float)(count * ROW)) / 2);
++  float band_y = top + band * ROW - BAND_UP, left = x - BAND_LEFT, right = x + (float)widest + BAND_RIGHT;
++  switch (n) {
++    case VIEW: return view(context, 2);
++    case BAND_L: return shape(context, left - BAND_FADE, band_y, BAND_FADE, ROW, white, violet);
++    case BAND_M: return shape(context, left, band_y, right - left, ROW, violet, violet);
++    case BAND_R: return shape(context, right, band_y, BAND_FADE, ROW, violet, white);
++    case LINE_L: return shape(context, middle - LINE_HALF, LINE_Y, LINE_HALF, 2, white, blue);
++    case LINE_R: return shape(context, middle, LINE_Y, LINE_HALF, 2, blue, white);
++    case HINT: {
++      const char *hint = marked < count ? hint_of(rd32(context + IDS + 4 * marked)) : "";
++      uint32_t at = stack + STACK_TEXT, i = 0;
++      for (; hint[i] && i < MOST_TEXT - 1; i++) wr8(at + i, (uint8_t)hint[i]);
++      wr8(at + i, 0);
++      cpu.r[3] = context + QUEUE, cpu.r[4] = at, cpu.r[5] = 0, cpu.r[6] = HINT_Y, cpu.r[7] = screen, cpu.r[8] = LAYER, cpu.r[9] = mix(WHITE, HINT_INK, seen);
++      return TITLE_CALL_CENTERED;
++    }
++    case HAND:
++      cpu.r[3] = context, cpu.r[4] = (uint32_t)(int32_t)(x - HAND_LEFT), cpu.r[5] = (uint32_t)(int32_t)lroundf(top + (float)marked * ROW + HAND_DOWN);
++      cpu.r[6] = LAYER, cpu.r[7] = 0, cpu.r[8] = (uint32_t)(seen * 255);
++      return TITLE_CALL_HAND;
++  }
++  uint32_t row = n - ENTRIES;
++  if (row == count) return view(context, 0);
++  if (row > count) return TITLE_CALL_END;
++  uint32_t id = rd32(context + IDS + 4 * row);
++  int no_tales = id == SELECT_STORY && (!rd32(context + TALE_LIST) || (int32_t)rd32(context + TALE_COUNT) <= 0);
++  uint32_t ink = mix(no_tales ? DISABLED : INK, WHITE, 1 - fabsf((float)row - band)) >> 8;  // White over the band.
++  cpu.r[3] = context + QUEUE, cpu.r[4] = rd32(stack + STACK_NAMES + 4 * id), cpu.r[5] = (uint32_t)(int32_t)x, cpu.r[6] = (uint32_t)(int32_t)(top + (float)(row * ROW));
++  cpu.r[7] = LAYER, cpu.r[8] = mix(WHITE, ink, seen);
++  return TITLE_CALL_TEXT;
++}
+diff --git a/recomp/runtime/title_menu.h b/recomp/runtime/title_menu.h
+new file mode 100644
+index 0000000..2660df9
+--- /dev/null
++++ b/recomp/runtime/title_menu.h
+@@ -0,0 +1,10 @@
++// The menu of the title screen without its window: the logo smaller and higher, the entries on the white background with a
++// band behind the one chosen, and a line about it at the foot. All of it goes in the game's own queue of drawings.
++#pragma once
++#include <stdint.h>
++// From 0x80041294. Of the logo: r5-r8 = x, y, width and height, which are changed here.
++void title_menu_logo(uint32_t context);
++// The call number n: its registers are set, and it returns which function is to be called, or 0 after the last.
++enum { TITLE_CALL_END, TITLE_CALL_VIEW, TITLE_CALL_RAMP, TITLE_CALL_RECTANGLE, TITLE_CALL_TEXT, TITLE_CALL_CENTERED, TITLE_CALL_HAND };
++uint32_t title_menu_call(uint32_t context, uint32_t stack, uint32_t widest, uint32_t n);
++uint32_t title_menu_foot(uint32_t bottom);  // Where the line of the copyright ends.
 diff --git a/recomp/runtime/window.c b/recomp/runtime/window.c
 index 0785f13..eabf7d7 100644
 --- a/recomp/runtime/window.c

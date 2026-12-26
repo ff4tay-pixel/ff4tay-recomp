@@ -266,6 +266,19 @@ PATCHES[0x80041294] = (NAME, 'cpu.r[0] = mods_shop_label(cpu.r[0]); ' + NAME, 'u
 # 0x800417C4: the width of the windows of the list of tales (r20), which leave room for the card of the one chosen.
 WIDTH = 'cpu.lr = 0x800417c4u; f_800197b4();'
 PATCHES[0x80041294] += (WIDTH, WIDTH + ' cpu.r[3] = mods_story_width(cpu.r[3]);', 'uint32_t mods_story_width(uint32_t);')
+# The menu of the title screen without its window (runtime/title_menu.c). 0x80042620: the logo is drawn. 0x80042AC0: the widest entry is
+# known (r14), and all of the menu is drawn here instead. 0x80042C64: where the copyright ends (r14).
+LOGO = 'cpu.lr = 0x80042624u; f_80068360();'
+ROWS = 'cpu.r[6] = cpu.r[0] * (uint32_t)(28);\ncpu.r[4] = cpu.r[14] + (uint32_t)(48);'
+FOOT = 'cpu.r[14] = cpu.r[19] + cpu.r[16];'
+PATCHES[0x80041294] += (LOGO, 'title_menu_logo(cpu.r[15]); ' + LOGO, 'void title_menu_logo(uint32_t);',
+                        ROWS, '''for (uint32_t n = 0, call; (call = title_menu_call(cpu.r[15], cpu.r[1], cpu.r[14], n)); n++) {
+  cpu.lr = 0x80042af4u;
+  if (call == 1) f_80068eac(); else if (call == 2) f_80068860(); else if (call == 3) f_800686e4(); else if (call == 4) f_80067f60(); else if (call == 5) f_80067a78(); else f_80014ad8();
+ }
+ if (1) { goto L_80042bcc; }
+''' + ROWS, 'uint32_t title_menu_call(uint32_t, uint32_t, uint32_t, uint32_t);',
+                        FOOT, 'cpu.r[14] = title_menu_foot(cpu.r[19] + cpu.r[16]);', 'uint32_t title_menu_foot(uint32_t);')
 # Ceodore's and Kain's tales in Select Story and no New Game. 0x80037838 and 0x80037840: the list of tales leaves out the numbers 0 and 7. 0x80033758: the title menu is made.
 # 0x80034338: a tale begins (r28), and the game looks for others to take data from, which New Game didn't do. 0x800347BC: it begins without
 # taking them; 0x8002E414 (object of the game, character, spell, 1) teaches a spell.

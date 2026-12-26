@@ -260,6 +260,72 @@ index 0000000..eb0a4d3
 +int band_list_known(void);
 +int band_list_row(int row, Band *out);  // Whether it's known; if not, out isn't touched.
 +int band_list_next(int row, int way);  // The next known from this row, around the list.
+diff --git a/recomp/runtime/battle_menu.c b/recomp/runtime/battle_menu.c
+new file mode 100644
+index 0000000..57a420c
+--- /dev/null
++++ b/recomp/runtime/battle_menu.c
+@@ -0,0 +1,32 @@
++// The windows of commands in a battle. See battle_menu.h.
++#include "battle_menu.h"
++#include "cpu.h"
++
++enum { WINDOW = 0xb04, BAND = 0x1cfc, TARGET = 0x1d34, FLAGS = 0x3ec0 };  // In the battle.
++enum { COVERED = 0x10000, ALLIES = 0x80000, CLOSING = 0x200000 };  // ALLIES: the game draws its own list of the party (0x800855B8), unless CLOSING.
++static int hidden(uint32_t battle) { return rd32(battle + TARGET) && !rd32(battle + BAND); }
++static int wide(void) { return rd32(cpu.r[13] - 0x76d4) != 0; }
++
++uint32_t battle_menu_window(uint32_t battle) { return hidden(battle) ? 0 : rd32(battle + WINDOW); }
++uint32_t battle_menu_flags(uint32_t battle) {
++  uint32_t flags = rd32(battle + FLAGS);
++  return hidden(battle) && (flags & (ALLIES | CLOSING)) != ALLIES ? flags & ~(uint32_t)COVERED : flags;
++}
++// The game begins at 313 (224 in 4:3) from the margin, less 152. The list of enemies begins at the margin.
++uint32_t battle_menu_saved(void) { return wide() ? 32 : 0; }
++uint32_t battle_menu_left(uint32_t was) { return was + 152 - (wide() ? 313 : 224); }
++uint32_t battle_menu_width(void) { return (wide() ? 322 : 230) - battle_menu_saved(); }
++
++enum { TEXT = 96, SIGN = TEXT - 19, HAND = SIGN - 34 };  // The arrow is 16 wide, and the hand 32.
++uint32_t battle_menu_text(uint32_t left) { return left + TEXT; }
++uint32_t battle_menu_sign(uint32_t left) { return left + SIGN; }
++uint32_t battle_menu_hand(uint32_t left) { return left + HAND; }
++
++uint32_t battle_menu_light(uint32_t battle, uint32_t left, uint32_t top, uint32_t n) {
++  enum { CURSOR = 0xce0, FIRST = 0xce4, SIDE_CURSOR = 0xce8, QUEUE = 0x20000 - 0x2194, FRAME = 5, MARK = 3, HIGH = 27, ROW = 29, LAYER = 9 };
++  if (n > 1) return 0;
++  uint32_t row = rd32(battle + WINDOW) == 2 ? rd32(battle + SIDE_CURSOR) : rd32(battle + CURSOR) - rd32(battle + FIRST);
++  cpu.r[3] = rd32(battle) + QUEUE, cpu.r[4] = left + FRAME, cpu.r[5] = top + 9 + ROW * row, cpu.r[6] = n ? MARK : battle_menu_width() - 2 * FRAME, cpu.r[7] = HIGH, cpu.r[8] = LAYER;
++  cpu.r[9] = n ? 0xffe070ffu : 0x9a96ff80u;  // Those of battle_turn.c, but it doesn't pulse.
++  return 1;
++}
+diff --git a/recomp/runtime/battle_menu.h b/recomp/runtime/battle_menu.h
+new file mode 100644
+index 0000000..e6b2eeb
+--- /dev/null
++++ b/recomp/runtime/battle_menu.h
+@@ -0,0 +1,22 @@
++// The windows of commands in a battle: in the place of the list of enemies instead of over the party's names, and out of the way while
++// a target is being chosen, so that both lists are seen. Those that had a window at the side (Band, Defend, Swap Rows) take the
++// place of the others in it.
++// The list of enemies is narrower, and the names of the party have that room, for the badges after them.
++#pragma once
++#include <stdint.h>
++// 0x800824A8: the window that is open (battle+0xB04), or 0, none, while a target is being chosen.
++uint32_t battle_menu_window(uint32_t battle);
++// 0x800799D4: battle+0x3EC0. With 0x10000 (magic, items, Bands) the game doesn't draw the two lists: it's taken out if that window is hidden.
++uint32_t battle_menu_flags(uint32_t battle);
++// How much narrower the list of enemies is (0x80091328), which is what the party's window (0x80090D20) begins before.
++uint32_t battle_menu_saved(void);
++// 0x8008291C, the window of commands: where it begins, from where the game would put it, and its width: those of the list of enemies.
++uint32_t battle_menu_left(uint32_t was);
++uint32_t battle_menu_width(void);
++// Where the names begin, all at the same place, near the middle; the arrow of those that the moon changes, before them; and the hand.
++uint32_t battle_menu_text(uint32_t left);
++uint32_t battle_menu_sign(uint32_t left);
++uint32_t battle_menu_hand(uint32_t left);
++// A band of light and a gold mark behind the one chosen. The rectangle number n, under the texts: its registers are set for 0x800686E4,
++// and it returns 0 after the last. top: that of the window.
++uint32_t battle_menu_light(uint32_t battle, uint32_t left, uint32_t top, uint32_t n);
 diff --git a/recomp/runtime/battle_turn.c b/recomp/runtime/battle_turn.c
 new file mode 100644
 index 0000000..3011286

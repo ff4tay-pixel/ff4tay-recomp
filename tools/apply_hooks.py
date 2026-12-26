@@ -408,6 +408,32 @@ ROW = 'cpu.r[21] = cpu.r[3] + (uint32_t)(10);'
 PATCHES[0x80090D20] += (ROW, ROW + '''
  for (uint32_t n = 0, call; (call = battle_turn_call(cpu.r[15], cpu.r[16], cpu.r[18], cpu.r[14], cpu.r[21], n)); n++) { if (call == 1) f_80068860(); else f_800686e4(); }''',
                         'uint32_t battle_turn_call(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t); void f_80068860(void); void f_800686e4(void);')
+# The windows of commands. 0x80082780: which one is drawn. 0x800799D4: are the lists of enemies and of the party? 0x80082A44: the
+# width.
+PATCHES[0x800824A8] = PATCHES.get(0x800824A8, ()) + ('L_80082780:;\ncpu.r[3] = rd32((cpu.r[28] + 2820));', 'L_80082780:;\ncpu.r[3] = battle_menu_window(cpu.r[28]);', 'uint32_t battle_menu_window(uint32_t);')
+PATCHES[0x80079828] = PATCHES.get(0x80079828, ()) + ('L_800799d4:;\ncpu.r[0] = rd32((cpu.r[31] + 16064));', 'L_800799d4:;\ncpu.r[0] = battle_menu_flags(cpu.r[31]);', 'uint32_t battle_menu_flags(uint32_t);')
+HAND, SIDE_HAND, NINE = 'cpu.r[4] = cpu.r[17] + (uint32_t)(-18);', 'cpu.r[4] = cpu.r[17] + (uint32_t)(-20);', '\ncpu.r[6] = (uint32_t)(9);'
+PATCHES[0x8008291C] = (
+    'cpu.r[16] = cpu.r[21] + (uint32_t)(58);', 'cpu.r[16] = battle_menu_width(); cpu.r[17] = battle_menu_left(cpu.r[17]);', 'uint32_t battle_menu_width(void); uint32_t battle_menu_left(uint32_t);',
+    # The light behind the one chosen.
+    'cpu.lr = 0x80082a7cu; f_800438ac(); }', 'cpu.lr = 0x80082a7cu; f_800438ac(); for (uint32_t n = 0; battle_menu_light(cpu.r[15], cpu.r[17], cpu.r[18], n); n++) f_800686e4(); }', 'uint32_t battle_menu_light(uint32_t, uint32_t, uint32_t, uint32_t); void f_800686e4(void);',
+    # The names, the arrow of a command that the moon changes and the hands (each has another for members with their own controller).
+    'cpu.r[19] = cpu.r[17] + (uint32_t)(16);', 'cpu.r[19] = battle_menu_text(cpu.r[17]);', 'uint32_t battle_menu_text(uint32_t); uint32_t battle_menu_sign(uint32_t); uint32_t battle_menu_hand(uint32_t);',
+    'cpu.r[24] = cpu.r[14] + (uint32_t)(-32);', 'cpu.r[24] = battle_menu_sign(cpu.r[17]);', '',
+    HAND + NINE + '\ncpu.r[8]', 'cpu.r[4] = battle_menu_hand(cpu.r[17]);' + NINE + '\ncpu.r[8]', '',
+    HAND + NINE + '\ncpu.r[7]', 'cpu.r[4] = battle_menu_hand(cpu.r[17]);' + NINE + '\ncpu.r[7]', '',
+    # With Band, Defend and Swap Rows (0xB04 = 2), the others are not drawn, nor their window. From there r17 is 16 before the names.
+    'cpu.r[23] = cpu.r[22] + (uint32_t)(3);', 'cpu.r[23] = cpu.r[22] + (uint32_t)(3); if (rd32(cpu.r[15] + 0xb04) == 2) goto L_80082c44;', '',
+    'cpu.r[17] = cpu.r[4] + (uint32_t)(-48);', 'uint32_t left = cpu.r[17]; cpu.r[17] = battle_menu_text(left) - 16;', '',
+    'if (1) { cpu.lr = 0x80082f2cu;', 'if (0) { cpu.lr = 0x80082f2cu;', '',
+    SIDE_HAND + NINE + '\ncpu.r[5] = cpu.r[18] + cpu.r[0];\ncpu.r[5]', 'cpu.r[4] = battle_menu_hand(left);' + NINE + '\ncpu.r[5] = cpu.r[18] + cpu.r[0];\ncpu.r[5]', '',
+    SIDE_HAND + NINE + '\ncpu.r[5] = cpu.r[18] + cpu.r[0];\ncpu.r[7]', 'cpu.r[4] = battle_menu_hand(left);' + NINE + '\ncpu.r[5] = cpu.r[18] + cpu.r[0];\ncpu.r[7]', '',
+    # The arrow back, at the left of the window and as low as the other.
+    'cpu.r[6] = cpu.r[17] + (uint32_t)(-4);\ncpu.r[7] = cpu.r[18] + (uint32_t)(82);', 'cpu.r[6] = left - 4;\ncpu.r[7] = cpu.r[18] + (uint32_t)(136);', '')
+SAVED = 'uint32_t battle_menu_saved(void);'
+PATCHES[0x80091328] = PATCHES.get(0x80091328, ()) + ('cpu.r[27] = rd32s((cpu.r[1] + 116));', 'cpu.r[27] = rd32s((cpu.r[1] + 116)) - battle_menu_saved();', SAVED)
+PATCHES[0x80090D20] += ('cpu.r[18] = cpu.r[3] + cpu.r[0];', 'cpu.r[18] = cpu.r[3] + cpu.r[0] - battle_menu_saved();', SAVED,  # The HP and the rest stay where they were.
+                        'cpu.r[0] = rd32s((cpu.r[1] + 132));\ncpu.r[22] = cpu.r[22] + cpu.r[0];', 'cpu.r[0] = rd32s((cpu.r[1] + 132)) + battle_menu_saved();\ncpu.r[22] = cpu.r[22] + cpu.r[0];', '')
 PATCHES[0x800438AC] = ('cpu.r[16] = cpu.r[4] | cpu.r[4];', 'cpu.r[16] = cpu.r[4] | cpu.r[4]; skill_tree_window(cpu.r[4], cpu.r[5], cpu.r[6], cpu.r[7]);', 'void skill_tree_window(uint32_t, uint32_t, uint32_t, uint32_t);')
 # The nodes of the skill trees go in each saved game. 0x80053AC0 fills a slot (r30), also for the quicksave, and 0x80054A74 reads it
 # (r4, once its sum is right). 0x80038014 (r5) and 0x8003845C (one for each tale) start a tale with the characters of other saved games.

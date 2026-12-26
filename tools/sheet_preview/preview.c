@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "cpu.h"
+#include "battle_menu.h"
 #include "battle_turn.h"
 #include "menu_sheet.h"
 
@@ -42,7 +43,8 @@ static void down(int x, int y, int w, int h, uint32_t top, uint32_t bottom, floa
 static int width_of(int letter) {
   int last = -1;
   for (int y = 0; y < CELL; y++) for (int x = 0; x < CELL; x++) if (letters[((letter / 21 * CELL + y) * SHEET + letter % 21 * CELL + x) * 4 + 3] > 64 && x > last) last = x;
-  return last < 0 ? 8 : last + 2;
+  if (last < 0) return 8;
+  return letter >= 16 && letter < 26 ? 12 : (last + 3) * 9 / 10 - 1;  // As 0x800140B4: 90 %, less 1, and 12 for the digits. The width of the font is a guess from its picture.
 }
 static int text_width(const char *text) {
   int width = 0;
@@ -56,9 +58,9 @@ static void text_at(int x, int y, const char *text, uint32_t color) {
   float ink[3] = {(float)(color >> 24), (float)(color >> 16 & 255), (float)(color >> 8 & 255)};
   for (; *text; text++) {
     int letter = (uint8_t)*text - FIRST, side = SHEET * DETAIL;
-    for (int py = 0; py < CELL * SCALE; py++) for (int px = 0; px < CELL * SCALE; px++) {
+    for (int py = 0; py < CELL * SCALE; py++) for (int px = 0; px < CELL * SCALE * 9 / 10; px++) {
       int sum = 0;
-      for (int i = 0; i < 4; i++) sum += sheet[((letter / 21 * CELL * DETAIL) + py * DETAIL / SCALE + i / 2) * side + letter % 21 * CELL * DETAIL + px * DETAIL / SCALE + i % 2];
+      for (int i = 0; i < 4; i++) sum += sheet[((letter / 21 * CELL * DETAIL) + py * DETAIL / SCALE + i / 2) * side + letter % 21 * CELL * DETAIL + px * 10 / 9 * DETAIL / SCALE + i % 2];
       dot(x * SCALE + px, y * SCALE + py, ink, (float)sum / 1020);
     }
     x += width_of(letter);
@@ -83,11 +85,35 @@ static void stats(uint32_t to, const int of[11]) {  // Those of the sheet, and t
   for (int i = 0; i < 11; i++) wr32(to + (uint32_t)at[i], (uint32_t)of[i]);
 }
 
+// The window of commands: PHASE=command, side or target, ROWS of them and HAND, the one chosen, from 0.
+static int party_texts;
+static void arrow(int x, int y, int to) {  // To the left (-1) or to the right.
+  for (int k = 0; k < 10; k++) { int half = (to < 0 ? k : 9 - k) * 7 / 10; down(x + k, y + 8 - half, 1, 2 * half + 1, 0xffffff, 0xffffff, 1); }
+}
+static void hand(int x, int y) { down(x + 4, y + 2, 14, 12, 0xf0f0f0, 0xc0c0c0, 1), down(x + 18, y + 3, 12, 5, 0xf8f8f8, 0xe0e0e0, 1); }  // Only its place.
+static void commands(uint32_t battle) {
+  const char *names[] = {"Attack", "White Magic", getenv("LONG") ? "Attaque pickpocket" : "Smash and Grab", "Throw", "Items"}, *others[] = {"Band", "Defend", "Swap Rows"}, *phase = getenv("PHASE");
+  int rows = getenv("ROWS") ? atoi(getenv("ROWS")) : 5, at = getenv("HAND") ? atoi(getenv("HAND")) : 0;
+  if (!phase) return;
+  wr32(battle + 0xb04, strcmp(phase, "side") ? 1 : 2), wr32(battle + 0x1d34, !strcmp(phase, "target")), wr32(battle + 0xce0, (uint32_t)at), wr32(battle + 0xce8, (uint32_t)at);
+  uint32_t open = battle_menu_window(battle);
+  if (!open) return;
+  uint32_t left = battle_menu_left(wide ? 56 + 313 - 152 : 16 + 224 - 152);
+  int width = (int)battle_menu_width(), text = (int)battle_menu_text(left);
+  window((int)left, 302, width, 160), text_count = party_texts;  // The enemies under it don't count as an overlap, and the party does.
+  for (uint32_t n = 0; battle_menu_light(battle, left, 302, n); n++) down((int)cpu.r[4], (int)cpu.r[5], (int)cpu.r[6], (int)cpu.r[7], cpu.r[9] >> 8, cpu.r[9] >> 8, (float)(cpu.r[9] & 255) / 255);
+  for (int i = 0; i < (open == 2 ? 3 : rows); i++) {
+    text_at(text, 312 + 29 * i, open == 2 ? others[i] : names[i], 0xffffffff);
+    if (open == 1 && i < 2) down((int)battle_menu_sign(left), 313 + 29 * i, 16, 16, 0xf0e060, 0xf0e060, 1);  // The arrow of the moon.
+  }
+  hand((int)battle_menu_hand(left), 315 + 29 * at);
+  if (open == 2) arrow((int)left - 4, 302 + 0x88, -1); else arrow((int)left + width - 10, 302 + 0x88, 1);
+}
 // The party's window in a battle, with the third one choosing.
 static void battle(void) {
   static const char *names[] = {"Ceodore", "Rosa", "Edge", "Rydia", "Kain"};
   enum { BATTLE = 0x8000, WHO = 0x9000, GAME = 0xa000 };
-  int left = wide ? 56 + 322 : 16 + 230, right = wide ? 798 : 624, hp = left + (wide ? 145 : 138);
+  int left = (wide ? 56 + 322 : 16 + 230) - (int)battle_menu_saved(), right = wide ? 798 : 624, hp = left + (wide ? 145 : 138) + (int)battle_menu_saved();
   window(wide ? 56 : 16, 302, left - (wide ? 56 : 16), 160), window(left, 302, right - left, 160);
   wr32(BATTLE, GAME), wr32(BATTLE + 0xaf8, 1), wr32(BATTLE + 0xb08, WHO + 2), wr32(GAME + 0x34, (uint32_t)atoi(getenv("FRAME") ? getenv("FRAME") : "0"));
   for (int i = 0; i < 5; i++) {
@@ -102,6 +128,11 @@ static void battle(void) {
     text_at(left + 14, y, names[i], 0xffffffff), right_at(hp + 48, y, "2431"), text_at(hp + 50, y, "/", 0xffffffff), right_at(hp + 112, y, "2810"), right_at(hp + 158, y, "96");
     down(hp + 172, y + 6, right - hp - 190, 14, 0xf0f0f0, 0xb0b0b0, 1), down(hp + 175, y + 8, right - hp - 196, 10, 0x202040, 0x202040, 1), down(hp + 175, y + 8, (right - hp - 196) * (i + 1) / 5, 10, 0xf8f0a0, 0xe0a030, 1);
   }
+  party_texts = text_count;
+  for (int i = 0; i < 4 && getenv("PHASE"); i++) down(hp - 5 - 82 + 21 * i, 317, 18, 18, 0x60d0a0, 0x60d0a0, 1);  // The place of four badges.
+  const char *enemies[] = {"Goblin", "Archidemonio elemental", "Leshy"};
+  for (int i = 0; i < 3; i++) if (getenv("PHASE")) text_at((wide ? 56 : 16) + 14, 312 + 29 * i, enemies[i], 0xffffffff);
+  commands(BATTLE);
 }
 
 // letters, their large version, picture to write, screen (slots, item or status), the texts of the game...

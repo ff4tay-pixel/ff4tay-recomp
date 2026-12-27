@@ -435,6 +435,21 @@ PATCHES[0x80091328] = PATCHES.get(0x80091328, ()) + ('cpu.r[27] = rd32s((cpu.r[1
 PATCHES[0x80090D20] += ('cpu.r[18] = cpu.r[3] + cpu.r[0];', 'cpu.r[18] = cpu.r[3] + cpu.r[0] - battle_menu_saved();', SAVED,  # The HP and the rest stay where they were.
                         'cpu.r[0] = rd32s((cpu.r[1] + 132));\ncpu.r[22] = cpu.r[22] + cpu.r[0];', 'cpu.r[0] = rd32s((cpu.r[1] + 132)) + battle_menu_saved();\ncpu.r[22] = cpu.r[22] + cpu.r[0];', '')
 PATCHES[0x800438AC] = ('cpu.r[16] = cpu.r[4] | cpu.r[4];', 'cpu.r[16] = cpu.r[4] | cpu.r[4]; skill_tree_window(cpu.r[4], cpu.r[5], cpu.r[6], cpu.r[7]);', 'void skill_tree_window(uint32_t, uint32_t, uint32_t, uint32_t);')
+# 0x8001FDA4: the end of the field's frame, with the map and its windows in the queue of drawings: the minimap goes over them (runtime/minimap.c).
+WINDOWS = 'cpu.lr = 0x8001fda8u; f_8002c074(); }'
+PATCHES[0x8001F240] += (WINDOWS, WINDOWS + ''' {
+  uint32_t stack = cpu.r[1], game = rd32(cpu.r[28]);
+  cpu.r[1] = stack - 0x80, cpu.lr = 0x8001fda8u;
+  for (uint32_t n = 0, call; (call = minimap_call(game, stack - 0x40, n)); n++) {
+    if (call == 1) f_80068eac(); else if (call == 2) f_800438ac(); else if (call == 3) f_800686e4(); else f_80067a78();
+  }
+  cpu.r[1] = stack;
+ }''', '''uint32_t minimap_call(uint32_t, uint32_t, uint32_t);
+void f_80068eac(void); void f_800438ac(void); void f_800686e4(void); void f_80067a78(void);''')
+# What a window is filled with, plain or from one color to another: that of the minimap lets the map be seen through.
+PLAIN, RAMP = 'cpu.lr = 0x80043b38u; f_800686e4();', 'cpu.lr = 0x80043b98u; f_80068798();'
+PATCHES[0x800438AC] += (PLAIN, 'cpu.r[9] = minimap_fill(cpu.r[9]); ' + PLAIN, 'uint32_t minimap_fill(uint32_t);',
+                       RAMP, 'cpu.r[9] = minimap_fill(cpu.r[9]), cpu.r[10] = minimap_fill(cpu.r[10]); ' + RAMP, 'uint32_t minimap_fill(uint32_t);')
 # The nodes of the skill trees go in each saved game. 0x80053AC0 fills a slot (r30), also for the quicksave, and 0x80054A74 reads it
 # (r4, once its sum is right). 0x80038014 (r5) and 0x8003845C (one for each tale) start a tale with the characters of other saved games.
 PATCHES[0x80053AC0] = ('wr8((cpu.r[30] + 14335), cpu.r[31]);', 'wr8((cpu.r[30] + 14335), cpu.r[31]); skill_tree_save(cpu.r[30]);', 'void skill_tree_save(uint32_t);')

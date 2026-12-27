@@ -38,6 +38,8 @@ static const Choice languages[] = {{L"english", 0, L"English", 0}, {L"french", 0
 // How often random battles come up. It's changed in the game's options (F1).
 static const Choice encounters[] = {{L"none", 0, 0, 0}, {L"normal", 0, 0, 0}, {L"high", 0, 0, 0}};
 enum { ENCOUNTER_COUNT = sizeof encounters / sizeof *encounters, NORMAL_ENCOUNTERS = 1 };
+static const Choice atmospheres[] = {{L"off", 0, 0, 0}, {L"soft", 0, 0, 0}, {L"strong", 0, 0, 0}};  // Changed in the game, F1. It was cave_light at first.
+enum { ATMOSPHERE_COUNT = sizeof atmospheres / sizeof *atmospheres, ATMOSPHERE_SOFT = 1 };
 enum { LANGUAGE_COUNT = sizeof languages / sizeof *languages };
 
 // The mods. A new one is a line here: its key in settings.ini, its name in WII_RECOMP_MODS_ON, and the file it's edited in;
@@ -258,6 +260,7 @@ static int play_once(HWND owner, int again) {
   const wchar_t *language = languages[read_language()].word;
   SetEnvironmentVariableW(L"WII_RECOMP_LANGUAGE", has_translation(owner, language) ? language : L"english");
   SetEnvironmentVariableW(L"WII_RECOMP_ENCOUNTERS", encounters[read_choice(L"encounters", encounters, ENCOUNTER_COUNT, NORMAL_ENCOUNTERS)].word);
+  SetEnvironmentVariableW(L"WII_RECOMP_ATMOSPHERE", atmospheres[read_choice(L"atmosphere", atmospheres, ATMOSPHERE_COUNT, read_choice(L"cave_light", atmospheres, ATMOSPHERE_COUNT, ATMOSPHERE_SOFT))].word);
   SetEnvironmentVariableW(L"WII_RECOMP_SAVES", L"saves");
   SetEnvironmentVariableW(L"WII_RECOMP_CONTROLLERS", L"controllers.ini");
   SetEnvironmentVariableW(L"WII_RECOMP_OPTIONS", L"settings.ini");

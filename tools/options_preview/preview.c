@@ -8,6 +8,7 @@
 #include "pad_map.h"
 #include "bestiary.h"
 #include "band_list.h"
+#include "atmosphere.h"
 #include "skill_tree.h"
 #include "story_card.h"
 // A stand-in of the game's memory for the skill trees: MEM2 from a dump (the records and scripts of the Bands), and the
@@ -31,6 +32,7 @@ int mods_hidden_bands(void){return 1;} const char*mods_translation(void){return 
 void mods_set(const char*m,int o){printf("live %s %d\n",m,o);}
 int gx_scale_numerator=3, gx_scale_denominator=1; static int f=5,s=120,v=50;
 int gx_pixel_filter(void){return f;} void gx_choose_pixel_filter(int x){f=x;} int gx_saturation(void){return s;} void gx_choose_saturation(int x){s=x;}
+static int dim=1; int atmosphere(void){return dim;} void atmosphere_choose(int h){dim=h;}
 int audio_volume(void){return v;} void audio_set_volume(int x){v=x;} void input_block(int o){(void)o;} void options_keep(const char*a,const char*b){printf("%s=%s\n",a,b);}
 static uint8_t*tga(const char*n,int w,int b){FILE*i=fopen(n,"rb");uint8_t*r=malloc(w*w*4),*q=malloc(w*w*b);fseek(i,18,0);fread(q,b,w*w,i);fclose(i);
  for(int k=0;k<w*w;k++){if(b==1)memset(r+k*4,q[k],4);else r[k*4]=q[k*4+2],r[k*4+1]=q[k*4+1],r[k*4+2]=q[k*4],r[k*4+3]=q[k*4+3];}return r;}

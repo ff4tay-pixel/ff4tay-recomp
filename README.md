@@ -4,6 +4,51 @@ A native Windows version of *Final Fantasy IV: The After Years* (WiiWare), made 
 on a PC, with no emulator. It uses your own copy of the game: **nothing of the game is included here or in the
 download.**
 
+**[Download](../../releases/latest)** | [How to play](#playing) | [What it adds](#what-it-adds)
+
+## Before and after
+
+The original game on the left, this version on the right. **[See all the comparisons](docs/features.md)**
+
+**Title menu**, with the bestiary, the Bands and the music player
+
+![Title menu, before and after](docs/screenshots/features/title.png)
+
+**Select Story** shows the picture and the summary of each tale
+
+![Select Story, before and after](docs/screenshots/features/story.png)
+
+**Battle**: the commands no longer cover the names, and you see whose turn it is
+
+![Battle, before and after](docs/screenshots/features/battle.png)
+
+**Equip** with stats, elements and immunities, Remove All, and Optimize for the stat you choose
+
+![Equip, before and after](docs/screenshots/features/equip.png)
+
+**Atmosphere**: mist in the mountains, dark caves, sun in the forests
+
+![A mountain, before and after](docs/screenshots/features/mountain.png)
+
+**Minimap** with the chest count (optional)
+
+![Minimap, before and after](docs/screenshots/features/minimap.png)
+
+And new things that the original doesn't have:
+
+| | |
+|---|---|
+| ![Effects of a Band](docs/screenshots/features/effects.png) | ![Bestiary](docs/screenshots/features/bestiary.png) |
+| Bands gain levels and learn effects | Bestiary |
+| ![Options](docs/screenshots/features/f1.png) | ![Auto battle](docs/screenshots/features/auto.png) |
+| Options in the game (F1) | Auto battle with Minus |
+| ![Party setup with Minus](docs/screenshots/party_setup.png) | ![The launcher](docs/screenshots/launcher.png) |
+| Party setup with Minus | The launcher |
+
+Pictures of the game © Square Enix.
+
+## What it adds
+
 It plays the whole game, the DLC tales included, with sound and saving, and adds:
 
 - **Options in the game (F1)**: resolution up to 4x, picture filters (sharp, smooth, scanlines, CRT...), sharper text,
@@ -25,17 +70,6 @@ It plays the whole game, the DLC tales included, with sound and saving, and adds
   a minimap with the chest count, music in silent maps, and descriptions that say what Bands, commands and spells really do.
 - **Spanish and Portuguese (Brazil)** translations, downloaded when you choose the language
   ([ff4tay-translations](https://github.com/ff4tay-pixel/ff4tay-translations)).
-
-## Screenshots
-
-**[Everything it adds, before and after](docs/features.md)**
-
-| | |
-|---|---|
-| ![The launcher](docs/screenshots/launcher.png) | ![List of Bands](docs/screenshots/band_list.png) |
-| The launcher | List of Bands (F1) |
-| ![Party setup with Minus](docs/screenshots/party_setup.png) | ![Auto battle](docs/screenshots/auto_battle.png) |
-| Party setup with Minus | Auto battle |
 
 ## Playing
 

@@ -9,7 +9,8 @@ It plays the whole game, the DLC tales included, with sound and saving, and adds
 - **Options in the game (F1)**: resolution up to 4x, picture filters (sharp, smooth, scanlines, CRT...), sharper text,
   volume, controls for keyboard and gamepads, random battles off / normal / high.
 - **Bestiary and Band list**: every enemy you have beaten and every Band you have learned, with what each one does.
-- **Effects for the Bands**: what each Band can use depends on who takes part in it. Chosen from the Bands menu and bought with points from the battles won.
+- **Effects for the Bands**: what each Band can use depends on who takes part in it. Each Band gains levels with the battles won, and learns an effect at each one.
+- **Atmosphere**: dark caves, sun in the forests and mist in the mountains (off, soft or strong).
 - **Music player** with the game's 59 tracks.
 - **Built in**: faster walking, a Quicksave that stays after loading, party changes on the Falcon, status in the
   party setup, the two hidden Bands can be learned, auto battle with Minus, saved games can be erased with Minus, Ceodore's
@@ -26,6 +27,8 @@ It plays the whole game, the DLC tales included, with sound and saving, and adds
   ([ff4tay-translations](https://github.com/ff4tay-pixel/ff4tay-translations)).
 
 ## Screenshots
+
+**[Everything it adds, before and after](docs/features.md)**
 
 | | |
 |---|---|

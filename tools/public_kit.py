@@ -212,7 +212,7 @@ def write_source(target):
         listed = subprocess.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=base, stdout=subprocess.PIPE, check=True).stdout
         for name in sorted(set(listed.decode().split('\0')) - {''}):
             path, to = os.path.join(base, name), os.path.join(target, folder, name)
-            if not os.path.isfile(path):
+            if not os.path.isfile(path) or name.startswith('docs/screenshots/features/'):  # Those pictures are only for the web page.
                 continue
             os.makedirs(os.path.dirname(to), exist_ok=True)
             if base == ROOT and name.startswith('mods/'):

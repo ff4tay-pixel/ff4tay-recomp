@@ -4140,10 +4140,10 @@ index 0000000..da741be
 +uint32_t menu_sheet_column(uint32_t which, uint32_t right, uint32_t x);  // In Status, from the right of the window; x is the game's, for the first one.
 diff --git a/recomp/runtime/minimap.c b/recomp/runtime/minimap.c
 new file mode 100644
-index 0000000..9b4d373
+index 0000000..3004efe
 --- /dev/null
 +++ b/recomp/runtime/minimap.c
-@@ -0,0 +1,299 @@
+@@ -0,0 +1,307 @@
 +// A minimap of the map the party is on, at the top right of the picture, with how many of its chests are open (mod_minimap).
 +// It shows the 17 x 17 tiles around the player, and only the ground that can be walked to from where the party has been, so
 +// the empty parts of a map, outside its walls, stay dark.
@@ -4156,7 +4156,9 @@ index 0000000..9b4d373
 +// field's context (the game + 0x6C994):
 +//   what says the party is free to walk (the game's own check, 0x8001F3D4-0x8001F424, that lets the player's character move): +0x270 = 0 (1 and 3: a menu
 +//   is open, set where the game opens one, 0x8004C2D4; 2: after it, until it's closed), +0x3224 = 0 (4: the field menu) and +0x2C4 = -1 (the event that
-+//   runs: what people say, chests, scenes by themselves; +0x2C8 its line). Otherwise the minimap is hidden, so it doesn't get in the way of them,
++//   runs: what people say, chests, scenes by themselves; +0x2C8 its line). Otherwise the minimap is hidden, so it doesn't get in the way of them.
++//   An event has to last more than HOLD frames to hide it: some maps have one that runs at each step and is over at once (the way out of the
++//   Tower of Babil, 2407-2409 of Edge's tale: a draw for a battle), and the minimap blinked,
 +//   +0x274 the map, +0x28C / +0x290 its width and height, +0x2B0 its flags (bit 3: a second layer of walls),
 +//   +0x378 a table of pointers to the layers of walls, a byte for each tile, a row after another (what the game's walk check, 0x800207C4,
 +//   makes of them: 1 and 7 block, 0x20-0x3F block (a chest or a person stands there), 0x12 blocks all but the player; 2 takes
@@ -4265,13 +4267,19 @@ index 0000000..9b4d373
 +  return 1;
 +}
 +
++enum { HOLD = 8 };
++static int held;  // For how many frames it has stayed as it was, with an event running.
++
 +static void hide(void) { shared.shown = 0; }
 +
 +void minimap_frame(uint32_t game, int on) {
 +  uint32_t context = game + FIELD;
 +  int width = 0, height = 0;
-+  int busy = on && (rd32(context + STATE) != 0 || rd32(context + MENU_STATE) != 0 || (int32_t)rd32(context + EVENT_RUNNING) != NO_EVENT);
-+  if (on && rd32(game + GAME_MODE) == FIELD_MODE && rd32(game + NEXT_MODE) == FIELD_MODE && !busy) width = (int)rd32(context + WIDTH), height = (int)rd32(context + HEIGHT);
++  int walking = on && rd32(game + GAME_MODE) == FIELD_MODE && rd32(game + NEXT_MODE) == FIELD_MODE && !rd32(context + STATE) && !rd32(context + MENU_STATE);
++  int event = walking && (int32_t)rd32(context + EVENT_RUNNING) != NO_EVENT;
++  if (event && shared.shown && (int)rd32(context + MAP) == shared.map && held < HOLD) { held++; return; }
++  held = 0;
++  if (walking && !event) width = (int)rd32(context + WIDTH), height = (int)rd32(context + HEIGHT);
 +  if (width < 1 || width > MOST_SIDE || height < 1 || height > MOST_SIDE) { hide(); return; }
 +  uint32_t table = rd32(context + WALLS), table_events = rd32(context + EVENTS);
 +  int map = (int)rd32(context + MAP), layers = rd32(context + MAP_FLAGS) & SECOND_WALLS ? 2 : 1;
@@ -5738,12 +5746,13 @@ index 0000000..80c8712
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..50287df
+index 0000000..02ee85a
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,72 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
++#include <stddef.h>
 +#include <stdint.h>
 +void mods_set(const char *mod, int on);  // While the game runs, for those that look each time. Any one thread.
 +void mods_bands_loaded(uint32_t context);  // After the game fills its Band records.
@@ -5871,10 +5880,10 @@ index 0000000..d51d851
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..5cb4ede
+index 0000000..e1537a7
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,1251 @@
+@@ -0,0 +1,1269 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and Window Color.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -5900,7 +5909,7 @@ index 0000000..5cb4ede
 +// Measured in the pixels the game's menus are made of: 400 by 228 to the screen.
 +enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, UNDER = 6, ROW = 14, PADDING = 8, GAP = 2, LINE = 11 };
 +enum { DISPLAY, GAME, EXTRAS, LANGUAGE, FILTER, SATURATION, ATMOSPHERE, RESOLUTION, TEXT, VOLUME, FULL, ENCOUNTERS, MINIMAP, CONTROLS, BESTIARY, BANDS, MUSIC, MODS, RESTART, CLOSE, ITEMS };
-+enum { PAGE_OPTIONS, PAGE_GROUPS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS, PAGE_TALES, PAGE_BESTIARY, PAGE_ENEMY, PAGE_BANDS, PAGE_BAND, PAGE_CATALOGS, PAGE_MUSIC, PAGE_DISPLAY, PAGE_GAME, PAGE_EXTRAS, PAGE_EFFECTS, PAGE_ERASE };  // Groups: the kinds of mods.
++enum { PAGE_OPTIONS, PAGE_GROUPS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS, PAGE_TALES, PAGE_BESTIARY, PAGE_ENEMY, PAGE_BANDS, PAGE_BAND, PAGE_CATALOGS, PAGE_MUSIC, PAGE_DISPLAY, PAGE_GAME, PAGE_EXTRAS, PAGE_EFFECTS, PAGE_FORGET, PAGE_ERASE };  // Groups: the kinds of mods.
 +enum { SOUND_MENU = 0, SOUND_REFUSED = 0x7d };  // The game's: the first as the hand moves, and to accept and go back.
 +enum { NO, YES, ANSWERS, ROWS_SEEN = 8, MOST_MODS = 64, MOD_NOTE_LINES = 3 };
 +enum { CELL = 24, CELLS = 21, SHEET = 512, LETTERS = 224, HAND = 36, STEP = 10, MOST_SATURATION = 200, MOST_VOLUME = 100 };
@@ -6271,9 +6280,10 @@ index 0000000..5cb4ede
 +  default: return ANSWERS;
 +  }
 +}
++static int forget_row;  // The effect that PAGE_FORGET asks about.
 +static void go_to(int new_page, int new_row) { page = new_page, row = new_row, first_row = 0; }
 +
-+static int asks(void) { return page == PAGE_RESTART || page == PAGE_CLOSE || page == PAGE_ERASE; }
++static int asks(void) { return page == PAGE_FORGET || page == PAGE_RESTART || page == PAGE_CLOSE || page == PAGE_ERASE; }
 +// Back to the menu that opens this one, with the hand where it was.
 +static void go_back(void) {
 +  int item = page == PAGE_DISPLAY ? DISPLAY : page == PAGE_GAME ? GAME : page == PAGE_EXTRAS ? EXTRAS : page == PAGE_GROUPS ? MODS :
@@ -6301,6 +6311,11 @@ index 0000000..5cb4ede
 +}
 +
 +static void accept(void) {
++  Effects all;
++  if (page == PAGE_EFFECTS && skill_tree_effects(tree_band, &all) && row < all.count && all.effect[row].state == EFFECT_LEARNED) {  // It asks first: a level is lost.
++    mods_play(SOUND_MENU), forget_row = row, go_to(PAGE_FORGET, NO);
++    return;
++  }
 +  if (page == PAGE_EFFECTS) { mods_play(skill_tree_effect_press(tree_band, row) ? SOUND_MENU : SOUND_REFUSED); return; }
 +  if (refused() || page == PAGE_ENEMY || page == PAGE_BAND) return;
 +  int item = item_of_row();
@@ -6323,7 +6338,10 @@ index 0000000..5cb4ede
 +  else if (page == PAGE_CONTROLS) waiting_for = on_pad ? OPTIONS_WAIT_PAD : OPTIONS_WAIT_KEY, waiting_until = 0;
 +  else if (item == RESTART) go_to(PAGE_RESTART, NO);
 +  else if (item == CLOSE) go_to(PAGE_CLOSE, NO);
-+  else if (page == PAGE_ERASE) {
++  else if (page == PAGE_FORGET) {
++    if (row == YES) skill_tree_effect_press(tree_band, forget_row);
++    go_to(PAGE_EFFECTS, forget_row);
++  } else if (page == PAGE_ERASE) {
 +    if (row == YES) erase_answer = erase_slot;
 +    close_screen();
 +  } else if (asks() && row == YES) {
@@ -6350,6 +6368,7 @@ index 0000000..5cb4ede
 +        if (page == PAGE_MUSIC) mods_music(MUSIC_OF_GAME);
 +        go_to(PAGE_CATALOGS, page == PAGE_BANDS ? CATALOG_BANDS : page == PAGE_MUSIC ? CATALOG_MUSIC : CATALOG_BESTIARY);
 +      }
++      else if (page == PAGE_FORGET) go_to(PAGE_EFFECTS, forget_row);
 +      else if (page == PAGE_MODS) go_to(PAGE_GROUPS, group);
 +      else if (page == PAGE_BESTIARY) go_to(PAGE_TALES, tale);
 +      else if (page == PAGE_BAND) go_to(PAGE_BANDS, band);
@@ -6606,11 +6625,11 @@ index 0000000..5cb4ede
 +  }
 +}
 +
++enum { BAR_WIDTH = 80 };
 +static void bar_at(Canvas *c, float x, float y, float part) {
-+  enum { LONG = 80 };
-+  box(c, x, y, x + LONG, y + 4, GRAY(0xf8));
-+  box(c, x + 0.5f, y + 0.5f, x + LONG - 0.5f, y + 3.5f, GRAY(0x20));
-+  box(c, x + 0.5f, y + 0.5f, x + 0.5f + (LONG - 1) * part, y + 3.5f, GRAY(0xe0));
++  box(c, x, y, x + BAR_WIDTH, y + 4, GRAY(0xf8));
++  box(c, x + 0.5f, y + 0.5f, x + BAR_WIDTH - 0.5f, y + 3.5f, GRAY(0x20));
++  box(c, x + 0.5f, y + 0.5f, x + 0.5f + (BAR_WIDTH - 1) * part, y + 3.5f, GRAY(0xe0));
 +}
 +
 +#define WHITE GRAY(0xff)
@@ -6967,7 +6986,7 @@ index 0000000..5cb4ede
 +  return note;
 +}
 +
-+// The effects that a Band can use.
++// The effects that a Band can learn.
 +static const char *draw_effects(Canvas *c) {
 +  enum { STATE_X = 238 };
 +  static char note[200];
@@ -6975,19 +6994,20 @@ index 0000000..5cb4ede
 +  Effects all = {0};
 +  if (!skill_tree_effects(tree_band, &all) || !all.count) return "";
 +  text_at(c, NOTE_X, PADDING + 2, all.name, YELLOW);
-+  snprintf(text, sizeof text, skill_tree_word("Points: %d   In use: %d of %d"), all.points, all.used, all.slots);
-+  text_at(c, WIDTH - NOTE_X - text_width(text), PADDING + 2, text, WHITE);
++  int below = all.level < all.most;  // Then a bar says how far the next level is.
++  float right = WIDTH - NOTE_X - (below ? BAR_WIDTH + 8 : 0);
++  snprintf(text, sizeof text, skill_tree_word(below ? "Level %d" : "Max Level"), all.level);
++  text_at(c, right - text_width(text), PADDING + 2, text, WHITE);
++  if (below) bar_at(c, WIDTH - NOTE_X - BAR_WIDTH, PADDING + 5, (float)all.points / (float)all.next);
 +  for (int i = 0; i < rows_seen() && first_row + i < all.count; i++) {
 +    const MemberEffect *one = &all.effect[first_row + i];
 +    float y = (float)(PADDING + (i + 1) * ROW) + 2;
-+    uint32_t color = one->state == EFFECT_WORN ? OWNED : one->state == EFFECT_NEW || one->state == EFFECT_LEARNED ? WHITE : GRAY(0x90);
-+    snprintf(text, sizeof text, skill_tree_word("Cost: %d"), one->cost);
++    uint32_t color = one->state == EFFECT_LEARNED ? OWNED : one->state == EFFECT_NEW ? WHITE : GRAY(0x90);
 +    text_at(c, NAME_X, y, one->label, color);
-+    text_at(c, STATE_X, y, one->state == EFFECT_WORN ? skill_tree_word("In use") : one->state == EFFECT_NEW || one->state == EFFECT_NO_POINTS ? text : skill_tree_word("Learned"), color);
++    if (one->state == EFFECT_LEARNED) text_at(c, STATE_X, y, skill_tree_word("Learned"), color);
 +  }
 +  const MemberEffect *one = &all.effect[row < all.count ? row : 0];
-+  static const char *const says[] = {[EFFECT_WORN] = "A: Take it off.", [EFFECT_LEARNED] = "A: Use it.", [EFFECT_NEW] = "A: Learn it.", [EFFECT_NO_POINTS] = "Not enough points.",
-+                                     [EFFECT_NO_SLOT] = "Take off another first."};
++  static const char *const says[] = {[EFFECT_LEARNED] = "A: Take it off.", [EFFECT_NEW] = "A: Learn it.", [EFFECT_NO_LEVEL] = "It needs another level.", [EFFECT_NO_SLOT] = "Take off another first."};
 +  snprintf(note, sizeof note, "%s %s", one->note, skill_tree_word(says[one->state]));
 +  return note;
 +}
@@ -7009,6 +7029,13 @@ index 0000000..5cb4ede
 +static const char *draw_question(Canvas *c) {
 +  static const char *const answers[ANSWERS] = {"No", "Yes"};
 +  char text[64];
++  if (page == PAGE_FORGET) {
++    Effects all = {0};
++    snprintf(text, sizeof text, skill_tree_word("Take off %s?"), skill_tree_effects(tree_band, &all) && forget_row < all.count ? all.effect[forget_row].label : "");
++    text_at(c, NAME_X, PADDING + 2, text, WHITE);
++    for (int i = 0; i < ANSWERS; i++) text_at(c, NAME_X, (float)(PADDING + (i + 1) * ROW) + 2, skill_tree_word(answers[i]), WHITE);
++    return skill_tree_word("The Band loses a level, and has to gain it again.");
++  }
 +  snprintf(text, sizeof text, "Erase the saved game in slot %d?", erase_slot + 1);
 +  text_at(c, NAME_X, PADDING + 2, page == PAGE_ERASE ? text : page == PAGE_RESTART ? "Restart the game?" : "Close the game?", WHITE);
 +  for (int i = 0; i < ANSWERS; i++) text_at(c, NAME_X, (float)(PADDING + (i + 1) * ROW) + 2, answers[i], WHITE);
@@ -7017,7 +7044,7 @@ index 0000000..5cb4ede
 +
 +static void draw_all(Canvas *c) {
 +  const char *back = page == PAGE_OPTIONS || page == PAGE_CATALOGS || page == PAGE_EFFECTS || page == PAGE_ERASE ? "B: Close" : "B: Back";
-+  if (page == PAGE_EFFECTS) back = skill_tree_word(back);
++  if (page == PAGE_EFFECTS || page == PAGE_FORGET) back = skill_tree_word(back);
 +  float under = (float)(rows_height() + GAP);
 +  window_at(c, 0, (float)rows_height());
 +  window_at(c, under, (float)note_height());
@@ -7326,14 +7353,15 @@ index ed3e855..d519930 100644
    if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
 diff --git a/recomp/runtime/skill_tree.c b/recomp/runtime/skill_tree.c
 new file mode 100644
-index 0000000..49bec2d
+index 0000000..e547617
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.c
-@@ -0,0 +1,1220 @@
-+// Effects of the Bands: each one can use some of those that its members bring, as many as it has members, and no two the same. They are paid for once,
-+// with points of the Band from the battles won, and then put on and taken off for free. It is all kept in each saved game. There were trees of nodes
-+// before, a list for each Band: what was spent in them is given back. They are why the files and the functions are called so.
-+// skill_trees.txt, beside the options' file, is only read: a line of "bonus 1" there makes the effects take no points, to try them out.
+@@ -0,0 +1,1334 @@
++// Effects of the Bands: each Band has a level of its own, as high as the number of its members, and learns at each one an effect of those that they bring, no
++// two the same. The points that it gets from the battles won make its level. To take an effect off loses its level, which has to be reached again. It is all kept in
++// each saved game. Before, the effects were bought with the points and changed for free, and before that there were trees of nodes, which are why the files and the functions
++// are called so: what was spent in them is given back.
++// skill_trees.txt, beside the options' file, is only read: a line of "bonus 1" there makes the effects take no level, to try them out.
 +#include <pthread.h>
 +#include <stdio.h>
 +#include <stdlib.h>
@@ -7360,45 +7388,46 @@ index 0000000..49bec2d
 +// A combatant.
 +enum { WHO = 8, HP = 0x14, DEFENSE = 0x30, MULTIPLIER = 0x60, DEPTH = 0x4f4, MOST_HP = 0x8c, PENDING = 0xb4, GAUGE = 0x34c, GAUGE_FULL = 0x350, ATTACK = 0x24, MAGIC_DEFENSE = 0x3c, INTELLECT = 0x84, SPIRIT = 0x88, SPELL = 0x374, AS_IT_IS = 16 };
 +
++enum { LEVEL_POINTS = 20 };  // From each level to the next.
 +typedef enum { NOTHING, DARKNESS, MP_GAMBLE,
-+               FULL_POWER, LAST_STAND, OUTNUMBERED, STAGGER, TREASURE_UP, RARE_UP, ASTRA, BRACE,
-+               // For each stat (Attack, Defense, Magic, Magic Defense): a Break and an Up.
++               FULL_POWER, DESPERATION, OUTNUMBERED, STAGGER, TREASURE_UP, RARE_UP, ASTRA, BRACE,
++               // For each stat (Attack, Defense, Magic, Magic Defense).
 +               ATTACK_BREAK, DEFENSE_BREAK, MAGIC_BREAK, WARD_BREAK,
-+               ATTACK_UP, DEFENSE_UP, MAGIC_UP, WARD_UP, BULWARK, CRITICAL_UP, ENFIRE, ENBLIZZARD, ENTHUNDER, ENLIGHT, HIT_WEAKNESS, FEMALE_POWER,
++               MOON_SHIFT, LAST_STAND, ECLIPSE, BYPASS, BULWARK, CRITICAL_UP, ENFIRE, ENBLIZZARD, ENTHUNDER, ENLIGHT, NULL_ALL, FEMALE_POWER,
 +               ADRENALINE, HEALING_UP, MP_SAVE, QUICKCAST, CHOICE, EFFECTS } Effect;
 +
-+static const struct { const char *label, *note; int cost; } effects[EFFECTS] = {
-+  [MP_GAMBLE] = {"MP Gamble", "50 % chance that the Band costs no MP.", 20},
-+  [MP_SAVE] = {"MP Save", "The Band costs 20 % less MP.", 15},
-+  [QUICKCAST] = {"Quickcast", "The Band takes 25 % less time to charge.", 15},
-+  [CHOICE] = {"Mastery", "75 % chance of this outcome. Left and right: another.", 20},
-+  [HEALING_UP] = {"Healing Up", "The Band heals 10 % more.", 10},
-+  [DARKNESS] = {"Darkness", "10 % more damage, but members lose 10 % of their max HP.", 10},
-+  [FULL_POWER] = {"Full Power", "20 % more damage if all the members have full HP.", 15},
-+  [LAST_STAND] = {"Last Stand", "20 % more damage if a member is in critical HP.", 15},
-+  [OUTNUMBERED] = {"Outnumbered", "10 % more damage if there are two enemies or more.", 10},
-+  [STAGGER] = {"Stagger", "Each hit sets the enemy's turn back.", 15},
-+  [TREASURE_UP] = {"Treasure Up", "Enemies hit drop items three times as often.", 15},
-+  [RARE_UP] = {"Rare Drop Up", "Enemies hit drop their rarest item three times as often.", 15},
-+  [ATTACK_BREAK] = {"Attack Break", "Enemies hit lose 25 % of their Attack for 2 turns.", 15},
-+  [ATTACK_UP] = {"Attack Up", "After the Band, all allies get 25 % more Attack for 2 turns.", 15},
-+  [DEFENSE_BREAK] = {"Defense Break", "Enemies hit lose 25 % of their Defense for 2 turns.", 15},
-+  [DEFENSE_UP] = {"Defense Up", "After the Band, all allies get 25 % more Defense for 2 turns.", 15},
-+  [MAGIC_BREAK] = {"Magic Break", "Enemies hit lose 25 % of their Magic power for 2 turns.", 15},
-+  [MAGIC_UP] = {"Magic Up", "After the Band, all allies get 25 % more Magic power for 2 turns.", 15},
-+  [WARD_BREAK] = {"M.Def Break", "Enemies hit lose 25 % of their Magic Defense for 2 turns.", 15},
-+  [WARD_UP] = {"M.Defense Up", "After the Band, all allies get 25 % more Magic Defense for 2 turns.", 15},
-+  [BULWARK] = {"Bulwark", "Coverer and covered ally get 25 % more of both Defenses for 2 turns.", 15},
-+  [CRITICAL_UP] = {"Critical Up", "All allies get 20 % more critical chance for 2 turns.", 15},
-+  [ENFIRE] = {"Enfire", "Fire does 25 % more until the battle ends, for enemies too.", 15},
-+  [ENBLIZZARD] = {"Enblizzard", "Ice does 25 % more until the battle ends, for enemies too.", 15},
-+  [ENTHUNDER] = {"Enthunder", "Lightning does 25 % more until the battle ends, for enemies too.", 15},
-+  [ENLIGHT] = {"Enlight", "Holy does 25 % more until the battle ends, for enemies too.", 15},
-+  [ASTRA] = {"Astra", "Keeps the next ailment off each ally, for up to 2 turns.", 15},
-+  [BRACE] = {"Brace", "Members take 15 % less damage while the Band charges.", 5},
-+  [HIT_WEAKNESS] = {"Hit Weakness", "20 % more damage to those weak to the element of the attack.", 15},
-+  [FEMALE_POWER] = {"Female Power", "10 % more damage for each woman standing in the party, but 20 % more MP.", 15},
-+  [ADRENALINE] = {"Adrenaline", "No charge time if a member is in critical HP when it's chosen.", 20},
++static const struct { const char *label, *note; } effects[EFFECTS] = {
++  [MP_GAMBLE] = {"MP Gamble", "50 % chance that the Band costs no MP."},
++  [MP_SAVE] = {"MP Save", "The Band costs 20 % less MP."},
++  [QUICKCAST] = {"Quickcast", "The Band takes 25 % less time to charge."},
++  [CHOICE] = {"Mastery", "75 % chance of this outcome. Left and right: another."},
++  [HEALING_UP] = {"Healing Up", "The Band heals 20 % more."},
++  [DARKNESS] = {"Darkness", "10 % more damage, but members lose 10 % of their max HP."},
++  [FULL_POWER] = {"Full Power", "10 % more damage for each member with full HP, but 10 % more MP."},
++  [DESPERATION] = {"Desperation", "20 % more damage if a member is in critical HP."},
++  [OUTNUMBERED] = {"Outnumbered", "20 % more damage if there are two enemies or more."},
++  [STAGGER] = {"Stagger", "Each hit sets the enemy's turn back."},
++  [TREASURE_UP] = {"Treasure Up", "Enemies hit drop items three times as often."},
++  [RARE_UP] = {"Rare Drop Up", "Enemies hit drop their rarest item three times as often."},
++  [ATTACK_BREAK] = {"Attack Break", "Enemies hit lose 25 % of their Attack for 2 turns."},
++  [DEFENSE_BREAK] = {"Defense Break", "Enemies hit lose 25 % of their Defense for 2 turns."},
++  [MAGIC_BREAK] = {"Magic Break", "Enemies hit lose 25 % of their Magic power for 2 turns."},
++  [WARD_BREAK] = {"M.Def Break", "Enemies hit lose 25 % of their Magic Defense for 2 turns."},
++  [MOON_SHIFT] = {"Moon Shift", "After the Band, the moon goes on to its next phase until the battle ends."},
++  [LAST_STAND] = {"Last Stand", "Members can't fall below 1 HP while the Band charges."},
++  [ECLIPSE] = {"Eclipse", "After the Band, the moon helps and hinders nobody until the battle ends."},
++  [BYPASS] = {"Bypass", "Enemies hit first lose Protect, Shell, Haste, Reflect and Blink."},
++  [BULWARK] = {"Bulwark", "After the Band, its members are in Defend until their next turn."},
++  [CRITICAL_UP] = {"Critical Up", "All allies get 20 % more critical chance for 2 turns."},
++  [ENFIRE] = {"Enfire", "Fire does 25 % more until the battle ends, for enemies too."},
++  [ENBLIZZARD] = {"Enblizzard", "Ice does 25 % more until the battle ends, for enemies too."},
++  [ENTHUNDER] = {"Enthunder", "Lightning does 25 % more until the battle ends, for enemies too."},
++  [ENLIGHT] = {"Enlight", "Holy does 25 % more until the battle ends, for enemies too."},
++  [ASTRA] = {"Astra", "After the Band, keeps the next ailment off each ally."},
++  [BRACE] = {"Brace", "Members take 30 % less damage while the Band charges."},
++  [NULL_ALL] = {"Elemental Ward", "After the Band, each ally takes 30 % less from the next elemental damage."},
++  [FEMALE_POWER] = {"Female Power", "10 % more damage for each woman standing in the party, but 20 % more MP."},
++  [ADRENALINE] = {"Adrenaline", "No charge time if a member is in critical HP when it's chosen."},
 +};
 +
 +#include "skill_tree_texts.h"
@@ -7417,8 +7446,8 @@ index 0000000..49bec2d
 +
 +// All the effects. The place in this list is the bit of each in the saved games: add new ones at the end.
 +static const uint8_t special[] = {
-+  DARKNESS, MP_GAMBLE, FULL_POWER, LAST_STAND, OUTNUMBERED, STAGGER, TREASURE_UP, RARE_UP, ASTRA, BRACE, BULWARK, ATTACK_BREAK, DEFENSE_BREAK, MAGIC_BREAK,
-+  WARD_BREAK, ATTACK_UP, DEFENSE_UP, MAGIC_UP, WARD_UP, CRITICAL_UP, ENFIRE, ENBLIZZARD, ENTHUNDER, ENLIGHT, ADRENALINE, HIT_WEAKNESS, FEMALE_POWER, HEALING_UP, MP_SAVE, QUICKCAST, CHOICE};
++  DARKNESS, MP_GAMBLE, FULL_POWER, DESPERATION, OUTNUMBERED, STAGGER, TREASURE_UP, RARE_UP, ASTRA, BRACE, BULWARK, ATTACK_BREAK, DEFENSE_BREAK, MAGIC_BREAK,
++  WARD_BREAK, MOON_SHIFT, LAST_STAND, ECLIPSE, BYPASS, CRITICAL_UP, ENFIRE, ENBLIZZARD, ENTHUNDER, ENLIGHT, ADRENALINE, NULL_ALL, FEMALE_POWER, HEALING_UP, MP_SAVE, QUICKCAST, CHOICE};
 +enum { SPECIALS = sizeof special / sizeof *special };
 +
 +// The Bands whose outcome is drawn, for the effect that makes one of them likelier: what they can do, in the order of their script.
@@ -7460,34 +7489,34 @@ index 0000000..49bec2d
 +// What each character brings, four effects. Enfire, Enblizzard, Enthunder and Enlight are for two characters each, no more. Those that are strong by themselves get the mild ones or those with a price.
 +enum { MOST_BROUGHT = 4 };
 +static const struct { uint8_t who, brings[MOST_BROUGHT]; } people[] = {
-+  {0, {DARKNESS, BRACE, BULWARK, WARD_UP}},  // Cecil.
-+  {1, {DARKNESS, BRACE, STAGGER, DEFENSE_UP}},  // Hooded Man.
-+  {2, {ENLIGHT, ASTRA, MAGIC_UP, HEALING_UP}},  // Rosa.
-+  {3, {ENTHUNDER, MAGIC_UP, LAST_STAND, ASTRA}},  // Rydia.
++  {0, {DARKNESS, BRACE, BULWARK, ECLIPSE}},  // Cecil.
++  {1, {DARKNESS, BRACE, STAGGER, LAST_STAND}},  // Hooded Man.
++  {2, {ENLIGHT, ASTRA, BYPASS, HEALING_UP}},  // Rosa.
++  {3, {ENTHUNDER, NULL_ALL, DESPERATION, ASTRA}},  // Rydia.
 +  {4, {ATTACK_BREAK, DEFENSE_BREAK, FULL_POWER, MP_GAMBLE}},  // Cid.
-+  {5, {ATTACK_BREAK, DEFENSE_BREAK, ATTACK_UP, ASTRA}},  // Edward.
-+  {6, {ATTACK_UP, LAST_STAND, BULWARK, DEFENSE_UP}},  // Yang.
++  {5, {ATTACK_BREAK, DEFENSE_BREAK, QUICKCAST, ASTRA}},  // Edward.
++  {6, {CRITICAL_UP, DESPERATION, BULWARK, LAST_STAND}},  // Yang.
 +  {7, {ENBLIZZARD, CHOICE, OUTNUMBERED, QUICKCAST}},  // Palom.
-+  {8, {DEFENSE_UP, WARD_UP, HEALING_UP, ADRENALINE}},  // Porom.
++  {8, {ECLIPSE, MP_SAVE, HEALING_UP, ADRENALINE}},  // Porom.
 +  {9, {TREASURE_UP, CRITICAL_UP, OUTNUMBERED, RARE_UP}},  // Edge.
-+  {10, {MAGIC_UP, HIT_WEAKNESS, CHOICE, ASTRA}},  // Fusoya.
-+  {12, {ENLIGHT, FULL_POWER, LAST_STAND, ATTACK_UP}},  // Ceodore.
++  {10, {MOON_SHIFT, NULL_ALL, CHOICE, ASTRA}},  // Fusoya.
++  {12, {ENLIGHT, FULL_POWER, DESPERATION, MOON_SHIFT}},  // Ceodore.
 +  {13, {STAGGER, FULL_POWER, DEFENSE_BREAK, ADRENALINE}},  // Ursula.
-+  {14, {WARD_BREAK, ATTACK_UP, CHOICE, ADRENALINE}},  // Luca.
-+  {15, {ENFIRE, HIT_WEAKNESS, ASTRA, QUICKCAST}},  // Leonora.
-+  {16, {FEMALE_POWER, WARD_BREAK, MP_SAVE, DEFENSE_UP}},  // Harley.
-+  {18, {ATTACK_BREAK, ENFIRE, STAGGER, DEFENSE_UP}},  // Gekkou.
-+  {19, {ENBLIZZARD, HIT_WEAKNESS, MAGIC_BREAK, FEMALE_POWER}},  // Izayoi.
-+  {20, {WARD_BREAK, ENTHUNDER, OUTNUMBERED, WARD_UP}},  // Zangetsu.
-+  {21, {MAGIC_BREAK, RARE_UP, TREASURE_UP, QUICKCAST}},  // Tsukinowa.
-+  {22, {ATTACK_BREAK, FULL_POWER, DEFENSE_UP, STAGGER}},  // Biggs.
-+  {23, {DEFENSE_BREAK, LAST_STAND, ATTACK_UP, WARD_BREAK}},  // Wedge.
++  {14, {WARD_BREAK, BYPASS, CHOICE, ADRENALINE}},  // Luca.
++  {15, {ENFIRE, NULL_ALL, ASTRA, QUICKCAST}},  // Leonora.
++  {16, {HEALING_UP, WARD_BREAK, MP_SAVE, BYPASS}},  // Harley.
++  {18, {ATTACK_BREAK, ENFIRE, STAGGER, MOON_SHIFT}},  // Gekkou.
++  {19, {ENBLIZZARD, NULL_ALL, MAGIC_BREAK, FEMALE_POWER}},  // Izayoi.
++  {20, {WARD_BREAK, ENTHUNDER, OUTNUMBERED, ECLIPSE}},  // Zangetsu.
++  {21, {DEFENSE_BREAK, RARE_UP, TREASURE_UP, QUICKCAST}},  // Tsukinowa.
++  {22, {ATTACK_BREAK, FULL_POWER, LAST_STAND, STAGGER}},  // Biggs.
++  {23, {DEFENSE_BREAK, DESPERATION, BRACE, WARD_BREAK}},  // Wedge.
 +  {24, {MP_GAMBLE, MAGIC_BREAK, STAGGER, CHOICE}},  // Calca.
-+  {25, {FEMALE_POWER, WARD_BREAK, MAGIC_UP, WARD_UP}},  // Brina.
-+  {26, {BRACE, CRITICAL_UP, OUTNUMBERED, DEFENSE_UP}},  // Kain.
-+  {30, {DARKNESS, WARD_UP, OUTNUMBERED, BRACE}},  // Golbez.
-+  {34, {CHOICE, MAGIC_UP, OUTNUMBERED, QUICKCAST}},  // Palom.
-+  {35, {ASTRA, LAST_STAND, DEFENSE_UP, WARD_UP}}};  // Porom.
++  {25, {FEMALE_POWER, WARD_BREAK, MOON_SHIFT, QUICKCAST}},  // Brina.
++  {26, {BRACE, CRITICAL_UP, OUTNUMBERED, BYPASS}},  // Kain.
++  {30, {DARKNESS, ECLIPSE, OUTNUMBERED, BRACE}},  // Golbez.
++  {34, {CHOICE, MP_GAMBLE, OUTNUMBERED, QUICKCAST}},  // Palom.
++  {35, {ASTRA, DESPERATION, ECLIPSE, MP_SAVE}}};  // Porom.
 +static const uint8_t women[] = {2, 3, 8, 13, 14, 15, 16, 19, 25, 35};  // Rosa, Rydia, Porom, Ursula, Luca, Leonora, Harley, Izayoi, Brina and Porom as a child.
 +
 +typedef struct {
@@ -7502,9 +7531,9 @@ index 0000000..49bec2d
 +static int band_count;
 +static uint32_t shared[MOST_BANDS];  // The nodes of the file, from before they were in the saved games.
 +static uint8_t chosen[MOST_BANDS];  // The outcome that CHOICE makes likelier.
-+static uint32_t learned[MOST_BANDS], worn[MOST_BANDS];  // The effects paid for and those in use: bits of special.
-+enum { MOST_POINTS = 99 };
-+static uint8_t points[MOST_BANDS];  // Still to spend.
++static uint32_t learned[MOST_BANDS], worn[MOST_BANDS];  // The effects learned and those in use, which are the same now: bits of special.
++enum { MOST_POINTS = 99 };  // Those kept in the first saved games.
++static uint8_t points[MOST_BANDS];  // Those of the levels with nothing learned yet, and on the way to the next one.
 +static int bonus, was_read, ready;
 +// The game reads the records and the scripts once, as it starts, so they are kept up to date from what they said then.
 +// The game's thread only, but for the list above, which it fills once with the lock held.
@@ -7530,13 +7559,13 @@ index 0000000..49bec2d
 +
 +static int has(int band, Effect effect);
 +
-+// Breaks and Ups last some turns of the combatant that has them.
-+enum { MOST_TIMED = 128, CRITICAL = 0, WARDED = 1 };  // The critical chance and Astra are no fields of the combatant: at is one of these, and they are kept here.
++// Breaks and the like last some turns of the combatant that has them.
++enum { MOST_TIMED = 128, CRITICAL, WARDED, NULLED };  // The critical chance, Astra and Elemental Ward are no fields of the combatant: at is one of these, and they are kept here.
 +static struct { uint32_t who, at, written; int32_t added; int left; } timed[MOST_TIMED];  // Unused if left is 0.
 +
 +// Gives back what was added, unless the value is no longer the one left there (another battle, or something changed it).
 +static void end_timed(int n) {
-+  if (timed[n].at > WARDED && rd32(timed[n].who + timed[n].at) == timed[n].written) wr32(timed[n].who + timed[n].at, timed[n].written - (uint32_t)timed[n].added);
++  if (timed[n].at > NULLED && rd32(timed[n].who + timed[n].at) == timed[n].written) wr32(timed[n].who + timed[n].at, timed[n].written - (uint32_t)timed[n].added);
 +  timed[n].left = 0;
 +}
 +
@@ -7563,7 +7592,7 @@ index 0000000..49bec2d
 +  for (int n = 0; n < MOST_TIMED; n++) if (timed[n].left && timed[n].who == who && timed[n].at == what) slot = n;
 +  if (slot < 0) return;
 +  timed[slot].who = who, timed[slot].at = what, timed[slot].added = percent, timed[slot].left = STAT_TURNS;
-+  fprintf(stderr, "skill tree: %s of %u, %d\n", what == CRITICAL ? "critical chance" : "astra", (unsigned)rd32(who + WHO), percent);
++  fprintf(stderr, "skill tree: %s of %u, %d\n", what == CRITICAL ? "critical chance" : what == WARDED ? "astra" : "elemental ward", (unsigned)rd32(who + WHO), percent);
 +}
 +
 +// What is added to the chance of a critical in the game's roll, which is in 99ths: 3, 6 or 9 by the weapon.
@@ -7585,38 +7614,42 @@ index 0000000..49bec2d
 +
 +// As the statuses that wait for a combatant are given to it; returns those that are left. Ailments are what Esuna takes away.
 +// One it has already is let through: Toad, Mini and Pig are cured by themselves.
++static int doing(uint32_t who);
 +uint32_t skill_tree_status(uint32_t who) {
-+  enum { STATUS = 0x98, WAITING = 0xc8, AILMENTS = 0xbf7f };
++  enum { STATUS = 0x98, WAITING = 0xc8, AILMENTS = 0xbf7f, DEATH = 0x80 };
 +  uint32_t waiting = rd32(who + WAITING), bad = waiting & AILMENTS & ~rd32(who + STATUS);
 +  if (bad && skill_tree_astra(who)) waiting &= ~bad, wr32(who + WAITING, waiting);
++  int band = waiting & DEATH && (int32_t)rd32(who + HP) > 0 ? doing(who) : -1;
++  if (band >= 0 && has(band, LAST_STAND)) {
++    waiting &= ~(uint32_t)DEATH, wr32(who + WAITING, waiting);
++    fprintf(stderr, "skill tree: last stand of %u, against death\n", (unsigned)rd32(who + WHO));
++  }
 +  return waiting;
 +}
 +
-+// Is this a member of the Band who covers an ally, or the ally one of them covers?
 +static int member_of(int band, uint32_t who);
-+static int guarded(int band, uint32_t who) {
-+  enum { FLAGS = 0x9c, COVERING = 0x20000, COVERED = 0x3e8 };
-+  uint32_t first = rd32(battle_at + COMBATANTS);
-+  for (uint32_t i = 0; first && i < PARTY; i++) {
-+    uint32_t ally = first + i * COMBATANT_BYTES;
-+    if (!rd32(ally) || (int32_t)rd32(ally + HP) <= 0 || member_of(band, rd32(ally + WHO)) < 0) continue;
-+    if (rd32(ally + FLAGS) & COVERING && rd32(ally + COVERED) && (ally == who || rd32(ally + COVERED) == who)) return 1;
-+  }
-+  return 0;
++
++enum { CHANGE = 20 };  // What a Break or Critical Up does.
++// The Breaks that a Band has, on an enemy.
++static void break_stats(int band, uint32_t who) {
++  static const uint32_t stats[4][2] = {{ATTACK, 0}, {DEFENSE, 0}, {INTELLECT, SPIRIT}, {MAGIC_DEFENSE, 0}};
++  for (int s = 0; s < 4; s++)
++    for (int i = 0; has(band, (Effect)(ATTACK_BREAK + s)) && i < 2; i++) if (stats[s][i]) change_stat(who, stats[s][i], -CHANGE);
 +}
 +
-+enum { CHANGE = 20 };  // What a Break, an Up, Critical Up, Bulwark or Brace does.
-+// The Breaks or Ups that a Band has, on a combatant. Bulwark is the Ups of both Defenses for some; it doesn't add up with them.
-+static void change_stats(int band, uint32_t who, Effect base, int sign) {
-+  int bulwark = base == ATTACK_UP && has(band, BULWARK) && guarded(band, who) ? CHANGE : 0;
-+  static const uint32_t stats[4][2] = {{ATTACK, 0}, {DEFENSE, 0}, {INTELLECT, SPIRIT}, {MAGIC_DEFENSE, 0}};
-+  for (int s = 0; s < 4; s++) {
-+    int percent = has(band, (Effect)(base + s)) ? CHANGE : 0;
-+    if (s == 1 || s == 3) percent = percent ? percent : bulwark;
-+    for (int i = 0; percent && i < 2; i++) if (stats[s][i]) change_stat(who, stats[s][i], sign * percent);
-+  }
-+  if (base == ATTACK_UP && has(band, CRITICAL_UP)) give(who, CRITICAL, CHANGE);
-+  if (base == ATTACK_UP && has(band, ASTRA)) give(who, WARDED, 0);
++// Bulwark, as a member ends the Band: what the command Defend leaves (0x800A6F88), its flag and its pose. The game takes them away as its turn comes.
++static void defend(uint32_t who) {
++  enum { FLAGS = 0x9c, DEFENDS = 0x200000, POSE = 0x548 };
++  if ((int32_t)rd32(who + HP) <= 0) return;
++  wr32(who + FLAGS, rd32(who + FLAGS) | DEFENDS), wr32(who + POSE, 1);
++  fprintf(stderr, "skill tree: bulwark, %u defends\n", (unsigned)rd32(who + WHO));
++}
++
++// What an ally gets once the Band is over.
++static void help_ally(int band, uint32_t who) {
++  if (has(band, CRITICAL_UP)) give(who, CRITICAL, CHANGE);
++  if (has(band, ASTRA)) give(who, WARDED, 0);
++  if (has(band, NULL_ALL)) give(who, NULLED, 0);
 +}
 +
 +// The gauge of a combatant's turn is about to go back to 0. That ends a turn if it was full; the end of a command and that
@@ -7626,6 +7659,7 @@ index 0000000..49bec2d
 +  if (!who || (int32_t)rd32(who + TURN) < (int32_t)rd32(who + TURN_FULL)) return;
 +  for (int n = 0; n < MOST_TIMED; n++) {
 +    if (!timed[n].left || timed[n].who != who) continue;
++    if (timed[n].at == WARDED || timed[n].at == NULLED) continue;  // They stay until they keep something off, or the battle ends.
 +    timed[n].left--;
 +    fprintf(stderr, "skill tree: turn of %u, +0x%x has %d left\n", (unsigned)rd32(who + WHO), (unsigned)timed[n].at, timed[n].left);
 +    if (!timed[n].left) end_timed(n);
@@ -7652,13 +7686,13 @@ index 0000000..49bec2d
 +// the nodes of each Band, two bytes each, and their own sum.
 +enum { ROOM = 0x3000, ROOM_MARK = 0x534b5431, ROOM_NODES = ROOM + 4, ROOM_SUM = ROOM_NODES + 2 * MOST_BANDS };
 +// After them, the points still to spend: another mark, a byte for each Band and their sum. It ends before 0x3200, of crystals_return.c.
-+enum { POINTS_ROOM = ROOM_SUM + 4, POINTS_MARK = 0x534b5034, POINTS_MARK_3 = 0x534b5033, POINTS_MARK_2 = 0x534b5032, POINTS_MARK_1 = 0x534b5031, POINTS_AT = POINTS_ROOM + 4, POINTS_SUM = POINTS_AT + MOST_BANDS };
++enum { POINTS_ROOM = ROOM_SUM + 4, POINTS_MARK = 0x534b5035, POINTS_MARK_4 = 0x534b5034, POINTS_MARK_3 = 0x534b5033, POINTS_MARK_2 = 0x534b5032, POINTS_MARK_1 = 0x534b5031, POINTS_AT = POINTS_ROOM + 4, POINTS_SUM = POINTS_AT + MOST_BANDS };
 +
 +// The effects of the members go after what crystals_return.c keeps, which ends at 0x3462: a mark, for each Band four bytes of those paid for and four of those
 +// in use, and the sum of the bytes. It must end before 0x37ff, the game's own sum, so there is no room for more Bands than these.
-+enum { WORN_ROOM = 0x3470, WORN_MARK = 0x534b4531, WORN_BANDS = 96, WORN_AT = WORN_ROOM + 4, WORN_SUM = WORN_AT + 8 * WORN_BANDS };
++enum { WORN_ROOM = 0x3470, WORN_MARK = 0x534b4534, WORN_MARK_3 = 0x534b4533, WORN_MARK_2 = 0x534b4532, WORN_MARK_1 = 0x534b4531, WORN_BANDS = 96, WORN_AT = WORN_ROOM + 4, WORN_SUM = WORN_AT + 8 * WORN_BANDS };
 +
-+// The first three marks are from when there were trees: what was bought in them is given back.
++// The fourth mark is from when effects were bought. The first three are from when there were trees: what was bought in them is given back.
 +// What each node cost, in fives.
 +static const char *const old_costs[] = {
 +"223322222", "223322222", "222311222", "223333222", "223332222", "242222222", "224333222", "223332222",
@@ -7704,9 +7738,9 @@ index 0000000..49bec2d
 +static void read_points(uint32_t slot, uint32_t *nodes, uint8_t *out) {
 +  uint32_t sum = 0, mark = rd32(slot + POINTS_ROOM);
 +  for (uint32_t i = 0; i < MOST_BANDS; i++) out[i] = (uint8_t)rd8(slot + POINTS_AT + i), sum += out[i];
-+  if ((mark != POINTS_MARK && mark != POINTS_MARK_3 && mark != POINTS_MARK_2 && mark != POINTS_MARK_1) || rd32(slot + POINTS_SUM) != sum) memset(out, 0, MOST_BANDS);
-+  if (mark != POINTS_MARK && mark != POINTS_MARK_3) bring_up_to_date(mark, nodes, out);
-+  if (mark != POINTS_MARK) give_back(nodes, out);
++  if ((mark != POINTS_MARK && mark != POINTS_MARK_4 && mark != POINTS_MARK_3 && mark != POINTS_MARK_2 && mark != POINTS_MARK_1) || rd32(slot + POINTS_SUM) != sum) memset(out, 0, MOST_BANDS);
++  if (mark != POINTS_MARK && mark != POINTS_MARK_4 && mark != POINTS_MARK_3) bring_up_to_date(mark, nodes, out);
++  if (mark != POINTS_MARK && mark != POINTS_MARK_4) give_back(nodes, out);
 +}
 +
 +// The outcomes chosen go after them: a mark, a byte for each two Bands and their sum.
@@ -7722,13 +7756,31 @@ index 0000000..49bec2d
 +  }
 +}
 +
-+// The effects of the members, or none.
-+static void read_worn(uint32_t slot, uint32_t *paid, uint32_t *used) {
++// The effects of the members, or none. With the first two marks one of them was another (Hit Weakness), and with the first, four more (Attack, Defense, Magic and
++// M.Defense Up): they cost 15 points each, which are given back. With the third or before,
++// some may be bought and not in use: each is a level with nothing learned. What is over the highest level goes away in settle().
++static uint32_t bit_of(int effect);
++static int count_of(uint32_t specials);
++static void read_worn(uint32_t slot, uint32_t *paid, uint32_t *used, uint8_t *left) {
++  enum { OLD_COST = 15 };
 +  uint32_t sum = 0;
 +  memset(paid, 0, sizeof learned), memset(used, 0, sizeof worn);
 +  for (uint32_t i = 0; i < 8 * WORN_BANDS; i++) sum += rd8(slot + WORN_AT + i);
-+  if (rd32(slot + WORN_ROOM) != WORN_MARK || rd32(slot + WORN_SUM) != sum) return;
++  uint32_t mark = rd32(slot + WORN_ROOM), old = bit_of(NULL_ALL);
++  if (mark == WORN_MARK_1) old |= bit_of(MOON_SHIFT) | bit_of(LAST_STAND) | bit_of(ECLIPSE) | bit_of(BYPASS);
++  if ((mark != WORN_MARK && mark != WORN_MARK_3 && mark != WORN_MARK_2 && mark != WORN_MARK_1) || rd32(slot + WORN_SUM) != sum) return;
 +  for (uint32_t i = 0; i < WORN_BANDS; i++) paid[i] = rd32(slot + WORN_AT + 8 * i), used[i] = rd32(slot + WORN_AT + 8 * i + 4);
++  for (uint32_t i = 0; i < WORN_BANDS && (mark == WORN_MARK_1 || mark == WORN_MARK_2); i++) {
++    int back = left[i];
++    for (uint32_t bits = paid[i] & old; bits; bits &= bits - 1) back += OLD_COST;
++    if (paid[i] & old) fprintf(stderr, "skill tree: Band %u had effects that are no more, it has %d points\n", (unsigned)i, back);
++    paid[i] &= ~old, used[i] &= ~old, left[i] = (uint8_t)(back > 255 ? 255 : back);
++  }
++  for (uint32_t i = 0; i < WORN_BANDS && mark != WORN_MARK; i++) {
++    int back = left[i] + LEVEL_POINTS * count_of(paid[i] & ~used[i]);
++    if (paid[i]) fprintf(stderr, "skill tree: Band %u keeps the effects in use, %07x, and has %d points\n", (unsigned)i, (unsigned)used[i], back);
++    paid[i] = used[i], left[i] = (uint8_t)(back > 255 ? 255 : back);
++  }
 +}
 +
 +// The nodes of a slot. One saved before they were kept there has those of the file, which all the games shared. Called with the lock held.
@@ -7765,7 +7817,7 @@ index 0000000..49bec2d
 +  uint32_t nodes[MOST_BANDS];
 +  read_room(slot, nodes);
 +  read_points(slot, nodes, points);
-+  read_worn(slot, learned, worn);
++  read_worn(slot, learned, worn, points);
 +  read_chosen(slot, chosen);
 +  changed = 1;
 +  pthread_mutex_unlock(&lock);
@@ -7780,9 +7832,7 @@ index 0000000..49bec2d
 +  pthread_mutex_unlock(&lock);
 +}
 +
-+// A tale that starts with the characters of another's saved game, or of several: of each Band, the one with more points, spent or not,
-+// and its effects.
-+static int paid_for(uint32_t specials);
++// A tale that starts with the characters of another's saved game, or of several: of each Band, the one with the higher level, and its effects.
 +void skill_tree_join(uint32_t slot) {
 +  uint32_t nodes[MOST_BANDS], paid[MOST_BANDS], used[MOST_BANDS];
 +  uint8_t left[MOST_BANDS], outcomes[MOST_BANDS];
@@ -7790,10 +7840,10 @@ index 0000000..49bec2d
 +  pthread_mutex_lock(&lock);
 +  read_room(slot, nodes);
 +  read_points(slot, nodes, left);
-+  read_worn(slot, paid, used);
++  read_worn(slot, paid, used, left);
 +  read_chosen(slot, outcomes);
 +  for (int i = 0; i < MOST_BANDS; i++) 
-+    if (paid_for(paid[i]) + left[i] > paid_for(learned[i]) + points[i])
++    if (LEVEL_POINTS * count_of(paid[i]) + left[i] > LEVEL_POINTS * count_of(learned[i]) + points[i])
 +      points[i] = left[i], learned[i] = paid[i], worn[i] = used[i], chosen[i] = outcomes[i];
 +  changed = 1;
 +  pthread_mutex_unlock(&lock);
@@ -7831,41 +7881,47 @@ index 0000000..49bec2d
 +  return at < section_bytes ? at : -1;
 +}
 +
-+enum { HAS_ATTACK = 1, HAS_DAMAGE = 2, HAS_HEALING = 4, HAS_HEAL_SPELL = 8, HAS_HURT_SPELL = 16, HAS_HP_DAMAGE = 32, HAS_ELEMENT = 64 };
-+// The spells with an element, of those that hurt (record + 0xC3): Holy, Fire to Thundaga, Blast, Frost, Blitz, Self-Destruct, those of the enemies and Inferno.
-+static int has_element(uint32_t spell) { return spell == 11 || (spell >= 29 && spell <= 37) || (spell >= 66 && spell <= 68) || spell == 78 || (spell >= 220 && spell <= 226) || spell == 249; }
++enum { HAS_ATTACK = 1, HAS_DAMAGE = 2, HAS_HEALING = 4, HAS_HEAL_SPELL = 8, HAS_HURT_SPELL = 16, HAS_HP_DAMAGE = 32, ELEMENTS_AT = 8 };  // From the last on, the elements of what does damage, as in the game's masks.
++static int element_of_spell(uint32_t spell) {
++  enum { SPELLS = 0x1d5e0, SPELL_BYTES = 0x346, SPELL_ELEMENT = 0xc3 };
++  uint32_t spells = rd32(rd32(battle_at) + SPELLS);
++  return spells ? (int)(rd8(spells + spell * SPELL_BYTES + SPELL_ELEMENT) & 0x3f) : 0;
++}
 +static int kinds_of(int script) {
 +  int end, kinds = 0;
 +  for (int at = script_at(script, &end); at >= 0 && at < end;) {
 +    int op = original[at], size = operands(op);
 +    if (size < 0 || at + size >= end) break;
 +    const uint8_t *given = &original[at + 1];
-+    if (op == OP_PHYSICAL || op == OP_INTELLECT || op == OP_SPIRIT) kinds |= HAS_ATTACK | HAS_DAMAGE | (given[1] ? HAS_ELEMENT : 0);  // No Band takes the element of a weapon (flags 0x2 and 0x8).
++    if (op == OP_PHYSICAL || op == OP_INTELLECT || op == OP_SPIRIT) kinds |= HAS_ATTACK | HAS_DAMAGE | given[1] << ELEMENTS_AT;  // No Band takes the element of a weapon (flags 0x2 and 0x8).
 +    if (op == OP_HP || op == OP_HP_PERCENT) kinds |= given[0] ? HAS_HEALING : HAS_DAMAGE | HAS_HP_DAMAGE;
 +    if (op == OP_CAST || op == OP_CAST_WAIT || op == OP_CAST_TIMES) {
 +      uint32_t spell = (uint32_t)given[0] << 8 | given[1];
-+      kinds |= heals(spell) ? HAS_HEALING | HAS_HEAL_SPELL : hurts(spell) ? HAS_DAMAGE | HAS_HURT_SPELL | (has_element(spell) ? HAS_ELEMENT : 0) : 0;
++      kinds |= heals(spell) ? HAS_HEALING | HAS_HEAL_SPELL : hurts(spell) ? HAS_DAMAGE | HAS_HURT_SPELL | element_of_spell(spell) << ELEMENTS_AT : 0;
 +    }
 +    at += 1 + size;
 +  }
 +  return kinds;
 +}
 +
-+enum { FULL_MORE = 20, STAND_MORE = 20, OUTNUMBERED_MORE = 10, DARKNESS_MORE = 10, DARKNESS_COST = 10, WEAKNESS_MORE = 20, FEMALE_MORE = 10, FEMALE_MP = 20, SAVED_MP = 20, SAVED_TIME = 25, HEALING_MORE = 10 };  // Percentages.
++enum { FULL_MORE = 10, FULL_MP = 10, STAND_MORE = 20, OUTNUMBERED_MORE = 20, DARKNESS_MORE = 10, DARKNESS_COST = 10, NULLED_LESS = 30, BRACED_LESS = 30, FEMALE_MORE = 10, FEMALE_MP = 20, SAVED_MP = 20, SAVED_TIME = 25, HEALING_MORE = 20 };  // Percentages.
 +static uint32_t scaled(uint32_t value, int percent);
 +
 +// Whether an effect changes anything in a Band.
-+enum { ALL_ENEMIES = 8 };
++enum { ALL_ENEMIES = 8, FOUR_ELEMENTS = 0x17 };
++static const uint8_t element_of[] = {0x01, 0x02, 0x04, 0x10};  // Of ENFIRE and those after it: a bit each, as in the game's masks.
 +static int is_of_use(const Band *band, int kinds, int target, int effect) {
 +  switch (effect) {
 +  case DARKNESS: return kinds & HAS_DAMAGE;
 +  case CHOICE: return drawn_of((int)(band - bands)) >= 0;
-+  case HIT_WEAKNESS: return kinds & HAS_ELEMENT;
++  case ENFIRE: case ENBLIZZARD: case ENTHUNDER: case ENLIGHT:  // Not for the Bands of another of these elements: no Enthunder in Inferno.
++    return !(kinds >> ELEMENTS_AT & FOUR_ELEMENTS) || kinds >> ELEMENTS_AT & element_of[effect - ENFIRE];
 +  case HEALING_UP: return kinds & HAS_HEALING;
 +  case OUTNUMBERED: return kinds & (HAS_ATTACK | HAS_HURT_SPELL) && target & ALL_ENEMIES;
-+  case FULL_POWER: case LAST_STAND: case FEMALE_POWER: return kinds & (HAS_ATTACK | HAS_HURT_SPELL);  // Not for a fixed change of HP.
++  case FULL_POWER: case DESPERATION: case FEMALE_POWER: return kinds & (HAS_ATTACK | HAS_HURT_SPELL);  // Not for a fixed change of HP.
++  case BYPASS: return kinds & (HAS_ATTACK | HAS_HURT_SPELL);
 +  case STAGGER: case TREASURE_UP: case RARE_UP: case ATTACK_BREAK: case DEFENSE_BREAK: case MAGIC_BREAK: case WARD_BREAK: return kinds & HAS_ATTACK;
-+  case BRACE: case ADRENALINE: case QUICKCAST: return band->charge;
++  case BRACE: case LAST_STAND: case ADRENALINE: case QUICKCAST: return band->charge;
 +  case MP_GAMBLE: case MP_SAVE: return band->mp;
 +  default: return 1;
 +  }
@@ -7885,12 +7941,31 @@ index 0000000..49bec2d
 +}
 +
 +static int count_of(uint32_t specials) { int count = 0; for (; specials; specials &= specials - 1) count++; return count; }
-+static int slots_of(const Band *band) { return band->members; }
++static int slots_of(const Band *band) { int most = count_of(band->brought); return band->members < most ? band->members : most; }  // Its highest level.
 +static int can_wear(int band, uint32_t specials) { return count_of(specials) <= slots_of(&bands[band]) && !(specials & ~bands[band].brought); }
-+static int paid_for(uint32_t specials) {
-+  int cost = 0;
-+  for (int i = 0; i < SPECIALS; i++) if (specials >> i & 1) cost += effects[special[i]].cost;
-+  return cost;
++
++// Its level: one for each effect learned, and those that its points have reached with nothing learned yet.
++static int free_levels(int band) { return points[band] / LEVEL_POINTS; }
++static int level_of(int band) { return count_of(learned[band]) + free_levels(band); }
++
++// Points that would take it over its highest level are not kept.
++static void keep_within(int band) {
++  int most = LEVEL_POINTS * (slots_of(&bands[band]) - count_of(learned[band]));
++  if (points[band] > most) points[band] = (uint8_t)(most < 0 ? 0 : most);
++}
++
++// Who brings what, and what is of use, may change: an effect that a Band can't have any more leaves its level with nothing learned.
++static void settle(int band) {
++  uint32_t lost = learned[band] & ~bands[band].brought;
++  if (!bands[band].brought) return;
++  if (count_of(learned[band] & ~lost) > slots_of(&bands[band])) lost = learned[band];
++  if (lost) {
++    int back = points[band] + LEVEL_POINTS * count_of(lost);
++    points[band] = (uint8_t)(back > 255 ? 255 : back), learned[band] &= ~lost;
++    fprintf(stderr, "skill tree: %s can't have %07x any more, it has %d points\n", bands[band].name, (unsigned)lost, points[band]);
++  }
++  worn[band] = learned[band];
++  keep_within(band);
 +}
 +
 +// Whether an effect is in use.
@@ -7906,19 +7981,16 @@ index 0000000..49bec2d
 +    int breaks = effect >= ATTACK_BREAK && effect <= WARD_BREAK;
 +    if (effect == DARKNESS) snprintf(text, room, effects_translated[into][effect].note, DARKNESS_MORE, DARKNESS_COST);
 +    else if (breaks) snprintf(text, room, effects_translated[into][ATTACK_BREAK].note, CHANGE, stats_translated[into][effect - ATTACK_BREAK], STAT_TURNS);
-+    else if (effect == BRACE) snprintf(text, room, effects_translated[into][effect].note, CHANGE);
-+    else if (effect == BULWARK) snprintf(text, room, effects_translated[into][effect].note, CHANGE, STAT_TURNS);
-+    else if (effect >= ATTACK_UP && effect <= CRITICAL_UP) snprintf(text, room, effects_translated[into][ATTACK_UP].note, CHANGE, stats_translated[into][effect == CRITICAL_UP ? 4 : effect - ATTACK_UP], STAT_TURNS);
++    else if (effect == BRACE) snprintf(text, room, effects_translated[into][effect].note, BRACED_LESS);
++    else if (effect == CRITICAL_UP) snprintf(text, room, effects_translated[into][effect].note, CHANGE, STAT_TURNS);
 +    else return effects_translated[into][effect].note;
 +    return text;
 +  }
 +  if (effect == DARKNESS) snprintf(text, room, "%d %% more damage, but members lose %d %% of their max HP.", DARKNESS_MORE, DARKNESS_COST);
 +  else if (effect >= ATTACK_BREAK && effect <= WARD_BREAK)
 +    snprintf(text, room, "Enemies hit lose %d %% of their %s for %d turns.", CHANGE, stats[effect - ATTACK_BREAK], STAT_TURNS);
-+  else if (effect == BRACE) snprintf(text, room, "Members take %d %% less damage while the Band charges.", CHANGE);
-+  else if (effect == BULWARK) snprintf(text, room, "Coverer and covered ally get %d %% more of both Defenses for %d turns.", CHANGE, STAT_TURNS);
-+  else if (effect >= ATTACK_UP && effect <= CRITICAL_UP)
-+    snprintf(text, room, "All allies get %d %% more %s for %d turns.", CHANGE, effect == CRITICAL_UP ? "critical chance" : stats[effect - ATTACK_UP], STAT_TURNS);
++  else if (effect == BRACE) snprintf(text, room, "Members take %d %% less damage while the Band charges.", BRACED_LESS);
++  else if (effect == CRITICAL_UP) snprintf(text, room, "All allies get %d %% more critical chance for %d turns.", CHANGE, STAT_TURNS);
 +  else return effects[effect].note;
 +  return text;
 +}
@@ -7937,16 +8009,16 @@ index 0000000..49bec2d
 +  if (can) {
 +    uint8_t bits[MOST_EFFECTS];
 +    static char notes[MOST_EFFECTS][140];
-+    out->name = bands[band].name, out->points = points[band], out->slots = slots_of(&bands[band]), out->used = count_of(worn[band]);
++    out->name = bands[band].name, out->most = slots_of(&bands[band]), out->level = level_of(band), out->points = points[band] % LEVEL_POINTS, out->next = LEVEL_POINTS;
 +    out->count = list_brought(band, bits);
 +    for (int n = 0; n < out->count; n++) {
 +      uint32_t bit = 1u << bits[n];
-+      int effect = special[bits[n]], cost = effects[effect].cost;
-+      int state = worn[band] & bit ? EFFECT_WORN : learned[band] & bit ? (out->used < out->slots ? EFFECT_LEARNED : EFFECT_NO_SLOT) : cost > points[band] && !bonus ? EFFECT_NO_POINTS : EFFECT_NEW;
++      int effect = special[bits[n]];
++      int state = learned[band] & bit ? EFFECT_LEARNED : count_of(learned[band]) >= out->most ? EFFECT_NO_SLOT : free_levels(band) || bonus ? EFFECT_NEW : EFFECT_NO_LEVEL;
 +      static char label[48];
 +      int place = effect == CHOICE ? drawn_of(band) : -1;
 +      if (place >= 0) snprintf(label, sizeof label, "%s: %s", skill_tree_word(drawn[place].label), skill_tree_word(drawn[place].outcomes[chosen[band]]));
-+      out->effect[n] = (MemberEffect){place >= 0 ? label : label_of(effect), note_of(effect, notes[n], sizeof notes[n]), cost, state};
++      out->effect[n] = (MemberEffect){place >= 0 ? label : label_of(effect), note_of(effect, notes[n], sizeof notes[n]), state};
 +    }
 +  }
 +  pthread_mutex_unlock(&lock);
@@ -7968,15 +8040,24 @@ index 0000000..49bec2d
 +  int can = known(band) && n >= 0 && n < list_brought(band, bits);
 +  if (can) {
 +    uint32_t bit = 1u << bits[n];
-+    int cost = effects[special[bits[n]]].cost, fits = can_wear(band, worn[band] | bit);
-+    if (worn[band] & bit) worn[band] &= ~bit;
-+    else if (learned[band] & bit) can = fits, worn[band] |= fits ? bit : 0;
-+    else if ((can = cost <= points[band] || bonus)) {
-+      points[band] = (uint8_t)(points[band] > cost ? points[band] - cost : 0);
-+      learned[band] |= bit, worn[band] |= fits ? bit : 0;
++    if (learned[band] & bit) learned[band] &= ~bit;  // Its level goes with it. The points on the way to the next one stay.
++    else if ((can = (free_levels(band) || bonus) && can_wear(band, learned[band] | bit))) {
++      points[band] = (uint8_t)(points[band] >= LEVEL_POINTS ? points[band] - LEVEL_POINTS : points[band]);
++      learned[band] |= bit;
 +    }
++    worn[band] = learned[band];
 +    changed |= can;
 +  }
++  pthread_mutex_unlock(&lock);
++  return can;
++}
++
++// Whether a Band, by its record, has reached a level with nothing learned yet.
++int skill_tree_to_learn(uint32_t record) {
++  uint32_t records = battle_at ? rd32(battle_at + BAND_RECORDS) : 0;
++  int band = records && record >= records ? (int)((record - records) / BAND_BYTES) : -1, can = 0;
++  pthread_mutex_lock(&lock);
++  if (known(band)) can = free_levels(band) > 0 && count_of(learned[band]) < slots_of(&bands[band]);
 +  pthread_mutex_unlock(&lock);
 +  return can;
 +}
@@ -8021,8 +8102,8 @@ index 0000000..49bec2d
 +static void apply(int number) {
 +  const Band *band = &bands[number];
 +  uint32_t at = rd32(battle_at + BAND_RECORDS) + (uint32_t)number * BAND_BYTES;
-+  int more = (int)scaled(band->mp, FEMALE_MP), less = (int)scaled(band->mp, SAVED_MP), mp = band->mp;  // At least 1 each.
-+  if (mp) mp += has(number, FEMALE_POWER) * (more ? more : 1) - has(number, MP_SAVE) * (less ? less : 1);
++  int more = (int)scaled(band->mp, FEMALE_MP), full = (int)scaled(band->mp, FULL_MP), less = (int)scaled(band->mp, SAVED_MP), mp = band->mp;  // At least 1 each.
++  if (mp) mp += has(number, FEMALE_POWER) * (more ? more : 1) + has(number, FULL_POWER) * (full ? full : 1) - has(number, MP_SAVE) * (less ? less : 1);
 +  wr8(at + BAND_MP, (uint8_t)(mp > 255 ? 255 : mp));
 +  wr8(at + BAND_CHARGE, (uint8_t)(has(number, QUICKCAST) ? scaled(band->charge, 100 - SAVED_TIME) : band->charge));
 +  int end, targets = 0, ifs = 0, place = drawn_of(number);
@@ -8053,11 +8134,20 @@ index 0000000..49bec2d
 +  queued_actor = 0;
 +}
 +
-+// The elements that do more until the battle is over, whoever uses them: a bit each, as in the game's masks.
-+static const uint8_t element_of[] = {0x01, 0x02, 0x04, 0x10};  // Of ENFIRE and those after it.
++// The elements that do more until the battle is over, whoever uses them: bits of element_of.
 +static uint32_t field, attack_elements;
 +
++// The moon until the battle is over: how many phases it has gone on, whether any Band has moved it, and whether it counts for nothing.
++static uint32_t moon_ahead;
++static int moon_moved, eclipse;
++enum { PHASES = 4, NO_PHASE = 4 };  // New, waxing, full and waning; the last is one that helps and hinders nobody.
++static void forget_moon(void) { moon_ahead = 0, moon_moved = eclipse = 0; }
++uint32_t skill_tree_true_moon(uint32_t phase) { return moon_ahead ? (phase + moon_ahead) % PHASES : phase; }
++uint32_t skill_tree_moon(uint32_t phase) { return eclipse ? NO_PHASE : skill_tree_true_moon(phase); }
++
 +static void start_field(int band) {
++  if (has(band, MOON_SHIFT)) moon_ahead = (moon_ahead + 1) % PHASES, moon_moved = 1, fprintf(stderr, "skill tree: the moon goes on, %u ahead\n", (unsigned)moon_ahead);
++  if (has(band, ECLIPSE)) eclipse = 1, fprintf(stderr, "skill tree: eclipse\n");
 +  for (int e = ENFIRE; e <= ENLIGHT; e++) {
 +    if (!has(band, (Effect)e)) continue;
 +    field |= element_of[e - ENFIRE];
@@ -8066,15 +8156,22 @@ index 0000000..49bec2d
 +}
 +
 +// As the game works out what an attack's elements do to a target: first which ones it has, then their multiplier in sixteenths.
-+static uint32_t attacker;
-+static int doing(uint32_t who);
-+void skill_tree_elements(uint32_t mask) { attack_elements = mask, attacker = 0; }
-+void skill_tree_attacker(uint32_t who) { attacker = who; }
++// Elemental Ward takes part of it from an ally, and is over once the damage is shown (skill_tree_damage), so that all the hits of an attack are the same.
++static uint32_t attacked, nulled_now[PARTY];
++void skill_tree_elements(uint32_t mask) { attack_elements = mask, attacked = 0; }
++void skill_tree_target(uint32_t who) { attacked = who; }
++static int nulled(uint32_t who) {  // Its place in timed, or -1.
++  for (int n = 0; n < MOST_TIMED; n++) if (timed[n].left && timed[n].who == who && timed[n].at == NULLED) return n;
++  return -1;
++}
 +uint32_t skill_tree_element(uint32_t multiplier) {
-+  enum { WEAK = 32 };  // The least that the game gives to a weakness; what is absorbed may be 24.
-+  int band = multiplier >= WEAK && attacker ? doing(attacker) : -1;
++  enum { ELEMENTS = 0x1f, RESISTS = 0x6c, ABSORBS = 0x40 };  // Without that of projectiles, 0x20.
 +  if (attack_elements & field) multiplier = multiplier * 5 / 4;
-+  return band >= 0 && has(band, HIT_WEAKNESS) ? scaled(multiplier, 100 + WEAKNESS_MORE) : multiplier;
++  if (!multiplier || !attacked || !(attack_elements & ELEMENTS) || nulled(attacked) < 0) return multiplier;
++  uint32_t resists = rd32(attacked + RESISTS), slot = (attacked - rd32(battle_at + COMBATANTS)) / COMBATANT_BYTES;
++  if ((resists & attack_elements && resists & ABSORBS) || slot >= PARTY) return multiplier;
++  nulled_now[slot] = 1;
++  return scaled(multiplier, 100 - NULLED_LESS);
 +}
 +
 +// The game changes the mode while it is paused; the battle is still the same.
@@ -8098,22 +8195,27 @@ index 0000000..49bec2d
 +  return 0;
 +}
 +
-+// The statuses and effects that the game has given to a combatant, as badges: what is bad first.
-+static int statuses_of(uint32_t who, int member, uint8_t *kinds) {
-+  enum { STATUS = 0x98, FLAGS = 0x9c, SPEED = 0xcc, SPEED_AS_IT_IS = 0x10, PROTECT = 0xd4, SHELL = 0xd8, WALL_AS_IT_IS = 0x20, COVERED = 0x3e8 };
++// The statuses and effects that the game has given to a combatant, as badges: what is bad first. In times, how many Protect or Shell:
++// each adds 4 (5 that of Asura's Boon) up to 16. Haste adds 8 to the speed, which is also the most, and Minor Haste 4.
++static int statuses_of(uint32_t who, int member, uint8_t *kinds, uint8_t *times) {
++  enum { STATUS = 0x98, FLAGS = 0x9c, SPEED = 0xcc, SPEED_AS_IT_IS = 0x10, HASTED = 0x18, PROTECT = 0xd4, SHELL = 0xd8, WALL_AS_IT_IS = 0x20, WALL_EACH = 4, COVERED = 0x3e8 };
 +  // The last ones, from Awaken on, come from commands of the party.
 +  static const struct { uint32_t at, mask; uint8_t icon; } bits[] = {
 +    {STATUS, 0x40, ICON_PETRIFY}, {FLAGS, 0x2, ICON_STOP}, {FLAGS, 0x1, ICON_DOOM}, {STATUS, 0x2000, ICON_PARALYZE}, {STATUS, 0x1000, ICON_SLEEP}, {STATUS, 0x800, ICON_CONFUSE}, {STATUS, 0x400, ICON_BERSERK},
 +    {STATUS, 0x300, ICON_GRADUAL}, {STATUS, 0x20, ICON_TOAD}, {STATUS, 0x8, ICON_PIG}, {STATUS, 0x10, ICON_MINI}, {STATUS, 0x4, ICON_SILENCE}, {STATUS, 0x2, ICON_BLIND}, {STATUS, 0x8000, ICON_CURSE}, {STATUS, 0x1, ICON_POISON},
-+    {FLAGS, 0x20, ICON_SAP}, {SPEED, 0, ICON_SLOW}, {SPEED, 0, ICON_HASTE}, {PROTECT, 0, ICON_PROTECT}, {SHELL, 0, ICON_SHELL}, {FLAGS, 0x10, ICON_REFLECT}, {FLAGS, 0x8, ICON_BARRIER}, {FLAGS, 0x4, ICON_BLINK}, {STATUS, 0x4000, ICON_FLOAT},
++    {FLAGS, 0x20, ICON_SAP}, {SPEED, 0, ICON_SLOW}, {SPEED, 0, ICON_HASTE}, {SPEED, 0, ICON_MINOR_HASTE}, {PROTECT, 0, ICON_PROTECT}, {SHELL, 0, ICON_SHELL}, {FLAGS, 0x10, ICON_REFLECT}, {FLAGS, 0x8, ICON_BARRIER}, {FLAGS, 0x4, ICON_BLINK}, {STATUS, 0x4000, ICON_FLOAT},
 +    {FLAGS, 0x01000000, ICON_AWAKEN}, {FLAGS, 0x00100000, ICON_FOCUS}, {FLAGS, 0x00200000, ICON_DEFEND}, {FLAGS, 0x00400000, ICON_TAUNT}, {FLAGS, 0x20000, ICON_COVER}, {FLAGS, 0x40, ICON_BLESS}};
 +  int count = 0;
 +  for (int i = 0; i < (int)(sizeof bits / sizeof *bits); i++) {
 +    uint32_t value = rd32(who + bits[i].at), icon = bits[i].icon;
-+    int on = icon == ICON_SLOW ? value && value < SPEED_AS_IT_IS : icon == ICON_HASTE ? value > SPEED_AS_IT_IS : icon == ICON_PROTECT || icon == ICON_SHELL ? value > WALL_AS_IT_IS : (value & bits[i].mask) != 0;
++    int wall = icon == ICON_PROTECT || icon == ICON_SHELL;
++    int on = icon == ICON_SLOW ? value && value < SPEED_AS_IT_IS : icon == ICON_HASTE ? value >= HASTED : icon == ICON_MINOR_HASTE ? value > SPEED_AS_IT_IS && value < HASTED
++             : wall ? value > WALL_AS_IT_IS : (value & bits[i].mask) != 0;
 +    if (icon >= ICON_AWAKEN && !member) continue;
 +    if (icon == ICON_COVER && !rd32(who + COVERED)) continue;
-+    if (on) kinds[count++] = (uint8_t)icon;
++    if (!on) continue;
++    uint32_t many = wall ? (value - WALL_AS_IT_IS) / WALL_EACH : 0;
++    times[count] = (uint8_t)(!wall ? 0 : many < 1 ? 1 : many > STAT_WALLS ? STAT_WALLS : many), kinds[count++] = (uint8_t)icon;
 +  }
 +  return count;
 +}
@@ -8137,11 +8239,11 @@ index 0000000..49bec2d
 +    int those = 0;
 +    for (int i = 0; i < MOST_TIMED && those < 8; i++) {
 +      uint32_t at = timed[i].at;
-+      if (!timed[i].left || timed[i].who != who || at == SPIRIT || (at > WARDED && rd32(who + at) != timed[i].written)) continue;  // Spirit goes with Intellect.
-+      up[those] = timed[i].added > 0 || at == WARDED;
-+      kinds[those++] = at == ATTACK ? STAT_ATTACK : at == DEFENSE ? STAT_DEFENSE : at == INTELLECT ? STAT_MAGIC : at == CRITICAL ? STAT_CRITICAL : at == WARDED ? STAT_ASTRA : STAT_WARD;
++      if (!timed[i].left || timed[i].who != who || at == SPIRIT || (at > NULLED && rd32(who + at) != timed[i].written)) continue;  // Spirit goes with Intellect.
++      up[those] = timed[i].added > 0 || at == WARDED || at == NULLED;
++      kinds[those++] = at == ATTACK ? STAT_ATTACK : at == DEFENSE ? STAT_DEFENSE : at == INTELLECT ? STAT_MAGIC : at == CRITICAL ? STAT_CRITICAL : at == WARDED ? STAT_ASTRA : at == NULLED ? ICON_NULL_ALL : STAT_WARD;
 +    }
-+    if (slot < PARTY || !(rd32(who + FLAGS) & AWAY)) those += statuses_of(who, slot < PARTY, &kinds[those]);
++    if (slot < PARTY || !(rd32(who + FLAGS) & AWAY)) those += statuses_of(who, slot < PARTY, &kinds[those], &up[those]);
 +    if (!those) continue;
 +    uint32_t sprite = rd32(rd32(who + OBJECT) + 0x78);
 +    if (!sprite) continue;
@@ -8165,11 +8267,16 @@ index 0000000..49bec2d
 +                                  .place = (uint8_t)place, .stat = kinds[i], .up = up[i]};
 +    }
 +  }
-+  if (!fighting) field = 0;
-+  int elements = 0, shown = 0;
++  if (!fighting) field = 0, forget_moon();
++  int moon = eclipse || moon_moved, elements = moon, shown = 0;
 +  for (int e = 0; e < 4; e++) elements += (field & element_of[e]) != 0;
 +  for (int e = 0; e < 4; e++)  // In the top left corner.
 +    if (field & element_of[e] && count < STAT_GIVEN) icons[count++] = (StatIcon){.x = 4 + 6 * elements, .y = 20, .column = shown++, .columns = elements, .stat = (uint8_t)(STAT_FIRE + e)};
++  if (moon && count < STAT_GIVEN) {
++    enum { PHASE = 0x182c };
++    uint32_t phase = skill_tree_true_moon(rd32(rd32(battle_at) + PHASE)) % PHASES;
++    icons[count++] = (StatIcon){.x = 4 + 6 * elements, .y = 20, .column = shown, .columns = elements, .stat = (uint8_t)(eclipse ? ICON_ECLIPSE : ICON_NEW_MOON + phase)};
++  }
 +  stat_icons_set(icons, count, (int)rd32(SDA - 0x7ff4), broad ? 854 : 640);  // The width that sprites are mirrored in.
 +}
 +
@@ -8196,13 +8303,13 @@ index 0000000..49bec2d
 +// 5 %) and that of the rare ones (50 takes the rarest of the four from 13 of 256 to 44).
 +uint32_t skill_tree_drops(int rare) { return rare ? (dropping & RARER_DROPS ? 50 : 0) : dropping & MORE_DROPS ? 200 : 0; }
 +
-+// What each Band that someone in the party knows gets from a battle that is won: 1, 1 more if all its members were there, and if it
++// The points that each Band that someone in the party knows gets from a battle that is won: 1, 1 more if all its members were there, and if it
 +// was used 1 to 3 more, by how strong the enemies were. The strongest enemy counts, so that the weak ones that go with a boss make it no less.
 +enum { STAGE = 0xae8, WON = 3, LEVEL = 0x10, EVERY = 13, ENEMY_SIDE = 1, SIDE_AT = 0xc, FAR_ABOVE = 10 };
 +static uint8_t was_there[CHARACTERS], was_used[MOST_BANDS];
 +static int strongest, given;  // The level of the strongest enemy seen, and whether this battle's points have been given.
-+// What the Bands got, those used first, to be shown until the battle is over.
-+enum { NOTICE_LETTERS = 64, PAGE_FRAMES = 150 };
++// The Bands that gained a level, those used first, to be shown until the battle is over.
++enum { MOST_NAMED = 4, NOTICE_LETTERS = 64, PAGE_FRAMES = 150 };
 +static char notices[MOST_BANDS][NOTICE_LETTERS];
 +static int notice_count, notice_frames;
 +
@@ -8245,23 +8352,26 @@ index 0000000..49bec2d
 +  if (given || !count || rd32(battle_at + STAGE) != WON) return;  // 4 is a defeat and 5 running away.
 +  given = 1;
 +  int level = (sum + count / 2) / count, above = level - strongest, hard = above >= FAR_ABOVE ? 1 : above > 0 ? 2 : 3;
-+  uint8_t known[MOST_BANDS], got[MOST_BANDS] = {0};
++  uint8_t known[MOST_BANDS], rose[MOST_BANDS] = {0};
++  int risen = 0, named = 0;
 +  known_there(game, known);
++  memset(notices, 0, sizeof notices);
 +  pthread_mutex_lock(&lock);
 +  for (int b = 0; b < band_count; b++) {
 +    int there = bands[b].members > 0;
 +    if (!known[b] && !was_used[b]) continue;
 +    for (int m = 0; m < bands[b].members; m++) there &= bands[b].who[m] < CHARACTERS && was_there[bands[b].who[m]];
-+    int had = points[b], total = had + 1 + there + (was_used[b] ? hard : 0), most = points[b] > MOST_POINTS ? points[b] : MOST_POINTS;  // Those given back may be more.
-+    points[b] = (uint8_t)(total > most ? most : total);
-+    got[b] = (uint8_t)(points[b] - had);
-+    fprintf(stderr, "skill tree: %s gets %d points%s, it has %d\n", bands[b].name, got[b], was_used[b] ? ", it was used" : "", points[b]);
++    int had = level_of(b), more = 1 + there + (was_used[b] ? hard : 0), total = points[b] + more;
++    points[b] = (uint8_t)(total > 255 ? 255 : total);
++    if (bands[b].brought) keep_within(b);
++    rose[b] = level_of(b) > had, risen += rose[b];
++    fprintf(stderr, "skill tree: %s gets %d points%s, it is at level %d with %d\n", bands[b].name, more, was_used[b] ? ", it was used" : "", level_of(b), points[b] % LEVEL_POINTS);
 +  }
-+  for (int used = 1; used >= 0; used--) for (int more = EVERY; more > 0; more--) for (int b = 0; b < band_count; b++) {  // From more to fewer.
-+    if (was_used[b] != used || got[b] != more || !(bands[b].brought & ~learned[b])) continue;  // Nor those with nothing left to learn.
-+    memset(notices[notice_count], 0, NOTICE_LETTERS);
-+    snprintf(notices[notice_count++], NOTICE_LETTERS, "%s +%d (%d)", bands[b].name, more, points[b]);
-+  }
++  // All their names if they are few, or the first ones and how many more there are.
++  int most = risen > MOST_NAMED ? MOST_NAMED - 1 : MOST_NAMED;
++  for (int used = 1; used >= 0; used--) for (int b = 0; b < band_count; b++)
++    if (rose[b] && was_used[b] == used && named < most) snprintf(notices[notice_count++], NOTICE_LETTERS, skill_tree_word("%s gained a level!"), bands[b].name), named++;
++  if (risen > named) snprintf(notices[notice_count++], NOTICE_LETTERS, skill_tree_word("and %d more"), risen - named);
 +  pthread_mutex_unlock(&lock);
 +  fprintf(stderr, "skill tree: battle won at level %d against %d, %d more points for the Bands used\n", level, strongest, hard);
 +}
@@ -8313,7 +8423,7 @@ index 0000000..49bec2d
 +  read_file();
 +  int apply_all = changed;
 +  changed = 0;
-+  for (int b = 0; apply_all && b < band_count; b++) if (worn[b] & ~learned[b] || !can_wear(b, worn[b])) worn[b] = 0;  // As who brings what may change.
++  for (int b = 0; apply_all && b < band_count; b++) settle(b);
 +  if (apply_all) memcpy(applied, worn, sizeof applied), memcpy(applied_choice, chosen, sizeof chosen);
 +  pthread_mutex_unlock(&lock);
 +  for (int b = 0; apply_all && b < band_count; b++) {
@@ -8322,7 +8432,7 @@ index 0000000..49bec2d
 +  }
 +}
 +
-+void skill_tree_battle(uint32_t battle) { battle_at = battle, scripts_at = 0, queued_actor = 0, field = 0, memset(timed, 0, sizeof timed); }  // The scripts come after the records.
++void skill_tree_battle(uint32_t battle) { battle_at = battle, scripts_at = 0, queued_actor = 0, field = 0, forget_moon(), memset(timed, 0, sizeof timed), memset(nulled_now, 0, sizeof nulled_now); }  // The scripts come after the records.
 +
 +// The Band that its leader has chosen, if it has something bought, or -1.
 +static int band_of(uint32_t leader) {
@@ -8387,27 +8497,54 @@ index 0000000..49bec2d
 +}
 +
 +// The damage that waits for each combatant is about to be shown, and then taken from its HP: less of it for those with
-+// Brace. From when the Band is chosen until it is over, they have the mark of its leader or of the others.
++// Brace, and not all of the HP of those with Last Stand. From when the Band is chosen until it is over, they have the mark of its leader or of the others.
 +void skill_tree_damage(uint32_t battle) {
++  enum { SHOWN = 0xb8 };  // Shown already, but not taken yet.
 +  uint32_t first = battle == battle_at ? rd32(battle + COMBATANTS) : 0;
 +  for (uint32_t i = 0; first && i < PARTY; i++) {
 +    uint32_t who = first + i * COMBATANT_BYTES;
-+    int32_t change = (int32_t)rd32(who + PENDING);
++    int32_t change = (int32_t)rd32(who + PENDING), less = change, hp = (int32_t)rd32(who + HP);
++    if (nulled_now[i] && rd32(who) && change < 0 && nulled(who) >= 0) {
++      timed[nulled(who)].left = 0;
++      fprintf(stderr, "skill tree: elemental ward of %u, %d\n", (unsigned)rd32(who + WHO), (int)change);
++    }
++    nulled_now[i] = 0;
 +    if (!rd32(who) || change >= 0) continue;
 +    int band = doing(who);
-+    if (band < 0 || !has(band, BRACE)) continue;
-+    int32_t less = -(int32_t)scaled((uint32_t)-change, 100 - CHANGE * has(band, BRACE));
++    if (band < 0) continue;
++    if (has(band, BRACE)) less = -(int32_t)scaled((uint32_t)-change, 100 - BRACED_LESS);
++    int32_t left = hp + (int32_t)rd32(who + SHOWN);
++    if (has(band, LAST_STAND) && hp > 0 && left > 0 && left + less < 1) less = 1 - left;
++    if (less == change) continue;
 +    wr32(who + PENDING, (uint32_t)less);
-+    fprintf(stderr, "skill tree: brace of %u, %d is %d\n", (unsigned)rd32(who + WHO), (int)change, (int)less);
++    fprintf(stderr, "skill tree: %s of %u, %d is %d\n", bands[band].name, (unsigned)rd32(who + WHO), (int)change, (int)less);
 +  }
 +  pay_darkness(first);  // Brace does not make it any less.
++}
++
++// Bypass, before a hit or a spell: an enemy loses what helps it, as Dispel does (0x80094064), but keeps what is bad for it.
++static void bypass(int band, uint32_t target) {
++  enum { SIDE = 0xc, FLAGS = 0x9c, HELP = 0x4 | 0x8 | 0x10, SPEED = 0xcc, SPEED_AS_IT_IS = 0x10, PROTECT = 0xd4, SHELL = 0xd8, WALL_AS_IT_IS = 0x20, BLINKS = 0x14c, REFLECT_LEFT = 0x150 };
++  if (!has(band, BYPASS) || !target || !rd32(target) || rd32(target + SIDE) != 1) return;
++  int lost = 0;
++  if (rd32(target + FLAGS) & HELP) wr32(target + FLAGS, rd32(target + FLAGS) & ~(uint32_t)HELP), wr32(target + BLINKS, 0), wr32(target + REFLECT_LEFT, 0), lost = 1;
++  if ((int32_t)rd32(target + SPEED) > SPEED_AS_IT_IS) wr32(target + SPEED, SPEED_AS_IT_IS), lost = 1;
++  if ((int32_t)rd32(target + PROTECT) > WALL_AS_IT_IS) wr32(target + PROTECT, WALL_AS_IT_IS), lost = 1;
++  if ((int32_t)rd32(target + SHELL) > WALL_AS_IT_IS) wr32(target + SHELL, WALL_AS_IT_IS), lost = 1;
++  if (lost) fprintf(stderr, "skill tree: bypass, enemy %u loses what helped it\n", (unsigned)rd32(target + WHO));
++}
++// The same for a spell, which goes to all the targets of the script.
++static void bypass_all(int band, uint32_t battle) {
++  enum { TARGET_COUNT = 0x3fb4, TARGETS = 0x3fb8, MOST_TARGETS = 13 };
++  uint32_t count = rd32(battle + TARGET_COUNT);
++  for (uint32_t i = 0; i < count && count <= MOST_TARGETS; i++) bypass(band, rd32(battle + TARGETS + 4 * i));
 +}
 +
 +// As the Band hits or casts: what comes after it is waiting for each member.
 +static void expect_momentum(int band) {
 +  ask_darkness(band);
-+  int after = has(band, ASTRA);
-+  for (int e = ATTACK_UP; e <= ENLIGHT; e++) after |= has(band, (Effect)e);
++  int after = has(band, ASTRA) || has(band, NULL_ALL);
++  for (int e = MOON_SHIFT; e <= ENLIGHT; e++) after |= has(band, (Effect)e);
 +  if (after) momentum_band = band, momentum_left = (1u << bands[band].members) - 1;
 +}
 +
@@ -8461,17 +8598,17 @@ index 0000000..49bec2d
 +  return count;
 +}
 +static int female(int band) { return has(band, FEMALE_POWER) ? women_standing() : 0; }
-+static int all_full(int band) { return has(band, FULL_POWER) && members_with(band, 1) == bands[band].members; }
-+static int one_critical(int band) { return has(band, LAST_STAND) && members_with(band, 0) > 0; }
++static int full_members(int band) { return has(band, FULL_POWER) ? members_with(band, 1) : 0; }
++static int one_critical(int band) { return has(band, DESPERATION) && members_with(band, 0) > 0; }
 +
 +// What a Band's damage is out of 100 at this moment, with its members as they are.
 +static int damage_now(int band) {
-+  return damage_percent(band) + (all_full(band) ? FULL_MORE : 0) + (one_critical(band) ? STAND_MORE : 0) + (has(band, OUTNUMBERED) && enemies() > 1 ? OUTNUMBERED_MORE : 0) + female(band) * FEMALE_MORE;
++  return damage_percent(band) + full_members(band) * FULL_MORE + (one_critical(band) ? STAND_MORE : 0) + (has(band, OUTNUMBERED) && enemies() > 1 ? OUTNUMBERED_MORE : 0) + female(band) * FEMALE_MORE;
 +}
-+// The same for a spell, in the sixteenths that are added: 2 for each 10 %, and 3 for 20 %.
++// The same for a spell, in the sixteenths that are added: 2 for each 10 %, and 3 for the 20 % of Desperation and Outnumbered.
 +static int spell_damage_now(int band) {
-+  int tens = has(band, DARKNESS) + (has(band, OUTNUMBERED) && enemies() > 1) + female(band);
-+  return 2 * tens + 3 * all_full(band) + 3 * one_critical(band);
++  int tens = has(band, DARKNESS) + female(band) + full_members(band);
++  return 2 * tens + 3 * (one_critical(band) + (has(band, OUTNUMBERED) && enemies() > 1));
 +}
 +
 +// What a hit does is changed once the game has worked it out: its power is a whole number of sixteenths, too coarse for
@@ -8481,6 +8618,7 @@ index 0000000..49bec2d
 +  hit_percent = 100;
 +  if (band < 0 || member_of(band, rd32(actor + WHO)) < 0) return;
 +  expect_momentum(band);
++  bypass(band, target);
 +  hit_percent = damage_now(band);
 +}
 +
@@ -8498,7 +8636,7 @@ index 0000000..49bec2d
 +  }
 +  fprintf(stderr, "skill tree: %s, hit of %u does %d (%d %%)\n", bands[band].name, (unsigned)rd32(actor + WHO), (int)damage, hit_percent);
 +  mark(target, (has(band, TREASURE_UP) ? MORE_DROPS : 0) | (has(band, RARE_UP) ? RARER_DROPS : 0));
-+  change_stats(band, target, ATTACK_BREAK, -1);
++  break_stats(band, target);
 +  if (has(band, STAGGER)) {
 +    int32_t gauge = (int32_t)rd32(target + GAUGE), back = (int32_t)rd32(target + GAUGE_FULL) / 4;
 +    wr32(target + GAUGE, (uint32_t)(gauge > back ? gauge - back : 0));
@@ -8514,9 +8652,10 @@ index 0000000..49bec2d
 +  end_queued(1);
 +  expect_momentum(band);
 +  uint32_t spell = rd32(actor + SPELL);
++  if (hurts(spell)) bypass_all(band, battle);
 +  if (!heals(spell) && !hurts(spell)) return;
 +  queued_actor = actor, queued_multiplier = rd32(actor + MULTIPLIER), queued_depth = (int32_t)rd32(actor + DEPTH);
-+  wr32(actor + MULTIPLIER, powered(queued_multiplier, heals(spell) ? 2 * has(band, HEALING_UP) : spell_damage_now(band)));
++  wr32(actor + MULTIPLIER, powered(queued_multiplier, heals(spell) ? 3 * has(band, HEALING_UP) : spell_damage_now(band)));
 +  fprintf(stderr, "skill tree: %s, queued spell %u, multiplier %u/16\n", bands[band].name, (unsigned)spell, (unsigned)rd32(actor + MULTIPLIER));
 +}
 +
@@ -8526,17 +8665,18 @@ index 0000000..49bec2d
 +  if (band < 0 || member_of(band, rd32(actor + WHO)) < 0) return;
 +  expect_momentum(band);
 +  uint32_t spell = rd32(actor + SPELL);
-+  if (heals(spell) || hurts(spell)) wr32(actor + MULTIPLIER, powered(rd32(actor + MULTIPLIER), heals(spell) ? 2 * has(band, HEALING_UP) : spell_damage_now(band)));
++  if (hurts(spell)) bypass_all(band, battle);
++  if (heals(spell) || hurts(spell)) wr32(actor + MULTIPLIER, powered(rd32(actor + MULTIPLIER), heals(spell) ? 3 * has(band, HEALING_UP) : spell_damage_now(band)));
 +  fprintf(stderr, "skill tree: %s, spell %u of %u, multiplier %u/16\n", bands[band].name, (unsigned)spell, (unsigned)rd32(actor + WHO), (unsigned)rd32(actor + MULTIPLIER));
 +}
 +
-+// The Ups are for all the allies. Those in the Band get theirs as they end their turn, so that it isn't counted, and the
++// Critical Up, Astra and Elemental Ward are for all the allies. Those in the Band get theirs as they end their turn, so that it isn't counted, and the
 +// others as the first of those does. In the array of combatants the party's places come first; 0 is one not in use.
 +static void raise_others(int band) {
 +  uint32_t first = rd32(battle_at + COMBATANTS);
 +  for (uint32_t i = 0; first && i < PARTY; i++) {
 +    uint32_t ally = first + i * COMBATANT_BYTES;
-+    if (rd32(ally) && (int32_t)rd32(ally + HP) > 0 && member_of(band, rd32(ally + WHO)) < 0) change_stats(band, ally, ATTACK_UP, 1);
++    if (rd32(ally) && (int32_t)rd32(ally + HP) > 0 && member_of(band, rd32(ally + WHO)) < 0) help_ally(band, ally);
 +  }
 +}
 +
@@ -8547,32 +8687,34 @@ index 0000000..49bec2d
 +  if (member < 0 || !(momentum_left >> member & 1)) return speed;
 +  if (momentum_left == (1u << bands[momentum_band].members) - 1) raise_others(momentum_band), start_field(momentum_band);
 +  momentum_left &= ~(1u << member);
-+  change_stats(momentum_band, actor, ATTACK_UP, 1);
++  help_ally(momentum_band, actor);
++  if (has(momentum_band, BULWARK)) defend(actor);
 +  return speed;
 +}
 diff --git a/recomp/runtime/skill_tree.h b/recomp/runtime/skill_tree.h
 new file mode 100644
-index 0000000..1e98010
+index 0000000..e61962b
 --- /dev/null
 +++ b/recomp/runtime/skill_tree.h
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,47 @@
 +// Effects of the Bands: see skill_tree.c.
-+// The game's thread changes the battle; the window's and the drawing thread ask and buy.
++// The game's thread changes the battle; the window's and the drawing thread ask and choose.
 +#pragma once
 +#include <stdint.h>
 +
-+// What a Band can use depends on its members: each effect is paid once with points of the Band, and then put on and taken off for free. No two the same,
-+// and as many as there are members. New: not paid for. No slot: paid for, but the others in use leave no room.
-+enum { EFFECT_WORN, EFFECT_LEARNED, EFFECT_NEW, EFFECT_NO_POINTS, EFFECT_NO_SLOT };
++// What a Band can learn depends on its members: an effect at each level, no two the same, and as many levels as there are members. Taking one off loses a level.
++// New: there is a level with nothing learned. No level: there is none yet. No slot: it is at its highest one, all learned.
++enum { EFFECT_LEARNED, EFFECT_NEW, EFFECT_NO_LEVEL, EFFECT_NO_SLOT };
 +enum { MOST_EFFECTS = 31 };
-+typedef struct { const char *label, *note; int cost, state; } MemberEffect;
-+typedef struct { const char *name; int points, slots, used, count; MemberEffect effect[MOST_EFFECTS]; } Effects;
++typedef struct { const char *label, *note; int state; } MemberEffect;
++typedef struct { const char *name; int level, most, points, next, count; MemberEffect effect[MOST_EFFECTS]; } Effects;  // Points: on the way to the next level, out of next.
 +const char *skill_tree_word(const char *english);  // One of the words of their page, in the language of the game.
 +int skill_tree_effects(int band, Effects *out);  // 0 if there are none.
-+int skill_tree_effect_press(int band, int n);  // Pays for it, puts it on or takes it off. Whether it could.
++int skill_tree_effect_press(int band, int n);  // Learns it, or takes it off with its level. Whether it could.
 +int skill_tree_effect_turn(int band, int n, int way);  // Another outcome for the one that chooses it. Whether it is that one.
 +
 +// From the game's thread.
++int skill_tree_to_learn(uint32_t record);  // As the menu of Bands is drawn: whether this one has a level with nothing learned.
 +void skill_tree_frame(uint32_t game);  // Once a frame, with the game's context or 0.
 +void skill_tree_save(uint32_t slot);  // A slot of the saved games has just been filled: the effects and the points go in it.
 +void skill_tree_load(uint32_t slot);  // It's about to be read.
@@ -8585,7 +8727,7 @@ index 0000000..1e98010
 +void skill_tree_queued(uint32_t battle);  // As a Band queues a spell as an action of the caster.
 +int skill_tree_used(uint32_t battle, uint32_t record, int pays);  // A Band is about to be done: whether it costs no MP.
 +void skill_tree_named(uint32_t battle);  // Its name has just been written as the message.
-+uint32_t skill_tree_notice(uint32_t battle, uint32_t n, uint32_t text);  // As a battle won is drawn: the n-th text, of 64 letters at most, with the points a Band got. 0 if there are no more.
++uint32_t skill_tree_notice(uint32_t battle, uint32_t n, uint32_t text);  // As a battle won is drawn: the n-th text, of 64 letters at most, with a Band that gained a level. 0 if there are no more.
 +uint32_t skill_tree_notice_page(uint32_t pages);  // Which page of them is to be drawn now.
 +void skill_tree_drawing(int party);  // The battle starts to be drawn (0), or the window of the party has just been drawn (1).
 +void skill_tree_targets(uint32_t x, uint32_t y);  // The box beside the names is next, as an ally is chosen: the statuses go there.
@@ -8594,18 +8736,20 @@ index 0000000..1e98010
 +void skill_tree_beaten(uint32_t who);  // An enemy is beaten, before its drop is drawn.
 +uint32_t skill_tree_drops(int rare);  // What to add to the percentage of the chance of a drop, or of a rare one.
 +void skill_tree_elements(uint32_t mask);  // As damage is worked out: the elements of the attack or spell,
-+void skill_tree_attacker(uint32_t who);  // then whose it is,
++void skill_tree_target(uint32_t who);  // then who gets it,
 +uint32_t skill_tree_element(uint32_t multiplier);  // and what their multiplier becomes.
 +uint32_t skill_tree_critical(uint32_t who);  // In the game's roll for a critical: what to add to the chance.
 +int skill_tree_astra(uint32_t who);  // An ailment that is no status (Slow, Stop, Doom, Sap) is next: whether Astra keeps it off.
 +uint32_t skill_tree_status(uint32_t who);  // The statuses that wait are given now: which ones are left.
 +uint32_t skill_tree_momentum(uint32_t actor, uint32_t speed);  // As a Band ends, for each member's next turn.
++uint32_t skill_tree_moon(uint32_t phase);  // The phase of the moon in the battle, for what it helps and hinders: 4, which is none, with Eclipse;
++uint32_t skill_tree_true_moon(uint32_t phase);  // and the one that scripts ask for.
 diff --git a/recomp/runtime/skill_tree_texts.h b/recomp/runtime/skill_tree_texts.h
 new file mode 100644
-index 0000000..8f02b35
+index 0000000..e5f4c7b
 --- /dev/null
 +++ b/recomp/runtime/skill_tree_texts.h
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,111 @@
 +// The effects of the Bands in Spanish and Portuguese, in Windows-1252, with the words of the translations of the game (Band = Combo, MP = PM).
 +// Used by skill_tree.c.
 +static const struct { const char *label, *note; } effects_translated[2][EFFECTS] = {
@@ -8614,31 +8758,31 @@ index 0000000..8f02b35
 +  [MP_SAVE] = {"Ahorro de PM", "El Combo cuesta un 20 % menos de PM."},
 +  [QUICKCAST] = {"Carga r\341pida", "El Combo tarda un 25 % menos en cargarse."},
 +  [CHOICE] = {"Maestr\355a", "75 % de probabilidad de este resultado. Izquierda y derecha: otro."},
-+  [HEALING_UP] = {"M\341s curaci\363n", "El Combo cura un 10 % m\341s."},
++  [HEALING_UP] = {"M\341s curaci\363n", "El Combo cura un 20 % m\341s."},
 +  [DARKNESS] = {"Oscuridad", "%d %% m\341s de da\361o, pero los miembros pierden el %d %% de sus PV m\341ximos."},
-+  [FULL_POWER] = {"Plena forma", "20 % m\341s de da\361o si todos los miembros tienen los PV al m\341ximo."},
-+  [LAST_STAND] = {"\332ltimo esfuerzo", "20 % m\341s de da\361o si un miembro est\341 en estado cr\355tico."},
-+  [OUTNUMBERED] = {"En minor\355a", "10 % m\341s de da\361o si hay dos enemigos o m\341s."},
++  [FULL_POWER] = {"Plena forma", "10 % m\341s de da\361o por cada miembro con los PV al m\341ximo, pero 10 % m\341s de PM."},
++  [DESPERATION] = {"Desesperaci\363n", "20 % m\341s de da\361o si un miembro est\341 en estado cr\355tico."},
++  [OUTNUMBERED] = {"En minor\355a", "20 % m\341s de da\361o si hay dos enemigos o m\341s."},
 +  [STAGGER] = {"Aturdir", "Cada golpe retrasa el turno del enemigo."},
 +  [TREASURE_UP] = {"M\341s bot\355n", "Los enemigos golpeados sueltan objetos el triple de veces."},
 +  [RARE_UP] = {"M\341s bot\355n raro", "Los enemigos golpeados sueltan su objeto m\341s raro el triple de veces."},
 +  [ATTACK_BREAK] = {"Romper Ataque", "Los enemigos golpeados pierden un %d %% de %s durante %d turnos."},
-+  [ATTACK_UP] = {"M\341s Ataque", "Todos los aliados ganan un %d %% de %s durante %d turnos."},
 +  [DEFENSE_BREAK] = {"Romper Defensa", 0},
-+  [DEFENSE_UP] = {"M\341s Defensa", 0},
 +  [MAGIC_BREAK] = {"Romper Magia", 0},
-+  [MAGIC_UP] = {"M\341s Magia", 0},
 +  [WARD_BREAK] = {"Romper Def. m\341gica", 0},
-+  [WARD_UP] = {"M\341s Def. m\341gica", 0},
-+  [BULWARK] = {"Baluarte", "Quien cubre y su aliado ganan un %d %% de ambas Defensas durante %d turnos."},
-+  [CRITICAL_UP] = {"M\341s cr\355ticos", 0},
++  [MOON_SHIFT] = {"Cambio lunar", "Tras el Combo, la luna pasa a su fase siguiente hasta acabar el combate."},
++  [LAST_STAND] = {"\332ltimo basti\363n", "Los miembros no bajan de 1 PV mientras se carga el Combo."},
++  [ECLIPSE] = {"Eclipse", "Tras el Combo, la luna no influye en nadie hasta acabar el combate."},
++  [BYPASS] = {"Anulaci\363n", "Quita Coraza, Escudo, Prisa, Espejo e Imagen a los enemigos golpeados."},
++  [BULWARK] = {"Baluarte", "Tras el Combo, los miembros se defienden hasta su pr\363ximo turno."},
++  [CRITICAL_UP] = {"M\341s cr\355ticos", "Todos los aliados ganan un %d %% de probabilidad de cr\355tico durante %d turnos."},
 +  [ENFIRE] = {"Campo de fuego", "Fuego un 25 % m\341s fuerte hasta acabar el combate, tambi\351n el del enemigo."},
 +  [ENBLIZZARD] = {"Campo de hielo", "Hielo un 25 % m\341s fuerte hasta acabar el combate, tambi\351n el del enemigo."},
 +  [ENTHUNDER] = {"Campo de rayo", "Rayo un 25 % m\341s fuerte hasta acabar el combate, tambi\351n el del enemigo."},
 +  [ENLIGHT] = {"Campo sagrado", "Sagrado un 25 % m\341s fuerte hasta acabar el combate, tambi\351n el del enemigo."},
-+  [ASTRA] = {"Astra", "Evita el pr\363ximo estado alterado de cada aliado, durante 2 turnos como mucho."},
++  [ASTRA] = {"Astra", "Tras el Combo, evita el pr\363ximo estado alterado de cada aliado."},
 +  [BRACE] = {"En guardia", "Los miembros reciben un %d %% menos de da\361o mientras se carga el Combo."},
-+  [HIT_WEAKNESS] = {"Punto d\351bil", "20 % m\341s de da\361o a los d\351biles al elemento del ataque."},
++  [NULL_ALL] = {"Guarda elemental", "Tras el Combo, cada aliado recibe un 30 % menos del pr\363ximo da\361o elemental."},
 +  [FEMALE_POWER] = {"Poder femenino", "10 % m\341s de da\361o por cada mujer en pie en el grupo, pero 20 % m\341s de PM."},
 +  [ADRENALINE] = {"Adrenalina", "Sin tiempo de carga si un miembro est\341 en estado cr\355tico al elegirlo."},
 + },
@@ -8647,37 +8791,37 @@ index 0000000..8f02b35
 +  [MP_SAVE] = {"Economia de PM", "O Combo custa 20 % menos PM."},
 +  [QUICKCAST] = {"Carga r\341pida", "O Combo leva 25 % menos tempo para carregar."},
 +  [CHOICE] = {"Maestria", "75 % de chance deste resultado. Esquerda e direita: outro."},
-+  [HEALING_UP] = {"Mais cura", "O Combo cura 10 % mais."},
++  [HEALING_UP] = {"Mais cura", "O Combo cura 20 % mais."},
 +  [DARKNESS] = {"Escurid\343o", "%d %% mais dano, mas os membros perdem %d %% dos PV m\341ximos."},
-+  [FULL_POWER] = {"Plena forma", "20 % mais dano se todos os membros estiverem com os PV cheios."},
-+  [LAST_STAND] = {"\332ltimo esfor\347o", "20 % mais dano se um membro estiver em estado cr\355tico."},
-+  [OUTNUMBERED] = {"Em minoria", "10 % mais dano se houver dois inimigos ou mais."},
++  [FULL_POWER] = {"Plena forma", "10 % mais dano por cada membro com os PV cheios, mas 10 % mais PM."},
++  [DESPERATION] = {"Desespero", "20 % mais dano se um membro estiver em estado cr\355tico."},
++  [OUTNUMBERED] = {"Em minoria", "20 % mais dano se houver dois inimigos ou mais."},
 +  [STAGGER] = {"Atordoar", "Cada golpe atrasa o turno do inimigo."},
 +  [TREASURE_UP] = {"Mais itens", "Os inimigos atingidos deixam itens tr\352s vezes mais."},
 +  [RARE_UP] = {"Mais itens raros", "Os inimigos atingidos deixam seu item mais raro tr\352s vezes mais."},
 +  [ATTACK_BREAK] = {"Quebrar Ataque", "Os inimigos atingidos perdem %d %% de %s por %d turnos."},
-+  [ATTACK_UP] = {"Mais Ataque", "Todos os aliados ganham %d %% de %s por %d turnos."},
 +  [DEFENSE_BREAK] = {"Quebrar Defesa", 0},
-+  [DEFENSE_UP] = {"Mais Defesa", 0},
 +  [MAGIC_BREAK] = {"Quebrar Magia", 0},
-+  [MAGIC_UP] = {"Mais Magia", 0},
 +  [WARD_BREAK] = {"Quebrar Def. m\341gica", 0},
-+  [WARD_UP] = {"Mais Def. m\341gica", 0},
-+  [BULWARK] = {"Baluarte", "Quem cobre e seu aliado ganham %d %% de ambas as Defesas por %d turnos."},
-+  [CRITICAL_UP] = {"Mais cr\355ticos", 0},
++  [MOON_SHIFT] = {"Mudan\347a lunar", "Ap\363s o Combo, a lua passa \340 fase seguinte at\351 o fim da batalha."},
++  [LAST_STAND] = {"\332ltimo basti\343o", "Os membros n\343o caem abaixo de 1 PV enquanto o Combo carrega."},
++  [ECLIPSE] = {"Eclipse", "Ap\363s o Combo, a lua n\343o influi em ningu\351m at\351 o fim da batalha."},
++  [BYPASS] = {"Anula\347\343o", "Tira Prote\347\343o, Escudo, Pressa, Espelho e Imagem dos inimigos atingidos."},
++  [BULWARK] = {"Baluarte", "Ap\363s o Combo, os membros se defendem at\351 o pr\363ximo turno."},
++  [CRITICAL_UP] = {"Mais cr\355ticos", "Todos os aliados ganham %d %% de chance de cr\355tico por %d turnos."},
 +  [ENFIRE] = {"Campo de fogo", "Fogo 25 % mais forte at\351 o fim da batalha, tamb\351m o dos inimigos."},
 +  [ENBLIZZARD] = {"Campo de gelo", "Gelo 25 % mais forte at\351 o fim da batalha, tamb\351m o dos inimigos."},
 +  [ENTHUNDER] = {"Campo de raio", "Raio 25 % mais forte at\351 o fim da batalha, tamb\351m o dos inimigos."},
 +  [ENLIGHT] = {"Campo sagrado", "Sagrado 25 % mais forte at\351 o fim da batalha, tamb\351m o dos inimigos."},
-+  [ASTRA] = {"Astra", "Evita o pr\363ximo estado alterado de cada aliado, por at\351 2 turnos."},
++  [ASTRA] = {"Astra", "Ap\363s o Combo, evita o pr\363ximo estado alterado de cada aliado."},
 +  [BRACE] = {"Em guarda", "Os membros recebem %d %% menos dano enquanto o Combo carrega."},
-+  [HIT_WEAKNESS] = {"Ponto fraco", "20 % mais dano aos fracos ao elemento do ataque."},
++  [NULL_ALL] = {"Guarda elemental", "Ap\363s o Combo, cada aliado recebe 30 % menos do pr\363ximo dano elemental."},
 +  [FEMALE_POWER] = {"Poder feminino", "10 % mais dano por cada mulher de p\351 no grupo, mas 20 % mais PM."},
 +  [ADRENALINE] = {"Adrenalina", "Sem tempo de carga se um membro estiver em estado cr\355tico ao escolh\352-lo."},
 + },
 +};
-+static const char *const stats_translated[2][5] = {{"Ataque", "Defensa", "poder m\341gico", "Defensa m\341gica", "probabilidad de cr\355tico"},
-+                                                   {"Ataque", "Defesa", "poder m\341gico", "Defesa m\341gica", "chance de cr\355tico"}};
++static const char *const stats_translated[2][4] = {{"Ataque", "Defensa", "poder m\341gico", "Defensa m\341gica"},
++                                                   {"Ataque", "Defesa", "poder m\341gico", "Defesa m\341gica"}};
 +static const struct { const char *english, *translated[2]; } words_translated[] = {
 +  {"Choreography", {"Coreograf\355a", "Coreografia"}},
 +  {"Mastery", {"Maestr\355a", "Maestria"}},
@@ -8701,15 +8845,20 @@ index 0000000..8f02b35
 +  {"Strongest", {"El m\341s fuerte", "O mais forte"}},
 +  {"Meteor", {"Meteo", "Meteoro"}},
 +  {"  (No MP!)", {"  (\241Sin PM!)", "  (Sem PM!)"}},
-+  {"Points: %d   In use: %d of %d", {"Puntos: %d   En uso: %d de %d", "Pontos: %d   Em uso: %d de %d"}},
-+  {"Cost: %d", {"Coste: %d", "Custo: %d"}},
-+  {"In use", {"En uso", "Em uso"}},
++  {"Level %d", {"Nivel %d", "N\355vel %d"}},
++  {"Max Level", {"Nivel m\341ximo", "N\355vel m\341ximo"}},
 +  {"Learned", {"Aprendido", "Aprendido"}},
 +  {"A: Take it off.", {"A: Quitarlo.", "A: Tirar."}},
-+  {"A: Use it.", {"A: Usarlo.", "A: Usar."}},
 +  {"A: Learn it.", {"A: Aprenderlo.", "A: Aprender."}},
-+  {"Not enough points.", {"Faltan puntos.", "Faltam pontos."}},
++  {"It needs another level.", {"Falta un nivel.", "Falta um n\355vel."}},
 +  {"Take off another first.", {"Quita otro antes.", "Tire outro antes."}},
++  {"Take off %s?", {"\277Quitar %s?", "Tirar %s?"}},
++  {"The Band loses a level, and has to gain it again.", {"El Combo pierde un nivel, y tendr\341 que volver a subirlo.", "O Combo perde um n\355vel, e ter\341 de subi-lo de novo."}},
++  {"No", {"No", "N\343o"}},
++  {"Yes", {"S\355", "Sim"}},
++  {"%s gained a level!", {"\241%s sube de nivel!", "%s subiu de n\355vel!"}},
++  {"and %d more", {"y %d m\341s", "e mais %d"}},
++  {"B: Back", {"B: Volver", "B: Voltar"}},
 +  {"B: Close", {"B: Cerrar", "B: Fechar"}},
 +};
 diff --git a/recomp/runtime/spanish.c b/recomp/runtime/spanish.c
@@ -8976,10 +9125,10 @@ index 0000000..734b758
 +}
 diff --git a/recomp/runtime/stat_icons.c b/recomp/runtime/stat_icons.c
 new file mode 100644
-index 0000000..f42bbd5
+index 0000000..2092642
 --- /dev/null
 +++ b/recomp/runtime/stat_icons.c
-@@ -0,0 +1,204 @@
+@@ -0,0 +1,230 @@
 +// Badges of the changed stats and the statuses. See stat_icons.h.
 +#include <pthread.h>
 +#include <math.h>
@@ -9021,8 +9170,9 @@ index 0000000..f42bbd5
 +  [ICON_SAP] = { ".....#.....", "....#o#....", "....#o#....", "...#ooo#...", "..#ooooo#..", "..#ooooo#..", ".#owooooo#.", ".#owooooo#.", ".#oowwooo#.", "..#ooooo#..", "...#####..." },  // A drop of blood.
 +  [ICON_SLOW] = { "....##...##", "...#o#..#o#", "..#oo#.#oo#", ".#oo#.#oo#.", "#oo#.#oo#..", "#o#..#o#...", "#oo#.#oo#..", ".#oo#.#oo#.", "..#oo#.#oo#", "...#o#..#o#", "....##...##" },  // Backwards.
 +  [ICON_HASTE] = { "##...##....", "#o#..#o#...", "#oo#.#oo#..", ".#oo#.#oo#.", "..#oo#.#oo#", "...#o#..#o#", "..#oo#.#oo#", ".#oo#.#oo#.", "#oo#.#oo#..", "#o#..#o#...", "##...##...." },  // Forwards.
++  [ICON_MINOR_HASTE] = { "..##.......", "..#o#......", "..#oo#.....", "...#oo#....", "....#oo#...", ".....#o#...", "....#oo#...", "...#oo#....", "..#oo#.....", "..#o#......", "..##......." },  // One arrow only.
 +  [ICON_PROTECT] = { "###########", "#ooooooooo#", "#owwoooooo#", "#owooooooo#", "#ooooooooo#", "#ooooooooo#", ".#ooooooo#.", ".#ooooooo#.", "..#ooooo#..", "...#ooo#...", "....###...." },  // A golden shield.
-+  [ICON_SHELL] = { "###########", "#ooooooooo#", "#oooowoooo#", "#ooowwwooo#", "#owwwwwwwo#", "#ooowwwooo#", ".#owooowo#.", ".#ooooooo#.", "..#ooooo#..", "...#ooo#...", "....###...." },  // A blue one, with a star.
++  [ICON_SHELL] = { "###########", "#ooooooooo#", "#owwoooooo#", "#owooooooo#", "#ooooooooo#", "#ooooooooo#", ".#ooooooo#.", ".#ooooooo#.", "..#ooooo#..", "...#ooo#...", "....###...." },  // The same one, in blue.
 +  [ICON_REFLECT] = { ".....#.....", "....#w#....", "...#wwo#...", "..#wwooo#..", ".#wwoooow#.", "#wwoooowwo#", ".#oooowwo#.", "..#oowwo#..", "...#wwo#...", "....#o#....", ".....#....." },  // A mirror.
 +  [ICON_BARRIER] = { "...#####...", "..#ooooo#..", ".#oo###oo#.", "#oo#www#oo#", "#o#wwwww#o#", "#o#wwwww#o#", "#o#wwwww#o#", "#oo#www#oo#", ".#oo###oo#.", "..#ooooo#..", "...#####..." },  // A ring around a light.
 +  [ICON_BLINK] = { "...##.###..", "..#o#www#..", "..#o#www#..", "..#oo###...", ".#o##www#..", "#oo#wwwww#.", "#oo#wwwww#.", "#oo#wwwww#.", ".#o#ww#ww#.", ".#o#ww#ww#.", ".######.##." },  // Someone and a double.
@@ -9036,6 +9186,12 @@ index 0000000..f42bbd5
 +  [ICON_KO] = { "...#####...", "..#ooooo#..", ".#ooowooo#.", ".#ooowooo#.", ".#owwwwwo#.", ".#ooowooo#.", ".#ooowooo#.", ".#ooowooo#.", ".#ooooooo#.", ".#########.", "xxxxxxxxxxx" },  // A grave.
 +  [ICON_DARK] = { "...####....", "..#oo##....", ".#oo#......", "#ooo#......", "#ooo#......", "#ooo#......", "#oooo#...#.", ".#oooo###o#", ".#oooooooo#", "..#oooooo#.", "...######.." },  // A crescent moon.
 +  [ICON_WIND] = { "....www....", "...w...w...", ".......w...", "ooooooo..o.", "........o.o", "..........o", "wwwwwwwwww.", "...........", "ooooooo....", ".......o...", ".....oo...." },  // Gusts.
++  [ICON_NEW_MOON] = { "...#####...", "..#xxxxx#..", ".#xxxxxxx#.", "#xxxxxxxxx#", "#xxxxxxxxx#", "#xxxxxxxxx#", "#xxxxxxxxx#", "#xxxxxxxxx#", ".#xxxxxxx#.", "..#xxxxx#..", "...#####..." },
++  [ICON_WAXING_MOON] = { "...#####...", "..#xxooo#..", ".#xxxoooo#.", "#xxxxooooo#", "#xxxxooooo#", "#xxxxooooo#", "#xxxxoowoo#", "#xxxxooooo#", ".#xxxowoo#.", "..#xxooo#..", "...#####..." },
++  [ICON_FULL_MOON] = { "...#####...", "..#ooooo#..", ".#ooooooo#.", "#oowwooooo#", "#oowoooooo#", "#ooooooooo#", "#oooooowoo#", "#ooooooooo#", ".#oooowoo#.", "..#ooooo#..", "...#####..." },
++  [ICON_WANING_MOON] = { "...#####...", "..#oooxx#..", ".#ooooxxx#.", "#oowwoxxxx#", "#oowooxxxx#", "#oooooxxxx#", "#oooooxxxx#", "#oooooxxxx#", ".#ooooxxx#.", "..#oooxx#..", "...#####..." },
++  [ICON_ECLIPSE] = { ".....w.....", "..w#####w..", ".w#xxxxx#w.", ".#xxxxxxx#.", ".#xxxxxxx#.", "w#xxxxxxx#w", ".#xxxxxxx#.", ".#xxxxxxx#.", ".w#xxxxx#w.", "..w#####w..", ".....w....." },
++  [ICON_NULL_ALL] = { "....###....", "..#######..", ".###...xxx.", ".#...w...x.", "oo..www..xx", "oo.wwwww.xx", "oo..www..xx", ".o...w...x.", ".ooo...xxx.", "..ooooxxx..", "....oxx...." },  // A ring of fire, ice and lightning around a light.
 +  [STAT_WARD] = { "###########", "#ooooooooo#", "#oooo#oooo#", "#ooo###ooo#", "#o#######o#", "#ooo###ooo#", ".#o#ooo#o#.", ".#ooooooo#.", "..#ooooo#..", "...#ooo#...", "....###...." }};  // A shield with a star.
 +// Those of the game's statuses: what #, o, w and x are.
 +static const uint32_t status_colors[STAT_KINDS - ICON_PETRIFY][4] = {
@@ -9057,6 +9213,7 @@ index 0000000..f42bbd5
 +  [ICON_SAP - ICON_PETRIFY] = {RGB(150, 10, 30), RGB(235, 40, 60), RGB(255, 190, 190), RGB(16, 16, 40)},
 +  [ICON_SLOW - ICON_PETRIFY] = {RGB(70, 80, 150), RGB(150, 165, 235), RGB(255, 255, 255), RGB(16, 16, 40)},
 +  [ICON_HASTE - ICON_PETRIFY] = {RGB(200, 80, 10), RGB(255, 190, 50), RGB(255, 255, 255), RGB(16, 16, 40)},
++  [ICON_MINOR_HASTE - ICON_PETRIFY] = {RGB(200, 80, 10), RGB(255, 190, 50), RGB(255, 255, 255), RGB(16, 16, 40)},
 +  [ICON_PROTECT - ICON_PETRIFY] = {RGB(255, 235, 150), RGB(235, 160, 40), RGB(255, 255, 255), RGB(16, 16, 40)},
 +  [ICON_SHELL - ICON_PETRIFY] = {RGB(190, 240, 255), RGB(30, 130, 200), RGB(255, 255, 255), RGB(16, 16, 40)},
 +  [ICON_REFLECT - ICON_PETRIFY] = {RGB(20, 130, 80), RGB(120, 240, 170), RGB(255, 255, 255), RGB(16, 16, 40)},
@@ -9071,6 +9228,12 @@ index 0000000..f42bbd5
 +  [ICON_BLESS - ICON_PETRIFY] = {RGB(30, 140, 60), RGB(130, 245, 140), RGB(255, 255, 255), RGB(16, 16, 40)},
 +  [ICON_KO - ICON_PETRIFY] = {RGB(110, 115, 135), RGB(195, 200, 215), RGB(80, 85, 110), RGB(70, 170, 80)},
 +  [ICON_WIND - ICON_PETRIFY] = {RGB(90, 200, 150), RGB(130, 240, 185), RGB(225, 255, 240), RGB(16, 16, 40)},
++  [ICON_NEW_MOON - ICON_PETRIFY] = {RGB(150, 160, 200), RGB(255, 245, 190), RGB(215, 200, 140), RGB(50, 55, 100)},
++  [ICON_WAXING_MOON - ICON_PETRIFY] = {RGB(150, 160, 200), RGB(255, 245, 190), RGB(215, 200, 140), RGB(50, 55, 100)},
++  [ICON_FULL_MOON - ICON_PETRIFY] = {RGB(150, 160, 200), RGB(255, 245, 190), RGB(215, 200, 140), RGB(50, 55, 100)},
++  [ICON_WANING_MOON - ICON_PETRIFY] = {RGB(150, 160, 200), RGB(255, 245, 190), RGB(215, 200, 140), RGB(50, 55, 100)},
++  [ICON_ECLIPSE - ICON_PETRIFY] = {RGB(255, 170, 60), RGB(255, 170, 60), RGB(255, 230, 140), RGB(30, 20, 50)},
++  [ICON_NULL_ALL - ICON_PETRIFY] = {RGB(255, 100, 60), RGB(110, 190, 255), RGB(255, 255, 255), RGB(255, 220, 70)},
 +  [ICON_DARK - ICON_PETRIFY] = {RGB(120, 60, 200), RGB(210, 165, 255), RGB(255, 255, 255), RGB(16, 16, 40)},
 +};
 +static const char *const arrow[2][6] = {
@@ -9088,6 +9251,13 @@ index 0000000..f42bbd5
 +  pthread_mutex_unlock(&lock);
 +}
 +
++// The number on a corner of the shields of Protect and Shell: how many times they have been cast.
++static int wall_number(int times, int x, int y) {
++  static const char *const numbers[STAT_WALLS][5] = {{".o.", "oo.", ".o.", ".o.", "ooo"}, {"ooo", "..o", "ooo", "o..", "ooo"}, {"ooo", "..o", "ooo", "..o", "ooo"}, {"o.o", "o.o", "ooo", "..o", "..o"}};
++  x -= 8, y -= 7;
++  return x >= 0 && x < 3 && y >= 0 && y < 5 && numbers[times - 1][y][x] == 'o';
++}
++
 +// The symbol alone, 0 where there is nothing: the art, and the arrow over a corner of it.
 +static uint32_t symbol(const StatIcon *icon, int x, int y) {
 +  static const uint32_t colors[4][2] = {{RGB(255, 110, 40), RGB(255, 210, 80)}, {RGB(130, 205, 255), RGB(225, 245, 255)}, {RGB(255, 215, 50), RGB(255, 250, 190)}, {RGB(255, 255, 255), RGB(255, 235, 150)}};
@@ -9100,6 +9270,11 @@ index 0000000..f42bbd5
 +  char dot = x >= 0 && x < SIDE && y >= 0 && y < SIDE ? art[icon->stat][y][x] : '.';
 +  if (icon->stat >= ICON_PETRIFY) {
 +    const uint32_t *color = status_colors[icon->stat - ICON_PETRIFY];
++    if ((icon->stat == ICON_PROTECT || icon->stat == ICON_SHELL) && icon->up) {
++      int times = icon->up < STAT_WALLS ? icon->up : STAT_WALLS;
++      if (wall_number(times, x, y)) return RGB(255, 255, 255);
++      for (int j = -1; j <= 1 && dot != '.'; j++) for (int i = -1; i <= 1; i++) if (wall_number(times, x + i, y + j)) return EDGE;
++    }
 +    return dot == '#' ? color[0] : dot == 'o' ? color[1] : dot == 'w' ? color[2] : dot == 'x' ? color[3] : 0;
 +  }
 +  if (element) return dot == '#' ? colors[icon->stat - STAT_FIRE][0] : dot == 'o' ? colors[icon->stat - STAT_FIRE][1] : 0;
@@ -9180,16 +9355,16 @@ index 0000000..f42bbd5
 +    if (i > from) pieces[n][used][0] = (short)(from * cell), pieces[n][used][1] = (short)(j * cell), pieces[n][used][2] = (short)(i * cell), pieces[n][used++][3] = (short)((j + 1) * cell);
 +  }
 +  for (int j = 0; j < high; j++) for (int i = 0; i < wide; i++) pixels[n][j * wide + i] = faded(pixel(&icon, i / cell, j / cell), fade);
-+  unsigned version = 1u + (unsigned)(icon.stat | icon.up << 6 | fade << 7);
++  unsigned version = 1u + (unsigned)(icon.stat | icon.up << 6 | fade << 9);
 +  *out = (OptionsPicture){.pixels = pixels[n], .version = version, .x = x, .y = y, .width = wide, .height = high, .pieces = pieces[n], .piece_count = used};
 +  return 1;
 +}
 diff --git a/recomp/runtime/stat_icons.h b/recomp/runtime/stat_icons.h
 new file mode 100644
-index 0000000..c2090f2
+index 0000000..581cebd
 --- /dev/null
 +++ b/recomp/runtime/stat_icons.h
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,28 @@
 +// Small badges for the combatants (skill_tree.c): a symbol, up or down, for each stat that is changed for some turns, and
 +// one for each status and effect that the game itself gives. Drawn over the game's picture, as the minimap is.
 +#pragma once
@@ -9200,15 +9375,17 @@ index 0000000..c2090f2
 +enum { STAT_ATTACK, STAT_DEFENSE, STAT_MAGIC, STAT_WARD, STAT_CRITICAL, STAT_ASTRA, STAT_FIRE, STAT_ICE, STAT_THUNDER, STAT_HOLY,
 +       // The game's: what is bad, and what is good.
 +       ICON_PETRIFY, ICON_STOP, ICON_DOOM, ICON_PARALYZE, ICON_SLEEP, ICON_CONFUSE, ICON_BERSERK, ICON_GRADUAL, ICON_TOAD, ICON_PIG, ICON_MINI, ICON_SILENCE, ICON_BLIND, ICON_CURSE, ICON_POISON, ICON_SAP, ICON_SLOW,
-+       ICON_HASTE, ICON_PROTECT, ICON_SHELL, ICON_REFLECT, ICON_BARRIER, ICON_BLINK, ICON_FLOAT, ICON_AWAKEN, ICON_FOCUS, ICON_DEFEND, ICON_TAUNT, ICON_COVER, ICON_BLESS,
++       ICON_HASTE, ICON_MINOR_HASTE, ICON_PROTECT, ICON_SHELL, ICON_REFLECT, ICON_BARRIER, ICON_BLINK, ICON_FLOAT, ICON_AWAKEN, ICON_FOCUS, ICON_DEFEND, ICON_TAUNT, ICON_COVER, ICON_BLESS,
 +       ICON_KO, ICON_DARK, ICON_WIND,  // Only in the menus (menu_sheet.c): what someone is safe from, and the elements; the last is that of projectiles.
-+       STAT_KINDS, STAT_TURNS = 2, STAT_ICONS = 64, STAT_GIVEN = 256, STAT_PAGE = 4, STAT_BOX_PAGE = 8 };  // At once on the screen, in all, and at once for a combatant.
++       ICON_NEW_MOON, ICON_WAXING_MOON, ICON_FULL_MOON, ICON_WANING_MOON, ICON_ECLIPSE,  // The moon as a Band has left it, in the order of its phases.
++       ICON_NULL_ALL,  // Of a Band too: less damage from the next element.
++       STAT_KINDS, STAT_TURNS = 2, STAT_ICONS = 64, STAT_GIVEN = 256, STAT_PAGE = 4, STAT_BOX_PAGE = 8, STAT_WALLS = 4 };  // At once on the screen, in all, and at once for a combatant.
 +typedef struct {
 +  int x, y;  // Of the row of badges; what they are is told by its place.
 +  int column, columns;  // Those of a combatant go side by side,
 +  uint8_t page, pages;  // and when they are too many they take turns: which one it shows in. 0 pages if always.
 +  uint8_t place;  // ICONS_ABOVE: its middle and bottom, and ICONS_BELOW: its middle and top, in the sprites' screen. ICONS_IN_ROW: its right end and middle, and ICONS_IN_BOX: its left end and middle, in the windows' screen.
-+  uint8_t stat, up;  // From STAT_FIRE on nothing goes up: they are elements that do more, and statuses.
++  uint8_t stat, up;  // From STAT_FIRE on nothing goes up: they are elements that do more, and statuses. For Protect and Shell, how many times: 1 to STAT_WALLS.
 +} StatIcon;
 +enum { ICONS_ABOVE, ICONS_BELOW, ICONS_IN_ROW, ICONS_IN_BOX };
 +

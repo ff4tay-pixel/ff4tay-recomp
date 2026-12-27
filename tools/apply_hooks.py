@@ -128,7 +128,7 @@ PATCHES[0x800791AC] += (CALL, CALL + '''
     cpu.r[1] = stack;
   }''', '''uint32_t mods_auto_shown(uint32_t, uint32_t);
 void f_80019794(void); void f_800197b4(void); void f_80068eac(void); void f_800438ac(void); void f_80067a78(void);''')
-# There too, once the battle is won: a window at the left with the points of each Band that got any, one under another, and in pages if need be. 0x80015660 (the font, text) is
+# There too, once the battle is won: a window at the left with the Bands that gained a level, one under another, and in pages if need be. 0x80015660 (the font, text) is
 # how wide a text is. It goes after AUTO, which is never there at the same time.
 DONE = 'cpu.r[3] = pictures, cpu.r[4] = 0, cpu.r[5] = LAYER; f_80068eac();\n    cpu.r[1] = stack;\n  }'
 PATCHES[0x800791AC] += (DONE, DONE + '''
@@ -362,7 +362,7 @@ for function, who, zero in ((0x8008F1C0, 4, 5),  # The null action.
     reset = 'wr32((cpu.r[%d] + 844), cpu.r[%d]);' % (who, zero)
     PATCHES[function] = PATCHES.get(function, ()) + (reset, 'skill_tree_turn(cpu.r[%d]); ' % who + reset, 'void skill_tree_turn(uint32_t);')
 # 0x8008F638 and 0x8008F9E4: those who join a Band (r16 or r23) stop covering, in the two ways to start one; the leader doesn't.
-PATCHES[0x8008F548] = ()
+PATCHES[0x8008F548] = PATCHES.get(0x8008F548, ())
 for who, zero, mask in (16, 24, 29), (23, 25, 26):
     forget, keep = 'wr32((cpu.r[%d] + 1000), cpu.r[%d]);' % (who, zero), 'cpu.r[0] = cpu.r[%d] + (uint32_t)(-1);' % mask
     PATCHES[0x8008F548] += (forget, 'if (!mods_cover_stays()) ' + forget, 'uint32_t mods_cover_stays(void);',
@@ -387,12 +387,16 @@ PATCHES[0x80092750] = ('L_80092854:;', 'L_80092854:; skill_tree_elements(cpu.r[9
                        'L_80092894:;', 'L_80092894:; cpu.r[0] = skill_tree_element(cpu.r[0]);', 'uint32_t skill_tree_element(uint32_t);')
 PATCHES[0x80093318] = ('cpu.r[5] = rotl(cpu.r[0], 0) & 0x3fu;', 'cpu.r[5] = rotl(cpu.r[0], 0) & 0x3fu; skill_tree_elements(cpu.r[5]);', 'void skill_tree_elements(uint32_t);',
                        'L_800933e0:;', 'L_800933e0:; cpu.r[30] = skill_tree_element(cpu.r[30]);', 'uint32_t skill_tree_element(uint32_t);')
-# Then whose attack it is, for Hit Weakness.
-for function, mask, attacker in ((0x80091D94, 8, 28), (0x80092750, 9, 27), (0x80093318, 5, 23)):
+# The phase of the moon (0x800394CC), for Moon Shift and Eclipse. Scripts ask for it at 0x800ACE10: with Eclipse too, they need a real one.
+PATCHES[0x800394CC] = ('cpu.r[3] = rd32((cpu.r[3] + 6188));', 'cpu.r[3] = skill_tree_moon(rd32((cpu.r[3] + 6188)));', 'uint32_t skill_tree_moon(uint32_t);')
+PATCHES[0x800ACDE4] = (' if (1) { __attribute__((musttail)) return f_800394cc(); }', ' if (1) { cpu.r[3] = skill_tree_true_moon(rd32((cpu.r[3] + 6188))); return; }',
+                       'uint32_t skill_tree_true_moon(uint32_t);')
+# Then who gets it, for Elemental Ward.
+for function, mask, target in ((0x80091D94, 8, 29), (0x80092750, 9, 28), (0x80093318, 5, 24)):
     line = 'skill_tree_elements(cpu.r[%d]);' % mask
-    PATCHES[function] += (line, line + ' skill_tree_attacker(cpu.r[%d]);' % attacker, 'void skill_tree_attacker(uint32_t);')
+    PATCHES[function] += (line, line + ' skill_tree_target(cpu.r[%d]);' % target, 'void skill_tree_target(uint32_t);')
 # Astra. 0x80095F38: the statuses that wait for a combatant (r30) are given to it.
-PATCHES[0x80095DF8] = ('L_80095f38:;\ncpu.r[0] = rd32((cpu.r[30] + 200));', 'L_80095f38:;\ncpu.r[0] = skill_tree_status(cpu.r[30]);', 'uint32_t skill_tree_status(uint32_t);')
+PATCHES[0x80095DF8] = PATCHES.get(0x80095DF8, ()) + ('L_80095f38:;\ncpu.r[0] = rd32((cpu.r[30] + 200));', 'L_80095f38:;\ncpu.r[0] = skill_tree_status(cpu.r[30]);', 'uint32_t skill_tree_status(uint32_t);')
 # And what a spell does (r31 = its record, r30 = the target) that isn't a status: Doom, Stop, Sap and Slow.
 PATCHES[0x80093F58] = (('cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200));\ncpu.r[0] = rotl(cpu.r[0], 0) & 0x1u;', 'cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200)); if (cpu.r[0] & 0x1u && skill_tree_astra(cpu.r[30])) cpu.r[0] = 0;\ncpu.r[0] = rotl(cpu.r[0], 0) & 0x1u;', 'int skill_tree_astra(uint32_t);')
                        + ('cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200));\ncpu.r[0] = rotl(cpu.r[0], 0) & 0x2u;', 'cpu.r[0] = (uint32_t)(int16_t)rd16((cpu.r[31] + 200)); if (cpu.r[0] & 0x2u && skill_tree_astra(cpu.r[30])) cpu.r[0] = 0;\ncpu.r[0] = rotl(cpu.r[0], 0) & 0x2u;', 'int skill_tree_astra(uint32_t);')
@@ -631,7 +635,9 @@ PATCHES[0x80058794] = (
     cpu.r[3] = rd32(cpu.r[23]) + 0x1de6c, cpu.r[4] = cpu.r[1] + 0x10;
     f_80067f60();
     cpu.r[1] += 0x20;
-  }''', 'uint32_t mods_band_hint_menu(uint32_t, uint32_t);')
+  }''', 'uint32_t mods_band_hint_menu(uint32_t, uint32_t);',
+    # The name of each one: r20 = its record, r8 = the color. Yellow if it has reached a level with nothing learned yet.
+    'cpu.lr = 0x80058a08u; f_80067f60();', 'if (skill_tree_to_learn(cpu.r[20])) { cpu.r[8] = 0xffff00ffu; } cpu.lr = 0x80058a08u; f_80067f60();', 'int skill_tree_to_learn(uint32_t);')
 # 0x80084800 draws the list of Bands in battle: r30 = the battle, r31 and r21 = the x and the y of the window (rows of 29 from 10
 # on). At 0x80084A74 the names are drawn. The "!" goes after the name of the row where a Band is put together; if it's further down, at the foot.
 EVERYWHERE += ((

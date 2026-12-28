@@ -22,6 +22,10 @@ The original game on the left, this version on the right. **[See all the compari
 
 ![Battle, before and after](docs/screenshots/features/battle.png)
 
+**Portrait** of who is choosing, beside the commands (optional). Off on the left, on on the right
+
+![Portrait beside the commands, off and on](docs/screenshots/features/portrait.png)
+
 **Equip** with stats, elements and immunities, Remove All, and Optimize for the stat you choose
 
 ![Equip, before and after](docs/screenshots/features/equip.png)

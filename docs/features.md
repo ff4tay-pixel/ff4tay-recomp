@@ -52,6 +52,11 @@ It no longer covers the names of the party, and the row of the one who is choosi
 
 ![Battle, before and after](screenshots/features/battle.png)
 
+### Portrait beside the commands
+Optional. The portrait of the character who is choosing. Off on the left, on on the right.
+
+![Portrait beside the commands, off and on](screenshots/features/portrait.png)
+
 ### Badges
 They show the effects and statuses that are active. Here, Elemental Ward on the whole party, and stronger ice for everyone
 (top left).

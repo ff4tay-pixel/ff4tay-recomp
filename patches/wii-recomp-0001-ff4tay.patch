@@ -3291,12 +3291,12 @@ index 0000000..41f96be
 +uint8_t *crystals_return_text(const uint8_t *from, uint32_t *size);  // fld/message.dat with one more text: new memory, or 0.
 diff --git a/recomp/runtime/equip_menu.c b/recomp/runtime/equip_menu.c
 new file mode 100644
-index 0000000..5fc450c
+index 0000000..2567056
 --- /dev/null
 +++ b/recomp/runtime/equip_menu.c
-@@ -0,0 +1,160 @@
-+// The Equip screen has a third option, Remove All, and up, down or Y change what Optimize looks for: a stat or Magic Defense, instead of the
-+// most Attack and Defense. The game's own Optimize goes first, always. Then each slot takes, of what the character can wear, what
+@@ -0,0 +1,188 @@
++// The Equip screen has a third option, Remove All, and Optimize asks what to look for, in place of the slots: the most Attack and Defense,
++// as in the game, a stat or Magic Defense. It starts on the last one chosen. The game's own Optimize goes first, always. Then each slot takes, of what the character can wear, what
 +// has the most of it, but only if it's more than what the game chose, so that nothing is lost where it makes no difference.
 +// The hands are looked at together, in every pair the game allows, and Attack only decides between those that give the same. The functions of the game are called from the code that
 +// tools/apply_hooks.py of ff4tay-recomp puts in the translated one.
@@ -3311,7 +3311,7 @@ index 0000000..5fc450c
 +
 +enum { CONTEXT = 0, CURSOR = 0x10, STATE = 0x1c, CHOOSING = 1 };  // In the menu.
 +enum { EQUIP, OPTIMIZE, REMOVE_ALL, OPTIONS };
-+enum { PRESSED = 0x48, REPEATED = 0x68, LEFT = 0x10000, UP = 0x20000, DOWN = 0x80000, Y = 0x8000000 };  // In the context of the game: its buttons. Y is that of a Classic Controller, and B of a Wii Remote.
++enum { PRESSED = 0x48, REPEATED = 0x68, LEFT = 0x10000, UP = 0x20000, RIGHT = 0x40000, DOWN = 0x80000, ACCEPT = 0x100000, CANCEL = 0x400000 };  // In the context of the game: its buttons.
 +enum { ITEMS = 0x1d5d4, ITEM_BYTES = 0x350 };
 +enum { TYPE = 0xb0, ATTACK = 0xca, MAGIC_DEFENSE = 0xce, STATS = 0xd2 };  // Of an item. Attack is Defense in armor.
 +enum { BOW = 0x10, ARROWS = 0x11, SHIELD = 0x13 };
@@ -3324,13 +3324,14 @@ index 0000000..5fc450c
 +  {"Normal", "Force", "Vitesse", "Endurance", "Intellect", "Esprit", "D\xe9" "fense magique"},
 +  {"Normal", "Fuerza", "Velocidad", "Vigor", "Intelecto", "Esp\xedritu", "Defensa m\xe1gica"},
 +  {"Normal", "For\xe7" "a", "Velocidade", "Vigor", "Intelecto", "Esp\xedrito", "Defesa m\xe1gica"}};
-+static const struct { const char *remove, *mode, *usual, *all, *removes; } texts[LANGUAGES] = {
-+  {"Remove All", "Optimize for: %s   (Up / Down)", "The most Attack and Defense.", "All the equipment with the most of it.", "Puts all the equipment back in the bag."},
-+  {"Tout enlever", "Optimiser : %s   (Haut / Bas)", "Le plus d'Attaque et de D\xe9" "fense.", "Tout l'\xe9quipement qui en donne le plus.", "Remet tout l'\xe9quipement dans le sac."},
-+  {"Quitar todo", "Optimizar: %s   (Arriba / Abajo)", "El mayor Ataque y Defensa.", "Todo el equipo que m\xe1s d\xe9.", "Devuelve todo el equipo a la bolsa."},
-+  {"Remover tudo", "Otimizar: %s   (Cima / Baixo)", "O maior Ataque e Defesa.", "Todo o equipamento que d\xe1 mais.", "Devolve todo o equipamento \xe0 bolsa."}};
++static const struct { const char *remove, *mode, *asks, *usual, *all, *removes; } texts[LANGUAGES] = {
++  {"Remove All", "Optimize for:", "Asks what to look for, and puts on\nthe equipment with the most of it.", "The most Attack and Defense.", "All the equipment with the most of it.", "Puts all the equipment back in the bag."},
++  {"Tout enlever", "Optimiser :", "Demande quoi privil\xe9gier et met\nl'\xe9quipement qui en donne le plus.", "Le plus d'Attaque et de D\xe9" "fense.", "Tout l'\xe9quipement qui en donne le plus.", "Remet tout l'\xe9quipement dans le sac."},
++  {"Quitar todo", "Optimizar:", "Pregunta qu\xe9 buscar y pone\nel equipo que m\xe1s d\xe9.", "El mayor Ataque y Defensa.", "Todo el equipo que m\xe1s d\xe9.", "Devuelve todo el equipo a la bolsa."},
++  {"Remover tudo", "Otimizar:", "Pergunta o que buscar e p\xf5" "e\no equipamento que d\xe1 mais.", "O maior Ataque e Defesa.", "Todo o equipamento que d\xe1 mais.", "Devolve todo o equipamento \xe0 bolsa."}};
 +
 +static int removing;
++static int asking, marked;  // The list of what to look for is open, and where its hand is.
 +static uint32_t widths[OPTIONS];
 +
 +static int language(void) {
@@ -3364,12 +3365,41 @@ index 0000000..5fc450c
 +  return (cursor + (rd32(context + REPEATED) & LEFT ? OPTIONS - 1 : 1)) % OPTIONS;
 +}
 +
-+int equip_mode_turned(uint32_t menu) {
-+  uint32_t pressed = rd32(rd32(menu + CONTEXT) + PRESSED);
-+  if (rd32(menu + CURSOR) != OPTIMIZE || !(pressed & (UP | DOWN | Y))) return 0;
-+  *mode() = (Mode)((*mode() + (pressed & UP ? MODES - 1 : 1)) % MODES);
-+  options_keep("optimize", words[*mode()]);
++int equip_asks(uint32_t menu) {
++  if (rd32(menu + CURSOR) != OPTIMIZE) return 0;
++  asking = 1, marked = *mode();
 +  return 1;
++}
++
++int equip_asking(uint32_t menu) { return asking && rd32(menu + STATE) == CHOOSING && rd32(menu + CURSOR) == OPTIMIZE; }
++
++// In two columns, the first with FIRST_COLUMN of them. Up and down go through them all.
++enum { FIRST_COLUMN = 4 };
++EquipAnswer equip_answer(uint32_t menu) {
++  uint32_t game = rd32(menu + CONTEXT), pressed = rd32(game + PRESSED), repeated = rd32(game + REPEATED);
++  if (!equip_asking(menu)) { asking = 0; return ANSWER_CLOSED; }
++  if (pressed & ACCEPT) {
++    asking = 0;
++    if (*mode() != (Mode)marked) *mode() = (Mode)marked, options_keep("optimize", words[marked]);
++    return ANSWER_CHOSEN;
++  }
++  if (pressed & CANCEL) { asking = 0; return ANSWER_MOVED; }
++  int was = marked;
++  if (repeated & UP) marked = (marked + MODES - 1) % MODES;
++  else if (repeated & DOWN) marked = (marked + 1) % MODES;
++  else if (repeated & (LEFT | RIGHT)) marked = marked >= FIRST_COLUMN ? marked - FIRST_COLUMN : marked + FIRST_COLUMN < MODES ? marked + FIRST_COLUMN : MODES - 1;
++  return marked == was ? ANSWER_NONE : ANSWER_MOVED;
++}
++
++// Where the slots are, to the right of the face: the title and then the names. Each row is as high as a slot.
++int equip_answer_text(uint32_t n, uint32_t left, uint32_t top, uint32_t width, uint32_t to, uint32_t *x, uint32_t *y) {
++  enum { ROW = 28, HAND = 32, SLOTS_TOP = 54 };
++  if (n > MODES) return 0;
++  uint32_t which = n ? n - 1 : 0, second_column = which >= FIRST_COLUMN;
++  write_text(to, n ? names[language()][which] : texts[language()].mode);
++  *x = left + width * (second_column ? 67 : 37) / 100 - (n ? 0 : HAND);
++  *y = top + SLOTS_TOP + ROW * (n ? which % FIRST_COLUMN + 1 : 0);
++  return n == (uint32_t)marked + 1 ? 2 : 1;
 +}
 +
 +void equip_option_text(uint32_t to) { write_text(to, texts[language()].remove); }
@@ -3388,13 +3418,11 @@ index 0000000..5fc450c
 +int equip_note(uint32_t menu, uint32_t to) {
 +  uint32_t cursor = rd32(menu + CURSOR);
 +  int in = language();
-+  char text[160], first[80];
++  char text[160];
 +  if (rd32(menu + STATE) != CHOOSING || (cursor != OPTIMIZE && cursor != REMOVE_ALL)) return 0;
 +  if (cursor == REMOVE_ALL) snprintf(text, sizeof text, "%s", texts[in].removes);
-+  else {
-+    snprintf(first, sizeof first, texts[in].mode, names[in][*mode()]);
-+    snprintf(text, sizeof text, "%s\n%s", first, *mode() == DEFAULT ? texts[in].usual : texts[in].all);
-+  }
++  else if (!asking) snprintf(text, sizeof text, "%s", texts[in].asks);
++  else snprintf(text, sizeof text, "%s\n%s", names[in][marked], marked == DEFAULT ? texts[in].usual : texts[in].all);
 +  write_text(to, text);
 +  return 1;
 +}
@@ -3457,16 +3485,21 @@ index 0000000..5fc450c
 +}
 diff --git a/recomp/runtime/equip_menu.h b/recomp/runtime/equip_menu.h
 new file mode 100644
-index 0000000..0abf3e0
+index 0000000..8ca3e0f
 --- /dev/null
 +++ b/recomp/runtime/equip_menu.h
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,27 @@
 +// The Equip screen: Remove All, a third option beside Equip and Optimize, and what Optimize looks for. See equip_menu.c.
 +#pragma once
 +#include <stdint.h>
 +
 +uint32_t equip_cursor(uint32_t context, uint32_t cursor);  // Where left or right moves it, of the three.
-+int equip_mode_turned(uint32_t menu);  // Whether Y has just changed what Optimize looks for.
++// Optimize asks what to look for, in place of the slots.
++typedef enum { ANSWER_CLOSED, ANSWER_NONE, ANSWER_MOVED, ANSWER_CHOSEN } EquipAnswer;  // Closed: the game goes on. Moved: only a sound, also as it closes.
++int equip_asks(uint32_t menu);  // Opens it, if the option accepted is Optimize.
++int equip_asking(uint32_t menu);
++EquipAnswer equip_answer(uint32_t menu);  // Its buttons.
++int equip_answer_text(uint32_t n, uint32_t left, uint32_t top, uint32_t width, uint32_t to, uint32_t *x, uint32_t *y);  // Each text, from 0 on. 2 = with the hand; 0 = no more.
 +void equip_option_text(uint32_t to);  // Writes the name of the third option there.
 +void equip_option_width(uint32_t option, uint32_t width);  // As they are measured, before they are drawn.
 +uint32_t equip_option_x(uint32_t option, uint32_t left, uint32_t window);  // Where the name of each starts.

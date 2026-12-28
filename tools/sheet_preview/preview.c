@@ -6,6 +6,7 @@
 #include "cpu.h"
 #include "battle_menu.h"
 #include "battle_turn.h"
+#include "equip_menu.h"
 #include "menu_sheet.h"
 
 enum { MENU = 0x1000, TEXT = 0x100000, NOW = MENU + 0x510, THEN = MENU + 0xbc0, SCALE = 2, HIGH = 480, CELL = 24, SHEET = 512, DETAIL = 4, FIRST = 32 };
@@ -17,6 +18,7 @@ uint32_t rd32(uint32_t a) { return a < sizeof memory ? rd8(a) << 24 | rd8(a + 1)
 void wr8(uint32_t a, uint8_t v) { memory[a] = v; }
 void wr32(uint32_t a, uint32_t v) { for (int i = 0; i < 4; i++) wr8(a + (uint32_t)i, (uint8_t)(v >> (24 - 8 * i))); }
 const char *mods_translation(void) { return getenv("TRANSLATION"); }
+void options_keep(const char *key, const char *value) { (void)key, (void)value; }
 int mods_battle_portrait(void) { return getenv("FACE") != 0; }
 
 static int screen;
@@ -188,13 +190,24 @@ int main(int count, char **given) {
     down(face - 28, 74, 56, 64, 0x8890c0, 0x585c90, 1), centered(face - 60, 120, 142, "Ceodore"), centered(face - 60, 120, 170, name[0]);
     for (int i = 0; i < 3; i++) text_at(left + width / 4 * i + (wide ? 128 : 104), 204, name[3 + i], 0xffffffff);
     for (int i = 0; i < 3; i++) right_at(left + width / 4 * i + (wide ? 290 : 238), 204, "24");
-    centered(left + width - title, title, 20, "Equip"), text_at(left + 16, 402, "Defense: 7, Magic Defense: 7, Resist: Cold", 0xffffffff);
+    centered(left + width - title, title, 20, "Equip");
+    if (!strcmp(given[4], "optimize")) {
+      enum { GAME = 0x18000 };
+      wr32(MENU, GAME), wr32(MENU + 0x1c, 1), wr32(MENU + 0x10, 1), equip_asks(MENU), wr32(GAME + 0x68, 0x80000);
+      for (int i = getenv("MARKED") ? atoi(getenv("MARKED")) : 0; i > 0; i--) equip_answer(MENU);
+      uint32_t x, y;
+      for (uint32_t n = 0, what; (what = (uint32_t)equip_answer_text(n, (uint32_t)left, (uint32_t)top, (uint32_t)width, TEXT, &x, &y)); n++) { text_at((int)x, (int)y, (char *)memory + TEXT, 0xffffffff); if (what == 2) hand((int)x - 32, (int)y + 3); }
+      menu_sheet_equip(MENU, (uint32_t)left, (uint32_t)top), sheet_drawn(), equip_note(MENU, TEXT);
+      char *second = strchr((char *)memory + TEXT, 10);
+      *second++ = 0, text_at(left + 21, 400, (char *)memory + TEXT, 0xffffffff), text_at(left + 21, 428, second, 0xffffffff);
+    }
+    else text_at(left + 16, 402, "Defense: 7, Magic Defense: 7, Resist: Cold", 0xffffffff);
     if (item) {
       for (int i = 0; i < 5; i++) text_at(left + 60 + width / 2 * (i % 2), 248 + 28 * (i / 2), name[2], 0xffffffff), right_at(left + width / 2 * (i % 2 + 1) - 21, 248 + 28 * (i / 2), "1");
       strcpy((char *)memory + 0x110000, name[1]), strcpy((char *)memory + 0x110100, name[2]);
       menu_sheet_bar(0x110000, (uint32_t)text_width(name[1]), 0x110100, (uint32_t)left, (uint32_t)top), sheet_drawn();
       menu_sheet_try(MENU, (uint32_t)left, (uint32_t)top, 1), sheet_drawn();
-    } else {
+    } else if (strcmp(given[4], "optimize")) {
       for (int i = 0; i < 5; i++) centered(left + width / 2 - 80, 80, 64 + 28 * i, name[1]), text_at(left + width / 2 + 56, 64 + 28 * i, name[2], 0xffffffff);
       menu_sheet_equip(MENU, (uint32_t)left, (uint32_t)top), sheet_drawn();
     }

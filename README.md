@@ -68,7 +68,7 @@ It plays the whole game, the DLC tales included, with sound and saving, and adds
   a way back to the Blue Planet in The Crystals Part 2, and a new Challenge Dungeon for The Crystals Part 3 made from
   unused maps, with five bosses from other Final Fantasies at its end.
 - **Hint of Bands to discover**: a "!" in the Bands menu and in battle when a character can discover one with your party.
-- **Equip screen**: Remove All, and Optimize for a stat or for Magic Defense (up and down change it).
+- **Equip screen**: Remove All, and Optimize asks what to look for: as in the game, a stat or Magic Defense.
 - **Optional mods** (on or off in the launcher or F1): an ATB rebalance, time stops while you choose (CTB), full EXP
   for everyone, Piercing Sight, Analyze, Bluff and Payback Wave work on bosses,
   Pressure and Illusions on all enemies, party setup with Minus and before Challenge Dungeons,

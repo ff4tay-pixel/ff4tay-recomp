@@ -536,9 +536,16 @@ SHEET = '''{
   cpu.r[1] += 0x100;
  }'''
 NEXT = 'uint32_t menu_sheet_next(uint32_t, uint32_t); '
-# The Equip screen (runtime/equip_menu.c). 0x8004E7A8 moves it: r29 = the menu, r30 = the character. Three options instead of two, and Y.
+# The Equip screen (runtime/equip_menu.c). 0x8004E7A8 moves it: r29 = the menu, r30 = the character. Three options instead of two, and Optimize
+# asks what to look for (runtime/equip_menu.c has the list) before it goes on at optimize_now.
 PATCHES[0x8004E7A8] = (
-    'L_8004e888:;', 'L_8004e888:; if (equip_mode_turned(cpu.r[29])) { cpu.r[3] = rd32(cpu.r[29]) + 0x1de08, cpu.r[4] = 0; f_80066b74(); }', 'int equip_mode_turned(uint32_t);',
+    'L_8004e888:;', '''L_8004e888:; {
+  EquipAnswer answer = equip_answer(cpu.r[29]);
+  if (answer >= ANSWER_MOVED) { cpu.r[3] = rd32(cpu.r[29]) + 0x1de08, cpu.r[4] = 0; f_80066b74(); }
+  if (answer == ANSWER_CHOSEN) goto optimize_now;
+  if (answer != ANSWER_CLOSED) goto L_8004f0c4;
+ }''', '#include "../../runtime/equip_menu.h"',
+    'L_8004e8e4:;', 'L_8004e8e4:; if (equip_asks(cpu.r[29])) goto L_8004f0c4;\noptimize_now:;', '',
     'cpu.r[0] = cpu.r[0] ^ 0x1u;', 'cpu.r[0] = equip_cursor(rd32(cpu.r[29]), cpu.r[0]);', 'uint32_t equip_cursor(uint32_t, uint32_t);',
     'cpu.lr = 0x8004e8ecu; f_8005ea6c();', 'equip_accepted(cpu.r[29]); cpu.lr = 0x8004e8ecu; f_8005ea6c(); if (!cpu.r[3] && equip_wanted()) equip_better(cpu.r[29], cpu.r[30]);',
     '''void equip_accepted(uint32_t); int equip_wanted(void); void equip_look(uint32_t, uint32_t); void equip_offer(uint32_t); uint32_t equip_choice(void);
@@ -607,6 +614,8 @@ L_80059044:;''', 'void equip_option_text(uint32_t); void equip_option_width(uint
     'cpu.r[18] = cpu.r[0] - cpu.r[4];\ncpu.r[3] = cpu.r[3] + 0x20000u;\ncpu.r[4] = rd32((cpu.r[24] + 0));',
     'cpu.r[18] = equip_option_x(cpu.r[23], cpu.r[30], cpu.r[22]);\ncpu.r[3] = cpu.r[3] + 0x20000u;\ncpu.r[4] = rd32((cpu.r[24] + 0));', 'uint32_t equip_option_x(uint32_t, uint32_t, uint32_t);',
     'cpu.cr[0] = cr_compare((int32_t)cpu.r[3], 1);\n if (!cr_bit(2)) { goto L_800590d4; }', ' if (!cpu.r[3]) { goto L_800590d4; }', '',
+    # The hand on Optimize only blinks while its list is open.
+    'cpu.cr[0] = cr_compare((int32_t)cpu.r[0], 1);\n if (cr_bit(2)) { goto L_800590b4; }', 'if (equip_asking(cpu.r[28])) { goto L_800590d4; }\ncpu.cr[0] = cr_compare((int32_t)cpu.r[0], 1);\n if (cr_bit(2)) { goto L_800590b4; }', 'int equip_asking(uint32_t);',
     'cpu.cr[0] = cr_compare((int32_t)cpu.r[23], 2);', 'cpu.cr[0] = cr_compare((int32_t)cpu.r[23], 3);', '',
     'L_80059868:;', '''L_80059868:;
   cpu.r[1] -= 0x100, wr32(cpu.r[1], cpu.r[1] + 0x100);
@@ -637,7 +646,18 @@ PATCHES[0x80058EE4] += (
   ''' + SHEET % 28 + '''
   goto after_slots;
  }
-L_800592d8:;''', 'void menu_sheet_try(uint32_t, uint32_t, uint32_t, uint32_t); void f_8003adbc(void);',
+ if (equip_asking(cpu.r[28])) {
+  uint32_t x, y;
+  cpu.r[1] -= 0x100, wr32(cpu.r[1], cpu.r[1] + 0x100);
+  for (uint32_t n = 0, what; (what = (uint32_t)equip_answer_text(n, cpu.r[30], cpu.r[31], cpu.r[29], cpu.r[1] + 0x20, &x, &y)); n++) {
+    cpu.r[3] = rd32(cpu.r[28]) + 0x1de6c, cpu.r[4] = cpu.r[1] + 0x20, cpu.r[5] = x, cpu.r[6] = y, cpu.r[7] = 8, cpu.r[8] = 0xffffffffu;
+    f_80067f60();
+    if (what == 2) { cpu.r[3] = rd32(cpu.r[28]), cpu.r[4] = x - 32, cpu.r[5] = y + 3, cpu.r[6] = 8, cpu.r[7] = 0, cpu.r[8] = 255; f_80014ad8(); }
+  }
+  cpu.r[1] += 0x100;
+  goto after_slots;
+ }
+L_800592d8:;''', 'int equip_answer_text(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t *, uint32_t *); void menu_sheet_try(uint32_t, uint32_t, uint32_t, uint32_t); void f_8003adbc(void);',
     AFTER_SLOTS, 'after_slots:;\n' + AFTER_SLOTS, '',
     # 0x80059710: the window in the middle is empty, but for a message (4).
     MIDDLE, '''L_80059710:;

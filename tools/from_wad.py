@@ -6,6 +6,7 @@ Without --key it looks for common-key.bin or BootMii's keys.bin beside the WADs,
 The WADs can come in any order; the DLC is optional. Saves and settings are not touched. If the folder already has
 data/nand or data/disc it stops, unless --replace is given. Nothing is put in the folder until everything has worked.
 With the DLC's WAD alone, in a folder where the game is already made, it only adds the DLC (see add_dlc): no compiling.
+`--rebuild <title.dll> --game <game folder>` only makes the code again, from the folder's own main.dol and without a WAD: for update.py.
 It runs in this repository, or inside the kit made by public_kit.py, with the translator and the compiler beside it.
 """
 import argparse
@@ -279,16 +280,36 @@ def translate_and_compile(disc, work):
     return library
 
 
+def rebuild(library, data):
+    """title.dll again, for a new version of the mods or the engine."""
+    disc = os.path.join(data, 'disc')
+    program = os.path.join(disc, 'sys', 'main.dol')
+    if not os.path.isfile(program):
+        stop('%s is missing' % program)
+    with open(program, 'rb') as f:
+        if hashlib.sha1(f.read()).hexdigest() != MAIN_DOL:
+            stop('%s is not the executable the mods were made for' % program)
+    with tempfile.TemporaryDirectory(prefix='build-wad-', dir=ENGINE) as work:
+        shutil.copyfile(translate_and_compile(disc, work), library + '.part')
+    os.replace(library + '.part', library)
+    print('Done.')
+
+
 def main():
     parser = argparse.ArgumentParser(description='Make the game from your own WAD.')
     parser.add_argument('--key', help="the Wii's common key: a file of 16 bytes, BootMii's keys.bin, or dolphin (from Dolphin's source, with the Internet)")
     parser.add_argument('--game', required=True, help='the folder of the PC version')
     parser.add_argument('--replace', action='store_true', help='replace the data that is already there')
-    parser.add_argument('wads', nargs='+')
+    parser.add_argument('--rebuild', metavar='TITLE.DLL', help='only make the code again, there, from the game already in the folder')
+    parser.add_argument('wads', nargs='*')
     options = parser.parse_args()
+    if bool(options.wads) == bool(options.rebuild):
+        parser.error('give the WADs, or --rebuild')
     for path in [CLANG, CONSOLE] + ([options.key] if options.key else []) + options.wads:
         if not os.path.isfile(path):
             stop('%s is missing' % path)
+    if options.rebuild:
+        return rebuild(os.path.abspath(options.rebuild), os.path.join(os.path.abspath(options.game), 'data'))
     wads = {wad.title: wad for wad in map(Wad, options.wads)}
     for title in wads:
         if title not in (GAME, DLC):

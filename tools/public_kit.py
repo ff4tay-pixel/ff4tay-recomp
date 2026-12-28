@@ -1,6 +1,7 @@
 """Build the folder to give to others: the PC version without anything of the game, and what makes it from the player's WAD.
 
-Usage:  python -I tools/public_kit.py <new folder>
+Usage:  python -I tools/public_kit.py <new folder> <version>      (v2026.12.27, or v2026.12.27.1 for another one the same day)
+The version has to be the tag of the GitHub release: the launcher compares them to offer the update (tools/update.py).
 It makes <new folder>/FF4-The-After-Years-PC and two files to publish together: its .zip, and FF4-The-After-Years-PC-source.zip with the
 source of the engine (with our changes), the launcher and these tools, as the engine's license (GPLv3) asks.
 Needs the engine built (ninja) and Python's own portable build in bin/python-embed (python-3.12.3-embed-amd64.zip, from python.org).
@@ -8,6 +9,7 @@ At the end it checks that no file of the game went in: main.dol, title.dll, the 
 """
 import glob
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -49,6 +51,11 @@ To add the DLC later: drop both WADs together on "FF4 The After Years.exe". The 
 
 It needs 64-bit Windows, a processor with AVX2 (most since 2013) and a graphics card with Vulkan.
 
+UPDATING
+When there is a new version the launcher offers it, and downloads it from GitHub if you say so. The game is made again, without the WAD.
+Saves, settings and the texts you edited are kept. The version before stays in update\\old: you can delete it.
+To stop looking for new versions: check_updates = no in settings.ini.
+
 PLAYING
 F1 (or pressing the left stick) opens the options: picture, sound, controls and mods.
 Keys: arrows = move, Enter = A, Backspace = B, 1 = X, 2 = Y, X = L, C = R, Z = ZL, V = ZR, "=" = +, "-" = -, F11 = full screen.
@@ -85,7 +92,7 @@ def digest(path):
 
 
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 3 or not re.fullmatch(r'v\d{4}\.\d\d\.\d\d(\.\d+)?', sys.argv[2]):
         sys.exit(__doc__)
     release = os.path.abspath(sys.argv[1])
     if os.path.exists(release):
@@ -136,11 +143,20 @@ def main():
     with open(os.path.join(out, 'README.txt'), 'w', encoding='utf-8-sig', newline='\r\n') as f:
         f.write(README)
 
+    # The version, and the mods' texts as they are published: the update tells by them which ones the player has edited.
+    texts = {}
+    for name in sorted(os.listdir(os.path.join(out, 'mods'))):
+        with open(os.path.join(out, 'mods', name), 'rb') as f:
+            texts[name] = hashlib.sha256(f.read()).hexdigest()
+    os.makedirs(os.path.join(out, 'setup'))
+    with open(os.path.join(out, 'setup', 'version.json'), 'w', encoding='utf-8') as f:
+        json.dump({'version': sys.argv[2], 'mods': texts}, f, indent=1)
+
     # The translator, with the console's headers and its import library.
     for path in glob.glob(os.path.join(ENGINE, 'translate', '*.*')):
         copy(path, 'setup', 'engine', 'translate', os.path.basename(path))
     copy(os.path.join(build, 'libconsole.a'), 'setup', 'engine', 'build', 'libconsole.a')
-    for name in ('from_wad.py', 'apply_hooks.py', 'boss_pictures.py', 'crystals_bosses.py', 'portraits.py'):  # The last three: Boss pictures.
+    for name in ('from_wad.py', 'apply_hooks.py', 'boss_pictures.py', 'crystals_bosses.py', 'portraits.py', 'update.py'):  # The three before the last: Boss pictures.
         copy(os.path.join(ROOT, 'tools', name), 'setup', 'tools', name)
 
     # The compiler: only the files used, with the headers the generated C asks for.
@@ -186,6 +202,7 @@ def main():
     for folder, name in ((out, 'FF4-The-After-Years-PC'), (source, 'FF4-The-After-Years-PC-source')):
         shutil.make_archive(os.path.join(release, name), 'zip', *((release, name) if folder == out else (source, None)))
     shutil.rmtree(source)
+    print('publish both zips in a release with the tag %s' % sys.argv[2])
     print('%s: %.0f MB, none of %d known files of the game' % (out, size / 1e6, len(known)))
 
 

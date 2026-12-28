@@ -891,6 +891,102 @@ static void open_mods(HWND owner) {
   ShowWindow(mods_window, SW_SHOW);
 }
 
+// New versions: setup\tools\update.py looks at the GitHub releases while the window is open, and if there is one it's offered. It's downloaded and
+// made in the update folder, in the setup window; then the launcher closes, update.py puts it in place and opens the launcher again.
+// Only what public_kit.py makes has a version.
+enum { UPDATE_FOUND = WM_APP + 16, UPDATE_NOW = 1000, UPDATE_NEWS };
+#define RELEASE L"https://github.com/ff4tay-pixel/ff4tay-recomp/releases/tag/"
+static wchar_t update_version[32];
+static int update_size, updating;  // The main window closes to update, and comes back if it couldn't be done.
+
+static DWORD WINAPI look_for_update(void *window) {
+  wchar_t command[] = L"\"setup\\python\\python.exe\" -X utf8 setup\\tools\\update.py check --game .";
+  SECURITY_ATTRIBUTES inherit = {sizeof inherit, 0, TRUE};
+  HANDLE from, to;
+  if (!CreatePipe(&from, &to, &inherit, 0)) return 0;
+  SetHandleInformation(from, HANDLE_FLAG_INHERIT, 0);
+  STARTUPINFOW start = {.cb = sizeof start, .dwFlags = STARTF_USESTDHANDLES, .hStdOutput = to, .hStdError = to};
+  PROCESS_INFORMATION run;
+  int started = CreateProcessW(L"setup\\python\\python.exe", command, 0, 0, TRUE, CREATE_NO_WINDOW, 0, 0, &start, &run);
+  CloseHandle(to);
+  if (started) {
+    char said[512], version[32];
+    DWORD length = 0, got;
+    while (length < sizeof said - 1 && ReadFile(from, said + length, sizeof said - 1 - length, &got, 0) && got) length += got;
+    said[length] = 0;
+    CloseHandle(run.hThread), CloseHandle(run.hProcess);
+    if (sscanf(said, "new %31s %d", version, &update_size) == 2) {
+      MultiByteToWideChar(CP_UTF8, 0, version, -1, update_version, 32);
+      PostMessageW(window, UPDATE_FOUND, 0, 0);
+    }
+  }
+  CloseHandle(from);
+  return 0;
+}
+
+static void start_looking(HWND window) {
+  static int looked;
+  if (looked || !read_yes(L"check_updates", L"yes") || GetFileAttributesW(L"setup\\version.json") == INVALID_FILE_ATTRIBUTES) return;
+  looked = 1;
+  HANDLE thread = CreateThread(0, 0, look_for_update, window, 0, 0);
+  if (thread) CloseHandle(thread);
+}
+
+static HRESULT CALLBACK on_update_dialog(HWND dialog, UINT message, WPARAM first, LPARAM second, LONG_PTR data) {
+  (void)second, (void)data;
+  if (message != TDN_BUTTON_CLICKED || first != UPDATE_NEWS) return S_OK;
+  wchar_t page[256];
+  swprintf(page, 256, RELEASE L"%ls", update_version);
+  ShellExecuteW(dialog, L"open", page, 0, 0, SW_SHOWNORMAL);
+  return S_FALSE;  // It stays open.
+}
+
+static int offer_update(HWND window) {
+  wchar_t skipped[32], title[64], now[256];
+  GetPrivateProfileStringW(L"settings", L"skip_update", L"", skipped, 32, options_file);
+  if (!wcscmp(skipped, update_version)) return 0;
+  swprintf(title, 64, L"There is a new version: %ls", update_version);
+  swprintf(now, 256, L"Update now\nDownloads %d MB from GitHub and makes the game again, without the WAD. It takes a few minutes.", update_size);
+  const TASKDIALOG_BUTTON buttons[] = {{UPDATE_NOW, now}, {UPDATE_NEWS, L"See what's new\nOpens its page on GitHub."}, {IDCANCEL, L"Not now"}};
+  TASKDIALOGCONFIG ask = {.cbSize = sizeof ask, .hwndParent = window, .pszWindowTitle = NAME, .pszMainInstruction = title,
+    .dwFlags = TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW,
+    .pszContent = L"Your saves, settings and edited texts are kept. The version you have now stays in update\\old.",
+    .pButtons = buttons, .cButtons = 3, .nDefaultButton = UPDATE_NOW, .pszVerificationText = L"Don't offer this version again", .pfCallback = on_update_dialog};
+  int pressed = 0;
+  BOOL never = FALSE;
+  if (TaskDialogIndirect(&ask, &pressed, 0, &never) != S_OK) return 0;
+  if (pressed == UPDATE_NOW) return 1;
+  if (never) keep(window, L"skip_update", update_version);
+  return 0;
+}
+
+// What the last update said, once.
+static void show_update_result(void) {
+  char said[1024] = "";
+  wchar_t text[1024];
+  FILE *file = _wfopen(L"update\\result.txt", L"r");
+  if (!file) return;
+  said[fread(said, 1, sizeof said - 1, file)] = 0;
+  fclose(file);
+  DeleteFileW(L"update\\result.txt");
+  char *rest = strchr(said, '\n');
+  if (!rest) return;
+  MultiByteToWideChar(CP_UTF8, 0, rest + 1, -1, text, 1024);
+  MessageBoxW(0, text, NAME, MB_SETFOREGROUND | (strncmp(said, "ok", 2) ? MB_ICONWARNING : MB_ICONINFORMATION));
+}
+
+// update\run holds the new version's update.py and a Python of its own, as the folders of the program are moved.
+static int run_updater(const wchar_t *action, int wait) {
+  wchar_t command[256];
+  swprintf(command, 256, L"\"update\\run\\python\\python.exe\" -X utf8 update\\run\\update.py %ls --game . --wait %lu", action, GetCurrentProcessId());
+  STARTUPINFOW start = {.cb = sizeof start};
+  PROCESS_INFORMATION run;
+  if (!CreateProcessW(L"update\\run\\python\\python.exe", command, 0, 0, FALSE, CREATE_NO_WINDOW, 0, 0, &start, &run)) return 0;
+  if (wait) WaitForSingleObject(run.hProcess, INFINITE);
+  CloseHandle(run.hThread), CloseHandle(run.hProcess);
+  return 1;
+}
+
 static HWND chosen_line;
 static int adding_dlc;  // The main window closes, the DLC is added in the setup window, and the main window comes back.
 static int choose_dlc(HWND window);
@@ -898,7 +994,13 @@ static int choose_dlc(HWND window);
 static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM first, LPARAM second) {
   int id = LOWORD(first);
   switch (message) {
-  case WM_CREATE: fill(window); return 0;
+  case WM_CREATE: fill(window), start_looking(window); return 0;
+  case UPDATE_FOUND:
+  case WM_TIMER:
+    KillTimer(window, 1);
+    if (!IsWindowEnabled(window)) SetTimer(window, 1, 1000, 0);  // Another window of ours is open: when it closes.
+    else if (offer_update(window)) updating = 1, DestroyWindow(window);
+    return 0;
   case WM_PAINT: paint_main(window); return 0;
   case WM_ACTIVATE:  // The chosen line is kept while another window is in front.
     if (LOWORD(first) == WA_INACTIVE) { HWND had = GetFocus(); if (had && IsChild(window, had)) chosen_line = had; }
@@ -933,7 +1035,7 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM first, LPAR
 enum { SETUP_TEXT = 200, SETUP_BAR, SETUP_CHOOSE, SETUP_LINE = WM_APP, SETUP_END, SETUP_BEGIN, NEEDS_KEY = 3, SETUP_LIMIT = 32000 };
 static wchar_t setup_wads[SETUP_LIMIT], setup_key[MAX_PATH * 2], setup_problem[1024];
 static HANDLE setup_job;
-static int setup_worked;
+static int setup_worked, update_made;
 
 static int present(const wchar_t *path) { return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES; }
 static int ready(void) { return present(L"bin\\title.dll") && present(L"data\\nand") && present(L"data\\disc\\sys\\main.dol"); }
@@ -990,6 +1092,7 @@ static DWORD WINAPI run_setup(void *given) {
   static wchar_t command[SETUP_LIMIT + 2048];
   swprintf(command, sizeof command / sizeof *command, L"\"setup\\python\\python.exe\" -X utf8 -u setup\\tools\\from_wad.py --replace --game .%ls%ls%ls%ls",
            *setup_key ? L" --key \"" : L"", setup_key, *setup_key ? L"\"" : L"", setup_wads);
+  if (updating) wcscpy(command, L"\"setup\\python\\python.exe\" -X utf8 -u setup\\tools\\update.py prepare --game .");
   SECURITY_ATTRIBUTES inherit = {sizeof inherit, 0, TRUE};
   HANDLE from = 0, to = 0;
   DWORD code = 1;
@@ -1045,7 +1148,7 @@ static LRESULT CALLBACK on_setup_message(HWND window, UINT message, WPARAM first
   static int working;
   static const wchar_t first_welcome[] = L"To play you need your own copy of the game: its WAD, American version (WF4E).\n\n"
                                          L"If you also have the DLC's WAD, choose both at once, holding Ctrl.\n\nThe game is made from it here, only this time. It takes a few minutes.";
-  const wchar_t *welcome = adding_dlc ? L"Adding the DLC's stories from its WAD (American version, wF4E). Your saves and settings stay as they are." : first_welcome;
+  const wchar_t *welcome = updating ? L"Getting the new version..." : adding_dlc ? L"Adding the DLC's stories from its WAD (American version, wF4E). Your saves and settings stay as they are." : first_welcome;
   switch (message) {
   case WM_CREATE:
     working = 0;
@@ -1054,9 +1157,9 @@ static LRESULT CALLBACK on_setup_message(HWND window, UINT message, WPARAM first
     SetWindowTheme(bar, L"", L"");  // Without the theme it takes the colors of the game's windows.
     SendMessageW(bar, PBM_SETBARCOLOR, 0, WHITE);
     SendMessageW(bar, PBM_SETBKCOLOR, 0, RGB(20, 20, 70));
-    add_button(window, L"Choose the WAD...", 12, 284, WIDTH - 44, 48, SETUP_CHOOSE);
+    add_button(window, updating ? L"Updating..." : L"Choose the WAD...", 12, 284, WIDTH - 44, 48, SETUP_CHOOSE);
     SetFocus(GetDlgItem(window, SETUP_CHOOSE));
-    if (*setup_wads) PostMessageW(window, SETUP_BEGIN, 0, 0);
+    if (*setup_wads || updating) PostMessageW(window, SETUP_BEGIN, 0, 0);
     return 0;
   case WM_PAINT: {
     PAINTSTRUCT paint;
@@ -1074,7 +1177,7 @@ static LRESULT CALLBACK on_setup_message(HWND window, UINT message, WPARAM first
   case SETUP_BEGIN: {
     working = 1;
     EnableWindow(GetDlgItem(window, SETUP_CHOOSE), FALSE);
-    set_setup_text(window, L"Reading the WAD...");
+    set_setup_text(window, updating ? welcome : L"Reading the WAD...");
     SendDlgItemMessageW(window, SETUP_BAR, PBM_SETPOS, 0, 0);
     HANDLE thread = CreateThread(0, 0, run_setup, window, 0, 0);
     if (thread) CloseHandle(thread);
@@ -1084,7 +1187,7 @@ static LRESULT CALLBACK on_setup_message(HWND window, UINT message, WPARAM first
   case SETUP_LINE: {
     wchar_t *text = (wchar_t *)second;
     int done, all;
-    if (swscanf(text, L" compiled %d of %d", &done, &all) == 2) {
+    if (swscanf(text, L" compiled %d of %d", &done, &all) == 2 || swscanf(text, L"downloaded %d of %d", &done, &all) == 2) {
       SendDlgItemMessageW(window, SETUP_BAR, PBM_SETRANGE32, 0, all);
       SendDlgItemMessageW(window, SETUP_BAR, PBM_SETPOS, (WPARAM)done, 0);
     } else if (wcsncmp(text, L"stop: ", 6)) set_setup_text(window, text);
@@ -1093,6 +1196,15 @@ static LRESULT CALLBACK on_setup_message(HWND window, UINT message, WPARAM first
   }
   case SETUP_END:
     working = 0;
+    if (updating) {
+      wchar_t why[1200];
+      swprintf(why, 1200, L"The update couldn't be made. The version you have is as it was.\n\n%ls\n\nThe details are in setup-log.txt.",
+               *setup_problem ? setup_problem : L"It stopped without saying why.");
+      if (first) fail(window, why);
+      else update_made = 1;
+      DestroyWindow(window);
+      return 0;
+    }
     if (!first && ready()) { setup_worked = 1, DestroyWindow(window); return 0; }
     EnableWindow(GetDlgItem(window, SETUP_CHOOSE), TRUE);
     set_setup_text(window, welcome);
@@ -1113,7 +1225,7 @@ static LRESULT CALLBACK on_setup_message(HWND window, UINT message, WPARAM first
     if (LOWORD(first) == IDCANCEL) SendMessageW(window, WM_CLOSE, 0, 0);
     return 0;
   case WM_CLOSE:
-    if (working && MessageBoxW(window, L"Stop making the game?", NAME, MB_YESNO | MB_ICONQUESTION) != IDYES) return 0;
+    if (working && MessageBoxW(window, updating ? L"Stop the update? The version you have stays as it is." : L"Stop making the game?", NAME, MB_YESNO | MB_ICONQUESTION) != IDYES) return 0;
     DestroyWindow(window);
     return 0;
   }
@@ -1158,7 +1270,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
   if (!SetCurrentDirectoryW(folder)) return fail(0, L"Can't open the game's folder.");
   if (!GetFullPathNameW(L"settings.ini", 32768, options_file, 0)) return fail(0, L"Can't open the game's folder.");
   CreateMutexW(0, FALSE, L"Local\\ff4tay-recomp");
-  if (GetLastError() == ERROR_ALREADY_EXISTS) return fail(0, L"The game is already running.");
+  if (GetLastError() == ERROR_ALREADY_EXISTS) return fail(0, L"The game is already running, or being updated.");
+  if (present(L"update\\installing.json")) {  // The power went out while a new version was put in place.
+    run_updater(L"recover", 1);
+    if (present(L"update\\installing.json")) return fail(0, L"The last update was cut off and couldn't be undone. Close the windows that show the game's folder and open this again. "
+                                                          L"The details are in update\\install-log.txt, and the version from before in update\\old.");
+  }
+  show_update_result();
 
   INITCOMMONCONTROLSEX controls = {sizeof controls, ICC_STANDARD_CLASSES | ICC_BAR_CLASSES | ICC_LISTVIEW_CLASSES};
   InitCommonControlsEx(&controls);
@@ -1178,10 +1296,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
   if (wcsstr(arguments, L"--play") || wcsstr(arguments, L"--jugar")) return play(0);  // For a shortcut that skips the window.
   for (;;) {
     run_main(instance, show);
-    if (!adding_dlc) return 0;
+    if (!adding_dlc && !updating) return 0;
     setup_worked = 0;
     setup(instance);  // If it fails, the game is as it was (nothing is put in the folder until it has worked).
-    adding_dlc = 0;
+    if (update_made) return run_updater(L"install", 0) ? 0 : fail(0, L"The new version is ready but couldn't be installed. The version you have is as it was.");
+    adding_dlc = updating = 0;
   }
 }
 

@@ -93,6 +93,11 @@ The five bosses of the new Challenge Dungeon borrow pictures of the game's enemi
 pictures...** in the launcher's Mods window: it downloads them from the Final Fantasy Wiki, or you can add those of The Spriters Resource by hand.
 Saves are in the `saves` folder. If something fails, look at `setup-log.txt` (making the game) or `log.txt` (playing).
 
+**Updates**: when there is a new version the launcher offers it. It downloads it from GitHub and makes the game again, without the WAD;
+saves, settings and the texts you edited are kept. Versions up to v2026.12.27 don't have this yet: extract the new one to a new folder,
+make the game, and copy `saves`, `bestiary.txt`, `bands_learned.txt` and `skill_trees.txt` from the old one.
+To stop looking for new versions, `check_updates = no` in `settings.ini`.
+
 Once the game is made, the folder holds it: **don't share that folder**, share the original download.
 The programs aren't signed, so Windows or an antivirus may warn the first time.
 
@@ -131,7 +136,7 @@ Steps (in Git Bash, with `export PATH=/c/msys64/clang64/bin:$PATH`):
 3. Make the game from your WAD: `python tools/from_wad.py --game <folder> game.wad [dlc.wad]` in this repository
    (add `--key dolphin` to read the common key from Dolphin's source).
 4. `python -I tools/package.py` makes a standalone folder with the launcher, next to this repository;
-   `python -I tools/public_kit.py build/kit` makes the download for players and the zip with its source.
+   `python -I tools/public_kit.py build/kit v2026.12.29` (the tag of the release) makes the download for players and the zip with its source.
 
 These steps are a summary of how it is built here; they haven't been tried on a fresh computer yet. Issues about
 them are welcome.

@@ -23,10 +23,10 @@ ATTACK = 0x800
 ONE, PARTY, ENEMIES, SELF, CHOSEN = 0, 0x10, 0x11, 0x20, 0x22
 PHYSICAL, MAGICAL, ANY_HIT, FALLS, KEEPS_TURN = 0x40, 0x41, 0x60, 0x66, 0x69
 FIRE, ICE, LIGHTNING, HOLY_ELEMENT, WIND, ABSORBS = 1, 2, 4, 0x10, 0x20, 0x40  # As in the records. Wind is also that of arrows and what's thrown.
-# What a part of the statue isn't safe from, as bosses are from all of it (crystals_dungeon_open). Stop isn't a status: it has a bit no status uses.
+# Common: not a boss for the game, but safe from every status. What a part of the statue isn't safe from, as bosses are from all of it (crystals_dungeon_open). Stop isn't a status: it has a bit no status uses.
 POISON, BLIND, SILENCE, PETRIFY, KO, BERSERK, STOP = 1, 2, 4, 0x340, 0x80, 0x400, 0x10000
 ELIXIR, MEGALIXIR, RAGNAROK, MURASAME, WYVERN_LANCE, FUMA_SHURIKEN = 211, 322, 63, 47, 39, 65
-DEMON = 4
+DRAGON, DEMON = 1, 4
 ALL_ELEMENTS = 0x3f
 FIRST_ENEMY = 577
 
@@ -81,9 +81,9 @@ def turns(*each):
     return out
 
 
-def boss(starts, breaks, falls, first, second, answers, at=50, changes=(), with_others=False, takes_all=False, tier=None, then=()):
+def boss(starts, breaks, falls, first, second, answers, at=50, changes=(), with_others=False, takes_all=False, alone=(), tier=None, then=()):
     """It speaks, does the first turns and, under some of its HP, the second ones. Answers: what it does as it's hit.
-    With others: only the last of them to fall has last words. Takes all: the others fall with it, as with some bosses of the game (462, 564).
+    Alone: what it does before its turns once no other is left. With others: only the last of them to fall has last words. Takes all: the others fall with it, as with some bosses of the game (462, 564).
 Tier: what is said as the last of those together falls, and who they are. Then: who comes next, those in reserve (WAITING) and the ones who
     take the place of another (COMES). They get up before the last one falls, or the battle would be won; 463 does it so."""
     says_last = [says(falls)] if falls else []
@@ -97,6 +97,8 @@ Tier: what is said as the last of those together falls, and who they are. Then: 
         for n in tier[1]:  # The others have no HP left, even if they haven't fallen yet: one blow may take some.
             next_ones = [unit(n), under(HP, 1, *next_ones)]
         says_last = [unit(then[0]), When(0x32, b'\2', next_ones)]  # And no one has called them.
+    if alone:
+        first, second = ([When(0x32, b'\0', alone), *each] for each in (first, second))
     main = [is_at(STAGE, 0, put(STAGE, 1), clear(FALLS), *([says(starts)] if starts else [])),
             under(HP, 1, Jump('falls')),
             is_at(STAGE, 1, under(HP_PERCENT, at, Jump('breaks')), *first),
@@ -147,6 +149,7 @@ def assemble(main, reaction):
 # Tiamat, Atmos, Iron Giant, King Behemoth, Ahriman), and its size. The numbers: Omega has 165000 HP and 16 hits of 255, Lord Dragon 180000 and 14, Ultima Weapon 230000 and 15.
 CLOUD, LONG_ARM, SHORT_ARM, VISAGE, TIGER, MAGIC_GOD, MACHINE, POWER, REST, LADY, KEFKA = 2, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18  # Their places in the list.
 NEO_LAST_WORDS = 'Neo Exdeath: Then... I too... return...'
+NEO_ALONE = [maybe(35, cast(METEOR, PARTY, 25), END)]
 def of_tier(line, them, then):
     """For boss, by who it is."""
     return lambda me: dict(tier=(line, [n for n in them if n != me]), then=then)
@@ -210,29 +213,29 @@ BOSSES = [
                           [hit(MAGICAL, maybe(25, back(BIO, 35), END))])),
     # Neo Exdeath is four: the demon above (Top), the heart (Middle), the beasts at the left (Back) and the claws below (Front). None of them uses Maelstrom, as the others act too.
     dict(key='neo_exdeath_1', level=67, steal=WYVERN_LANCE, name='Neo Exdeath', stand_in=(174, 80, 115), hp=55000, hits=11, attack=180, defense=10, magic_defense=140, speed=(48, 53), magic=40,
-         race=DEMON, resists=0, weak=0, exp=40000,
+         race=DRAGON, resists=0, weak=0, exp=40000,
          script=boss('Neo Exdeath: All memory and matter must go!', None, NEO_LAST_WORDS,
                      turns([cast(FLARE, ONE, 38)], [HIT_ONE], [cast(HOLY, ONE, 35)], [cast(METEOR, PARTY, 14)]),
                      turns([cast(METEOR, PARTY, 16)], [cast(FLARE, ONE, 42)], [cast(DOOM, ONE, 100)], [HIT_ONE]),
-                     [hit(MAGICAL, maybe(20, back(HOLY, 30), END))], with_others=True)),
+                     [hit(MAGICAL, maybe(20, back(HOLY, 30), END))], with_others=True, alone=NEO_ALONE)),
     dict(key='neo_exdeath_2', level=83, steal=FUMA_SHURIKEN, name='Neo Exdeath', stand_in=(174, 80, 115), hp=55000, hits=12, attack=190, defense=16, magic_defense=90, speed=(42, 47), magic=40,
          race=DEMON, resists=0, weak=0, exp=40000,
          script=boss(None, None, NEO_LAST_WORDS,
                      turns([HIT_ONE], [cast(CRUSH, ONE, 70)], [cast(EARTHQUAKE, PARTY, 30)]),
                      turns([HIT_ONE], [cast(CRUSH, ONE, 90)], [cast(EARTHQUAKE, PARTY, 35)]),
-                     [hit(PHYSICAL, maybe(25, HIT_ONE, END))], with_others=True)),
-    dict(key='neo_exdeath_3', level=86, steal=RAGNAROK, name='Neo Exdeath', stand_in=(174, 80, 115), hp=60000, hits=9, attack=160, defense=8, magic_defense=160, speed=(45, 50), magic=40,
-         race=DEMON, resists=0, weak=0, exp=40000,
+                     [hit(PHYSICAL, maybe(25, HIT_ONE, END))], with_others=True, alone=NEO_ALONE)),
+    dict(key='neo_exdeath_3', common=1, level=86, steal=RAGNAROK, name='Neo Exdeath', stand_in=(174, 80, 115), hp=60000, hits=9, attack=160, defense=8, magic_defense=160, speed=(45, 50), magic=40,
+         race=0, resists=0, weak=0, exp=40000,
          script=boss(None, None, NEO_LAST_WORDS,
                      turns([cast(BAD_BREATH, ONE, 40)], [cast(BLIZZAGA, PARTY, 35)], [HIT_ONE], [cast(BIO, ONE, 45)]),
                      turns([cast(THUNDAGA, PARTY, 40)], [maybe(50, cast(CONFUSE, ONE, 50), END), HIT_ONE], [cast(BIO, ONE, 50)], [cast(BAD_BREATH, ONE, 50)]),
-                     [hit(MAGICAL, maybe(20, back(BIO, 35), END))], with_others=True)),
-    dict(key='neo_exdeath_4', level=81, steal=MURASAME, name='Neo Exdeath', stand_in=(174, 80, 115), hp=50000, hits=13, attack=200, defense=6, magic_defense=80, speed=(50, 55), magic=35,
-         race=DEMON, resists=0, weak=0, exp=40000,
+                     [hit(MAGICAL, maybe(20, back(BIO, 35), END))], with_others=True, alone=NEO_ALONE)),
+    dict(key='neo_exdeath_4', open_to=BLIND, level=81, steal=MURASAME, name='Neo Exdeath', stand_in=(174, 80, 115), hp=50000, hits=13, attack=200, defense=6, magic_defense=80, speed=(50, 55), magic=35,
+         race=0, resists=0, weak=0, exp=40000,
          script=boss(None, None, NEO_LAST_WORDS,
                      turns([HIT_ONE], [cast(BIO, ONE, 40)], [HIT_ONE]),
                      turns([HIT_ONE], [HIT_ONE, maybe(40, HIT_ONE)], [cast(BIO, ONE, 50)]),
-                     [hit(PHYSICAL, maybe(30, HIT_ONE, END))], with_others=True)),
+                     [hit(PHYSICAL, maybe(30, HIT_ONE, END))], with_others=True, alone=NEO_ALONE)),
     # The statue, from its foot to its top, and then Kefka: one battle. As the last of a tier falls the next comes. HP: 90000, 123000 and 49999 in all.
     dict(key='long_arm', level=73, name='Long Arm', stand_in=(165, 80, 80), hp=33000, hits=12, attack=180, defense=14, magic_defense=70, speed=(42, 47), magic=30,
          race=DEMON, resists=0, weak=WIND, exp=15000, open_to=BERSERK | KO | PETRIFY, steal=ELIXIR,
@@ -329,14 +332,14 @@ if __name__ == '__main__':
   const char *key, *name;
   int stand_in, width, height;  // The picture of the game it has without its own, and its size.
   uint32_t hp, exp, gil;
-  int level, hits, attack, defense, magic_defense, slowest, fastest, magic, race, resists, weak, steal, floats, open_to;  // Steal: 0 = as the one it's copied from. Open to: statuses, and OPEN_TO_STOP.
+  int level, hits, attack, defense, magic_defense, slowest, fastest, magic, race, resists, weak, steal, floats, open_to, common;  // Common: without the bit of the bosses, and safe from every status. Steal: 0 = as the one it's copied from. Open to: statuses, and OPEN_TO_STOP.
   const uint8_t *script;
   uint32_t script_bytes;
 } bosses[] = {
 '''
     for b in BOSSES:
         exp = b.get('exp', EXP)
-        numbers = [*b['stand_in'], b['hp'], exp, exp * GIL // EXP, b.get('level', LEVEL), b['hits'], b['attack'], b['defense'], b['magic_defense'], *b['speed'], b['magic'], b['race'], b['resists'], b['weak'], b.get('steal', 0), b.get('floats', 0), b.get('open_to', 0)]
+        numbers = [*b['stand_in'], b['hp'], exp, exp * GIL // EXP, b.get('level', LEVEL), b['hits'], b['attack'], b['defense'], b['magic_defense'], *b['speed'], b['magic'], b['race'], b['resists'], b['weak'], b.get('steal', 0), b.get('floats', 0), b.get('open_to', 0), b.get('common', 0)]
         out += '  {"%s", "%s", %s, %s_script, sizeof %s_script},\n' % (b['key'], b['name'], ', '.join(map(str, numbers)), b['key'], b['key'])
         print(b['key'], len(b['script']), 'bytes')
     battles = [[[b['key'] for b in BOSSES].index(k) for k in one] for one in BATTLES]

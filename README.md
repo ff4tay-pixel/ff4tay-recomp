@@ -59,7 +59,7 @@ It plays the whole game, the DLC tales included, with sound and saving, and adds
   volume, controls for keyboard and gamepads, random battles off / normal / high.
 - **Bestiary and Band list**: every enemy you have beaten and every Band you have learned, with what each one does.
 - **Effects for the Bands**: what each Band can use depends on who takes part in it. Each Band gains levels with the battles won, and learns an effect at each one.
-- **Atmosphere**: dark caves, sun in the forests, mist in the mountains, sparks among machines and sparkles on crystal (off, soft or strong).
+- **Atmosphere**: dark caves, sun in the forests, mist in the mountains, sparks among machines, sparkles on crystal, and fire, clouds or falling stars around the last bosses of the Challenge Dungeon of The Crystals (off, soft or strong).
 - **Music player** with the game's 59 tracks.
 - **Built in**: faster walking, a Quicksave that stays after loading, party changes on the Falcon, status in the
   party setup, the two hidden Bands can be learned, auto battle with Minus, saved games can be erased with Minus, Save Game only

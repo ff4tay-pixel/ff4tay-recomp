@@ -36,6 +36,16 @@ PATCHES = {  # Function: the line as translated, the line wanted, what it needs 
 # The bosses of the Challenge Dungeon of The Crystals: 0x800924B8, does the attack give its statuses (+0x5C) to a boss?
 PATCHES[0x8009210C] = ('cpu.r[0] = rd32((cpu.r[29] + 76));', 'cpu.r[0] = crystals_dungeon_open(cpu.r[29], rd32(cpu.r[28] + 0x5c)) ? 0 : rd32((cpu.r[29] + 76));',
                        'int crystals_dungeon_open(uint32_t, uint32_t);')
+# 0x80093130, 0x800931E0 and 0x80093F24: a spell on one of them that isn't a boss but is immune to everything. 0x80095430 and 0x8009A058: Hold and KO.
+IMMUNE = 'uint32_t crystals_dungeon_immune(uint32_t, uint32_t);'
+AS_BOSS = 'uint32_t crystals_dungeon_as_boss(uint32_t, uint32_t);'
+PATCHES[0x80093088] += ('cpu.r[5] = rd32((cpu.r[29] + 76));', 'cpu.r[5] = crystals_dungeon_as_boss_to_spell(cpu.r[29], cpu.r[3], rd32((cpu.r[29] + 76)));',
+                        'uint32_t crystals_dungeon_as_boss_to_spell(uint32_t, uint32_t, uint32_t);',
+                        'cpu.r[5] = rd32((cpu.r[29] + 116));', 'cpu.r[5] = crystals_dungeon_immune(cpu.r[29], rd32((cpu.r[29] + 116)));', IMMUNE)
+PATCHES[0x80093ED4] = ('cpu.r[0] = rd32((cpu.r[5] + 116));', 'cpu.r[0] = crystals_dungeon_immune(cpu.r[5], rd32((cpu.r[5] + 116)));', IMMUNE)
+PATCHES[0x80095400] = ('cpu.r[0] = rd32((cpu.r[30] + 76));', 'cpu.r[0] = crystals_dungeon_as_boss(cpu.r[30], rd32((cpu.r[30] + 76)));', AS_BOSS)
+PATCHES[0x80099A94] = ('L_8009a054:;\ncpu.r[5] = rd32((cpu.r[4] + 16256));\ncpu.r[0] = rd32((cpu.r[5] + 76));',
+                       'L_8009a054:;\ncpu.r[5] = rd32((cpu.r[4] + 16256));\ncpu.r[0] = crystals_dungeon_as_boss(cpu.r[5], rd32((cpu.r[5] + 76)));', AS_BOSS)
 # 0x8008D0C4: an enemy is made, and it has been said whether it floats.
 PATCHES[0x8008CB78] = ('L_8008d0c4:;', 'L_8008d0c4:; crystals_dungeon_floats(cpu.r[26]);', 'void crystals_dungeon_floats(uint32_t);')
 # 0x80031674: each frame of the main loop (0x80031658) moves the mode the game is in (map, battle, menus) and draws it.

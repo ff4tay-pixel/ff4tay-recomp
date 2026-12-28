@@ -75,14 +75,15 @@ index 0000000..9b3e997
 +};
 diff --git a/recomp/runtime/atmosphere.c b/recomp/runtime/atmosphere.c
 new file mode 100644
-index 0000000..74b493d
+index 0000000..a53e25a
 --- /dev/null
 +++ b/recomp/runtime/atmosphere.c
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,154 @@
 +// Light and weather over the maps (atmosphere in settings.ini, Atmosphere in F1): in caves a light around the party with the rest in the
 +// dark; in forests, sun through the trees and leaves that fall; in mountains, the shadows of clouds, and mist in the wind;
 +// among machines (the Tower of Babil, the Lunar Whale), currents and sparks; on crystal and glass, sparkles; and on Mysidia's altar, which has no
 +// roof, the sun.
++// In battle, only those with the bosses of the Challenge Dungeon of The Crystals have something, each its own. It gets stronger as they lose HP.
 +// The game's thread says what there is and where (atmosphere_frame), and the shader that enlarges the game's small picture
 +// draws it (add_stage in gx_tev.c), so menus and texts stay as they are.
 +//
@@ -101,14 +102,17 @@ index 0000000..74b493d
 +#include "area_maps.h"
 +#include "atmosphere.h"
 +#include "cpu.h"
++#include "crystals_dungeon.h"
 +
 +enum { GAME_MODE = 0xa8, FIELD_MODE = 3, FADING_MODE = 6, FIELD = 0x6c994 };  // Fading: from the map to a battle.
++enum { IN_BATTLE = 4, BATTLE = 0x7dc48, BATTLE_MODE = 0xad8, FIGHTING = 1, PAUSED = 4 };
 +enum { MAP = 0x274, SHEETS = 0x27c, WIDTH = 0x28c, HEIGHT = 0x290, OBJECTS = 0x504, OBJECTS_MOST = 16, OBJECT_BYTES = 0x70, PLAYER = 0x7d };
 +enum { OBJECT_PICTURE = 4, OBJECT_FLAGS = 0x68, SEEN = 1, DRAWN_X = 0x1354, DRAWN_Y = 0x1358, DRAWN_BYTES = 0xa4 };
 +enum { PICTURE_WIDTH = 432, PICTURE_HEIGHT = 240, WAIST = 12 };
 +enum { MAP_FLAGS = 0x2b0, FOLLOWS = 0x10, CAMERA_X = 0x2790, CAMERA_Y = 0x2794, STEP_X = 0x2798, STEP_Y = 0x279c, SCROLL_X = 0x27a0, SCROLL_Y = 0x27a8 };
 +static const struct { float dark, reach, weather; } looks[] = {{0, 210, 0}, {0.62f, 210, 0.55f}, {0.9f, 165, 1}};
 +static const float FADE = 1.0f / 20;  // Of the darkness, in a frame.
++static const float RISE = 1.0f / 90, CALM = 1.0f / 240;  // Around a boss: as it comes or goes, and as it gets angry.
 +
 +static atomic_int chosen = -1;  // Until it's read from WII_RECOMP_ATMOSPHERE.
 +
@@ -159,6 +163,29 @@ index 0000000..74b493d
 +  } else *x = (float)(int32_t)rd32(field + SCROLL_X), *y = (float)(int32_t)rd32(field + SCROLL_Y);
 +}
 +
++// Around the bosses. One gives way to another only once it's gone, and their time runs faster as they get angry.
++static void battle_frame(uint32_t game, int how, int came) {
++  static int area;
++  static float amount, anger, tier, time;
++  uint32_t battle = game + BATTLE, mode = rd32(battle + BATTLE_MODE);
++  float now_anger = 0, now_tier = 0, wanted = 0;
++  int now = mode == FIGHTING || mode == PAUSED ? crystals_dungeon_around(battle, &now_anger, &now_tier) : AREA_PLAIN;
++  if (came) area = AREA_PLAIN, amount = 0;
++  if (now != AREA_PLAIN && now != area && amount <= 0) area = now, anger = now_anger, tier = now_tier, time = 0;
++  if (now != AREA_PLAIN && now == area) {
++    wanted = looks[how].weather;
++    anger += fminf(CALM, fmaxf(-CALM, now_anger - anger));
++    tier += fminf(RISE, fmaxf(-RISE, now_tier - tier));
++  }
++  amount += fminf(RISE, fmaxf(-RISE, wanted - amount));
++  if (how == ATMOSPHERE_OFF) amount = 0;
++  time += (1 + 0.6f * anger) / 60;
++  pthread_mutex_lock(&lock);
++  shared_area = amount > 0.001f ? area : AREA_PLAIN;
++  shared[0] = anger, shared[1] = tier, shared[2] = amount, shared[3] = time;
++  pthread_mutex_unlock(&lock);
++}
++
 +void atmosphere_frame(uint32_t game) {
 +  static float x, y, left, top, amount, reach;
 +  static int was_field, last_how, area;
@@ -167,6 +194,14 @@ index 0000000..74b493d
 +  uint32_t mode = rd32(game + GAME_MODE), field = game + FIELD;
 +  int how = atmosphere(), on_field = mode == FIELD_MODE;
 +  float wanted = 0;
++  static int was_battle;
++  int in_battle = mode == IN_BATTLE;
++  if (in_battle) {
++    battle_frame(game, how, !was_battle);
++    was_battle = 1, was_field = 0, amount = 0, last_how = how;
++    return;
++  }
++  was_battle = 0;
 +  if (mode == FADING_MODE) wanted = amount;  // As it was, until the battle.
 +  else if (on_field) {
 +    area = area_of(field);
@@ -200,12 +235,13 @@ index 0000000..74b493d
 +}
 diff --git a/recomp/runtime/atmosphere.h b/recomp/runtime/atmosphere.h
 new file mode 100644
-index 0000000..764bd2d
+index 0000000..d05c4cd
 --- /dev/null
 +++ b/recomp/runtime/atmosphere.h
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,18 @@
 +// Light and weather over the maps: a light around the party in caves, sun through the trees in forests, wind and mist in
-+// mountains, electricity among machines, sparkles on crystal, and the sun on Mysidia's altar. See atmosphere.c.
++// mountains, electricity among machines, sparkles on crystal, and the sun on Mysidia's altar.
++// And in battle, what surrounds the bosses of the Challenge Dungeon of The Crystals. See atmosphere.c.
 +#pragma once
 +#include <stdint.h>
 +
@@ -215,9 +251,11 @@ index 0000000..764bd2d
 +// The game's thread, once a frame, after the game has run it. `game` is the game's context.
 +void atmosphere_frame(uint32_t game);
 +// For the thread that draws: what the map is, or AREA_PLAIN if there's nothing to draw now.
-+enum { AREA_PLAIN, AREA_CAVE, AREA_FOREST, AREA_MOUNTAIN, AREA_MACHINE, AREA_CRYSTAL, AREA_ALTAR };
++enum { AREA_PLAIN, AREA_CAVE, AREA_FOREST, AREA_MOUNTAIN, AREA_MACHINE, AREA_CRYSTAL, AREA_ALTAR,
++       AREA_CHAOS, AREA_EMPEROR, AREA_CLOUD, AREA_VOID, AREA_STATUE, AREA_KEFKA };  // The second line, in battle.
 +// In a cave, where the light is, in pixels of the game's small picture, how dark the rest is (0 to 1) and how far the light
 +// reaches. Elsewhere, the pixel of the map at the picture's top left, how strong it is (0 to 1), and the time in seconds.
++// In battle, how angry the boss is (0 to 1) and the tier of the statue (0 to 2) in the place of that pixel.
 +int atmosphere_values(float values[4]);
 diff --git a/recomp/runtime/audio.c b/recomp/runtime/audio.c
 index 086f6d7..e9671d7 100644
@@ -1505,10 +1543,10 @@ index f7c12da..adcbe27 100644
 +void controllers_pad_letters(int nintendo);
 diff --git a/recomp/runtime/crystals_bosses.h b/recomp/runtime/crystals_bosses.h
 new file mode 100644
-index 0000000..33b0f34
+index 0000000..b60184d
 --- /dev/null
 +++ b/recomp/runtime/crystals_bosses.h
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,244 @@
 +// The bosses of the Challenge Dungeon of The Crystals Part 3. Made by tools/crystals_bosses.py of ff4tay-recomp.
 +static const uint8_t chaos_script[] = {
 +  3, 1, 51, 55, 0, 1, 0, 0, 32, 1, 1, 0, 34, 102, 97, 40, 67, 104, 97, 111, 115, 58, 32, 84, 104, 101, 32, 99, 105, 114, 99, 108,
@@ -1567,44 +1605,48 @@ index 0000000..33b0f34
 +  0, 38, 0, 16, 37, 0, 65, 32, 14, 40, 0, 38, 0, 16, 43, 0, 66, 35, 105, 49, 22, 0, 65, 52, 18, 0, 33, 25, 0, 32, 14, 35,
 +  0, 39, 0, 8, 38, 34, 16, 38, 0, 65, 65};
 +static const uint8_t neo_exdeath_1_script[] = {
-+  193, 0, 51, 58, 0, 1, 0, 0, 32, 1, 1, 0, 34, 102, 97, 43, 78, 101, 111, 32, 69, 120, 100, 101, 97, 116, 104, 58, 32, 65, 108, 108,
++  233, 0, 51, 58, 0, 1, 0, 0, 32, 1, 1, 0, 34, 102, 97, 43, 78, 101, 111, 32, 69, 120, 100, 101, 97, 116, 104, 58, 32, 65, 108, 108,
 +  32, 109, 101, 109, 111, 114, 121, 32, 97, 110, 100, 32, 109, 97, 116, 116, 101, 114, 32, 109, 117, 115, 116, 32, 103, 111, 33, 144, 5, 52, 8, 0,
-+  16, 1, 0, 64, 141, 0, 51, 68, 0, 1, 1, 0, 52, 8, 0, 19, 50, 0, 64, 193, 0, 51, 15, 0, 0, 1, 0, 32, 14, 38, 0, 38,
-+  0, 16, 48, 0, 65, 51, 11, 0, 0, 2, 0, 38, 0, 16, 0, 8, 65, 51, 15, 0, 0, 3, 0, 32, 15, 35, 0, 38, 0, 16, 11, 0,
-+  65, 32, 14, 14, 0, 38, 16, 16, 47, 0, 66, 51, 15, 0, 0, 1, 0, 32, 14, 16, 0, 38, 16, 16, 47, 0, 65, 51, 15, 0, 0, 2,
-+  0, 32, 14, 42, 0, 38, 0, 16, 48, 0, 65, 51, 15, 0, 0, 3, 0, 32, 14, 100, 0, 38, 0, 16, 106, 0, 65, 38, 0, 16, 0, 8,
-+  66, 35, 105, 51, 7, 0, 1, 0, 0, 34, 102, 52, 60, 0, 16, 1, 0, 50, 46, 0, 0, 97, 39, 78, 101, 111, 32, 69, 120, 100, 101, 97,
-+  116, 104, 58, 32, 84, 104, 101, 110, 46, 46, 46, 32, 73, 32, 116, 111, 111, 46, 46, 46, 32, 114, 101, 116, 117, 114, 110, 46, 46, 46, 144, 5,
-+  35, 102, 38, 32, 16, 123, 0, 65, 52, 22, 0, 1, 2, 0, 52, 16, 0, 19, 50, 0, 32, 1, 2, 0, 32, 0, 0, 0, 34, 96, 65, 49,
-+  22, 0, 65, 52, 18, 0, 33, 20, 0, 32, 15, 30, 0, 39, 0, 8, 38, 34, 16, 11, 0, 65, 65};
++  16, 1, 0, 64, 181, 0, 51, 88, 0, 1, 1, 0, 52, 8, 0, 19, 50, 0, 64, 233, 0, 50, 19, 0, 0, 52, 15, 0, 33, 35, 0, 32,
++  14, 25, 0, 38, 16, 16, 47, 0, 65, 51, 15, 0, 0, 1, 0, 32, 14, 38, 0, 38, 0, 16, 48, 0, 65, 51, 11, 0, 0, 2, 0, 38,
++  0, 16, 0, 8, 65, 51, 15, 0, 0, 3, 0, 32, 15, 35, 0, 38, 0, 16, 11, 0, 65, 32, 14, 14, 0, 38, 16, 16, 47, 0, 66, 50,
++  19, 0, 0, 52, 15, 0, 33, 35, 0, 32, 14, 25, 0, 38, 16, 16, 47, 0, 65, 51, 15, 0, 0, 1, 0, 32, 14, 16, 0, 38, 16, 16,
++  47, 0, 65, 51, 15, 0, 0, 2, 0, 32, 14, 42, 0, 38, 0, 16, 48, 0, 65, 51, 15, 0, 0, 3, 0, 32, 14, 100, 0, 38, 0, 16,
++  106, 0, 65, 38, 0, 16, 0, 8, 66, 35, 105, 51, 7, 0, 1, 0, 0, 34, 102, 52, 60, 0, 16, 1, 0, 50, 46, 0, 0, 97, 39, 78,
++  101, 111, 32, 69, 120, 100, 101, 97, 116, 104, 58, 32, 84, 104, 101, 110, 46, 46, 46, 32, 73, 32, 116, 111, 111, 46, 46, 46, 32, 114, 101, 116,
++  117, 114, 110, 46, 46, 46, 144, 5, 35, 102, 38, 32, 16, 123, 0, 65, 52, 22, 0, 1, 2, 0, 52, 16, 0, 19, 50, 0, 32, 1, 2, 0,
++  32, 0, 0, 0, 34, 96, 65, 49, 22, 0, 65, 52, 18, 0, 33, 20, 0, 32, 15, 30, 0, 39, 0, 8, 38, 34, 16, 11, 0, 65, 65};
 +static const uint8_t neo_exdeath_2_script[] = {
-+  114, 0, 51, 11, 0, 1, 0, 0, 32, 1, 1, 0, 34, 102, 52, 8, 0, 16, 1, 0, 64, 109, 0, 51, 52, 0, 1, 1, 0, 52, 8, 0,
-+  19, 50, 0, 64, 161, 0, 51, 11, 0, 0, 1, 0, 38, 0, 16, 0, 8, 65, 51, 15, 0, 0, 2, 0, 32, 14, 70, 0, 38, 0, 16, 139,
-+  0, 65, 32, 14, 30, 0, 38, 16, 16, 161, 0, 66, 51, 11, 0, 0, 1, 0, 38, 0, 16, 0, 8, 65, 51, 15, 0, 0, 2, 0, 32, 14,
-+  90, 0, 38, 0, 16, 139, 0, 65, 32, 14, 35, 0, 38, 16, 16, 161, 0, 66, 35, 105, 51, 7, 0, 1, 0, 0, 34, 102, 52, 60, 0, 16,
-+  1, 0, 50, 46, 0, 0, 97, 39, 78, 101, 111, 32, 69, 120, 100, 101, 97, 116, 104, 58, 32, 84, 104, 101, 110, 46, 46, 46, 32, 73, 32, 116,
-+  111, 111, 46, 46, 46, 32, 114, 101, 116, 117, 114, 110, 46, 46, 46, 144, 5, 35, 102, 38, 32, 16, 123, 0, 65, 52, 22, 0, 1, 2, 0, 52,
-+  16, 0, 19, 50, 0, 32, 1, 2, 0, 32, 0, 0, 0, 34, 96, 65, 49, 15, 0, 64, 52, 11, 0, 33, 25, 0, 38, 0, 16, 0, 8, 65,
-+  65};
++  154, 0, 51, 11, 0, 1, 0, 0, 32, 1, 1, 0, 34, 102, 52, 8, 0, 16, 1, 0, 64, 149, 0, 51, 72, 0, 1, 1, 0, 52, 8, 0,
++  19, 50, 0, 64, 201, 0, 50, 19, 0, 0, 52, 15, 0, 33, 35, 0, 32, 14, 25, 0, 38, 16, 16, 47, 0, 65, 51, 11, 0, 0, 1, 0,
++  38, 0, 16, 0, 8, 65, 51, 15, 0, 0, 2, 0, 32, 14, 70, 0, 38, 0, 16, 139, 0, 65, 32, 14, 30, 0, 38, 16, 16, 161, 0, 66,
++  50, 19, 0, 0, 52, 15, 0, 33, 35, 0, 32, 14, 25, 0, 38, 16, 16, 47, 0, 65, 51, 11, 0, 0, 1, 0, 38, 0, 16, 0, 8, 65,
++  51, 15, 0, 0, 2, 0, 32, 14, 90, 0, 38, 0, 16, 139, 0, 65, 32, 14, 35, 0, 38, 16, 16, 161, 0, 66, 35, 105, 51, 7, 0, 1,
++  0, 0, 34, 102, 52, 60, 0, 16, 1, 0, 50, 46, 0, 0, 97, 39, 78, 101, 111, 32, 69, 120, 100, 101, 97, 116, 104, 58, 32, 84, 104, 101,
++  110, 46, 46, 46, 32, 73, 32, 116, 111, 111, 46, 46, 46, 32, 114, 101, 116, 117, 114, 110, 46, 46, 46, 144, 5, 35, 102, 38, 32, 16, 123, 0,
++  65, 52, 22, 0, 1, 2, 0, 52, 16, 0, 19, 50, 0, 32, 1, 2, 0, 32, 0, 0, 0, 34, 96, 65, 49, 15, 0, 64, 52, 11, 0, 33,
++  25, 0, 38, 0, 16, 0, 8, 65, 65};
 +static const uint8_t neo_exdeath_3_script[] = {
-+  162, 0, 51, 11, 0, 1, 0, 0, 32, 1, 1, 0, 34, 102, 52, 8, 0, 16, 1, 0, 64, 157, 0, 51, 68, 0, 1, 1, 0, 52, 8, 0,
-+  19, 50, 0, 64, 209, 0, 51, 15, 0, 0, 1, 0, 32, 14, 40, 0, 38, 0, 16, 111, 0, 65, 51, 15, 0, 0, 2, 0, 32, 14, 35, 0,
-+  38, 16, 16, 34, 0, 65, 51, 11, 0, 0, 3, 0, 38, 0, 16, 0, 8, 65, 32, 14, 45, 0, 38, 0, 16, 38, 0, 66, 51, 15, 0, 0,
-+  1, 0, 32, 14, 40, 0, 38, 16, 16, 37, 0, 65, 51, 27, 0, 0, 2, 0, 52, 15, 0, 33, 50, 0, 32, 15, 50, 0, 38, 0, 16, 3,
-+  0, 65, 38, 0, 16, 0, 8, 65, 51, 15, 0, 0, 3, 0, 32, 14, 50, 0, 38, 0, 16, 38, 0, 65, 32, 14, 50, 0, 38, 0, 16, 111,
-+  0, 66, 35, 105, 51, 7, 0, 1, 0, 0, 34, 102, 52, 60, 0, 16, 1, 0, 50, 46, 0, 0, 97, 39, 78, 101, 111, 32, 69, 120, 100, 101,
-+  97, 116, 104, 58, 32, 84, 104, 101, 110, 46, 46, 46, 32, 73, 32, 116, 111, 111, 46, 46, 46, 32, 114, 101, 116, 117, 114, 110, 46, 46, 46, 144,
-+  5, 35, 102, 38, 32, 16, 123, 0, 65, 52, 22, 0, 1, 2, 0, 52, 16, 0, 19, 50, 0, 32, 1, 2, 0, 32, 0, 0, 0, 34, 96, 65,
-+  49, 22, 0, 65, 52, 18, 0, 33, 20, 0, 32, 14, 35, 0, 39, 0, 8, 38, 34, 16, 38, 0, 65, 65};
++  202, 0, 51, 11, 0, 1, 0, 0, 32, 1, 1, 0, 34, 102, 52, 8, 0, 16, 1, 0, 64, 197, 0, 51, 88, 0, 1, 1, 0, 52, 8, 0,
++  19, 50, 0, 64, 249, 0, 50, 19, 0, 0, 52, 15, 0, 33, 35, 0, 32, 14, 25, 0, 38, 16, 16, 47, 0, 65, 51, 15, 0, 0, 1, 0,
++  32, 14, 40, 0, 38, 0, 16, 111, 0, 65, 51, 15, 0, 0, 2, 0, 32, 14, 35, 0, 38, 16, 16, 34, 0, 65, 51, 11, 0, 0, 3, 0,
++  38, 0, 16, 0, 8, 65, 32, 14, 45, 0, 38, 0, 16, 38, 0, 66, 50, 19, 0, 0, 52, 15, 0, 33, 35, 0, 32, 14, 25, 0, 38, 16,
++  16, 47, 0, 65, 51, 15, 0, 0, 1, 0, 32, 14, 40, 0, 38, 16, 16, 37, 0, 65, 51, 27, 0, 0, 2, 0, 52, 15, 0, 33, 50, 0,
++  32, 15, 50, 0, 38, 0, 16, 3, 0, 65, 38, 0, 16, 0, 8, 65, 51, 15, 0, 0, 3, 0, 32, 14, 50, 0, 38, 0, 16, 38, 0, 65,
++  32, 14, 50, 0, 38, 0, 16, 111, 0, 66, 35, 105, 51, 7, 0, 1, 0, 0, 34, 102, 52, 60, 0, 16, 1, 0, 50, 46, 0, 0, 97, 39,
++  78, 101, 111, 32, 69, 120, 100, 101, 97, 116, 104, 58, 32, 84, 104, 101, 110, 46, 46, 46, 32, 73, 32, 116, 111, 111, 46, 46, 46, 32, 114, 101,
++  116, 117, 114, 110, 46, 46, 46, 144, 5, 35, 102, 38, 32, 16, 123, 0, 65, 52, 22, 0, 1, 2, 0, 52, 16, 0, 19, 50, 0, 32, 1, 2,
++  0, 32, 0, 0, 0, 34, 96, 65, 49, 22, 0, 65, 52, 18, 0, 33, 20, 0, 32, 14, 35, 0, 39, 0, 8, 38, 34, 16, 38, 0, 65, 65};
 +static const uint8_t neo_exdeath_4_script[] = {
-+  117, 0, 51, 11, 0, 1, 0, 0, 32, 1, 1, 0, 34, 102, 52, 8, 0, 16, 1, 0, 64, 112, 0, 51, 48, 0, 1, 1, 0, 52, 8, 0,
-+  19, 50, 0, 64, 164, 0, 51, 11, 0, 0, 1, 0, 38, 0, 16, 0, 8, 65, 51, 15, 0, 0, 2, 0, 32, 14, 40, 0, 38, 0, 16, 38,
-+  0, 65, 38, 0, 16, 0, 8, 66, 51, 11, 0, 0, 1, 0, 38, 0, 16, 0, 8, 65, 51, 22, 0, 0, 2, 0, 38, 0, 16, 0, 8, 52,
-+  10, 0, 33, 40, 0, 38, 0, 16, 0, 8, 65, 32, 14, 50, 0, 38, 0, 16, 38, 0, 66, 35, 105, 51, 7, 0, 1, 0, 0, 34, 102, 52,
-+  60, 0, 16, 1, 0, 50, 46, 0, 0, 97, 39, 78, 101, 111, 32, 69, 120, 100, 101, 97, 116, 104, 58, 32, 84, 104, 101, 110, 46, 46, 46, 32,
-+  73, 32, 116, 111, 111, 46, 46, 46, 32, 114, 101, 116, 117, 114, 110, 46, 46, 46, 144, 5, 35, 102, 38, 32, 16, 123, 0, 65, 52, 22, 0, 1,
-+  2, 0, 52, 16, 0, 19, 50, 0, 32, 1, 2, 0, 32, 0, 0, 0, 34, 96, 65, 49, 15, 0, 64, 52, 11, 0, 33, 30, 0, 38, 0, 16,
-+  0, 8, 65, 65};
++  157, 0, 51, 11, 0, 1, 0, 0, 32, 1, 1, 0, 34, 102, 52, 8, 0, 16, 1, 0, 64, 152, 0, 51, 68, 0, 1, 1, 0, 52, 8, 0,
++  19, 50, 0, 64, 204, 0, 50, 19, 0, 0, 52, 15, 0, 33, 35, 0, 32, 14, 25, 0, 38, 16, 16, 47, 0, 65, 51, 11, 0, 0, 1, 0,
++  38, 0, 16, 0, 8, 65, 51, 15, 0, 0, 2, 0, 32, 14, 40, 0, 38, 0, 16, 38, 0, 65, 38, 0, 16, 0, 8, 66, 50, 19, 0, 0,
++  52, 15, 0, 33, 35, 0, 32, 14, 25, 0, 38, 16, 16, 47, 0, 65, 51, 11, 0, 0, 1, 0, 38, 0, 16, 0, 8, 65, 51, 22, 0, 0,
++  2, 0, 38, 0, 16, 0, 8, 52, 10, 0, 33, 40, 0, 38, 0, 16, 0, 8, 65, 32, 14, 50, 0, 38, 0, 16, 38, 0, 66, 35, 105, 51,
++  7, 0, 1, 0, 0, 34, 102, 52, 60, 0, 16, 1, 0, 50, 46, 0, 0, 97, 39, 78, 101, 111, 32, 69, 120, 100, 101, 97, 116, 104, 58, 32,
++  84, 104, 101, 110, 46, 46, 46, 32, 73, 32, 116, 111, 111, 46, 46, 46, 32, 114, 101, 116, 117, 114, 110, 46, 46, 46, 144, 5, 35, 102, 38, 32,
++  16, 123, 0, 65, 52, 22, 0, 1, 2, 0, 52, 16, 0, 19, 50, 0, 32, 1, 2, 0, 32, 0, 0, 0, 34, 96, 65, 49, 15, 0, 64, 52,
++  11, 0, 33, 30, 0, 38, 0, 16, 0, 8, 65, 65};
 +static const uint8_t long_arm_script[] = {
 +  110, 0, 51, 11, 0, 1, 0, 0, 32, 1, 1, 0, 34, 102, 52, 8, 0, 16, 1, 0, 64, 105, 0, 51, 48, 0, 1, 1, 0, 52, 8, 0,
 +  19, 50, 0, 64, 221, 0, 51, 11, 0, 0, 1, 0, 38, 0, 16, 0, 8, 65, 51, 11, 0, 0, 2, 0, 38, 0, 16, 0, 8, 65, 32, 14,
@@ -1721,29 +1763,29 @@ index 0000000..33b0f34
 +  const char *key, *name;
 +  int stand_in, width, height;  // The picture of the game it has without its own, and its size.
 +  uint32_t hp, exp, gil;
-+  int level, hits, attack, defense, magic_defense, slowest, fastest, magic, race, resists, weak, steal, floats, open_to;  // Steal: 0 = as the one it's copied from. Open to: statuses, and OPEN_TO_STOP.
++  int level, hits, attack, defense, magic_defense, slowest, fastest, magic, race, resists, weak, steal, floats, open_to, common;  // Common: without the bit of the bosses, and safe from every status. Steal: 0 = as the one it's copied from. Open to: statuses, and OPEN_TO_STOP.
 +  const uint8_t *script;
 +  uint32_t script_bytes;
 +} bosses[] = {
-+  {"chaos", "Chaos", 164, 80, 80, 200000, 150000, 50000, 99, 14, 230, 12, 130, 52, 57, 45, 4, 65, 0, 0, 0, 0, chaos_script, sizeof chaos_script},
-+  {"emperor", "The Emperor", 163, 78, 78, 150000, 150000, 50000, 99, 13, 215, 14, 150, 50, 55, 50, 0, 0, 0, 0, 0, 0, emperor_script, sizeof emperor_script},
-+  {"cloud_of_darkness", "Cloud of Darkness", 169, 50, 101, 120000, 150000, 50000, 99, 12, 205, 10, 160, 48, 53, 60, 0, 0, 16, 0, 0, 0, cloud_of_darkness_script, sizeof cloud_of_darkness_script},
-+  {"tentacle_1", "Dark Tentacle", 162, 103, 94, 66666, 20000, 6666, 99, 9, 150, 4, 250, 44, 49, 40, 0, 0, 0, 0, 1, 0, tentacle_1_script, sizeof tentacle_1_script},
-+  {"tentacle_2", "Void Tentacle", 162, 103, 94, 66666, 20000, 6666, 99, 9, 150, 200, 30, 42, 47, 40, 0, 0, 63, 0, 1, 0, tentacle_2_script, sizeof tentacle_2_script},
-+  {"neo_exdeath_1", "Neo Exdeath", 174, 80, 115, 55000, 40000, 13333, 67, 11, 180, 10, 140, 48, 53, 40, 4, 0, 0, 39, 0, 0, neo_exdeath_1_script, sizeof neo_exdeath_1_script},
-+  {"neo_exdeath_2", "Neo Exdeath", 174, 80, 115, 55000, 40000, 13333, 83, 12, 190, 16, 90, 42, 47, 40, 4, 0, 0, 65, 0, 0, neo_exdeath_2_script, sizeof neo_exdeath_2_script},
-+  {"neo_exdeath_3", "Neo Exdeath", 174, 80, 115, 60000, 40000, 13333, 86, 9, 160, 8, 160, 45, 50, 40, 4, 0, 0, 63, 0, 0, neo_exdeath_3_script, sizeof neo_exdeath_3_script},
-+  {"neo_exdeath_4", "Neo Exdeath", 174, 80, 115, 50000, 40000, 13333, 81, 13, 200, 6, 80, 50, 55, 35, 4, 0, 0, 47, 0, 0, neo_exdeath_4_script, sizeof neo_exdeath_4_script},
-+  {"long_arm", "Long Arm", 165, 80, 80, 33000, 15000, 5000, 73, 12, 180, 14, 70, 42, 47, 30, 4, 0, 32, 211, 0, 1984, long_arm_script, sizeof long_arm_script},
-+  {"short_arm", "Short Arm", 162, 103, 94, 27000, 10000, 3333, 73, 11, 165, 20, 50, 47, 52, 30, 4, 0, 2, 211, 0, 1028, short_arm_script, sizeof short_arm_script},
-+  {"visage", "Visage", 166, 80, 80, 30000, 15000, 5000, 74, 9, 150, 8, 130, 44, 49, 35, 4, 0, 1, 211, 0, 2, visage_script, sizeof visage_script},
-+  {"tiger", "Tiger", 165, 80, 80, 30000, 10000, 3333, 70, 12, 185, 8, 70, 50, 55, 35, 0, 65, 2, 211, 0, 1, tiger_script, sizeof tiger_script},
-+  {"magic", "Magic", 163, 78, 78, 41000, 15000, 5000, 72, 7, 130, 6, 170, 46, 51, 40, 0, 0, 0, 211, 0, 4, magic_script, sizeof magic_script},
-+  {"machine", "Machine", 169, 50, 101, 24000, 10000, 3333, 73, 9, 150, 40, 40, 40, 45, 35, 0, 0, 4, 211, 0, 65664, machine_script, sizeof machine_script},
-+  {"power", "Power", 162, 103, 94, 28000, 15000, 5000, 73, 13, 195, 16, 40, 44, 49, 20, 0, 0, 0, 211, 0, 66560, power_script, sizeof power_script},
-+  {"rest", "Rest", 166, 80, 80, 40000, 25000, 8333, 71, 11, 180, 8, 110, 47, 52, 45, 0, 0, 0, 63, 1, 0, rest_script, sizeof rest_script},
-+  {"lady", "Lady", 169, 50, 101, 9999, 15000, 5000, 58, 7, 130, 10, 160, 50, 55, 45, 0, 127, 0, 63, 1, 0, lady_script, sizeof lady_script},
-+  {"kefka", "Kefka", 170, 85, 77, 62000, 150000, 50000, 71, 14, 240, 12, 150, 54, 59, 55, 0, 0, 0, 322, 1, 0, kefka_script, sizeof kefka_script},
++  {"chaos", "Chaos", 164, 80, 80, 200000, 150000, 50000, 99, 14, 230, 12, 130, 52, 57, 45, 4, 65, 0, 0, 0, 0, 0, chaos_script, sizeof chaos_script},
++  {"emperor", "The Emperor", 163, 78, 78, 150000, 150000, 50000, 99, 13, 215, 14, 150, 50, 55, 50, 0, 0, 0, 0, 0, 0, 0, emperor_script, sizeof emperor_script},
++  {"cloud_of_darkness", "Cloud of Darkness", 169, 50, 101, 120000, 150000, 50000, 99, 12, 205, 10, 160, 48, 53, 60, 0, 0, 16, 0, 0, 0, 0, cloud_of_darkness_script, sizeof cloud_of_darkness_script},
++  {"tentacle_1", "Dark Tentacle", 162, 103, 94, 66666, 20000, 6666, 99, 9, 150, 4, 250, 44, 49, 40, 0, 0, 0, 0, 1, 0, 0, tentacle_1_script, sizeof tentacle_1_script},
++  {"tentacle_2", "Void Tentacle", 162, 103, 94, 66666, 20000, 6666, 99, 9, 150, 200, 30, 42, 47, 40, 0, 0, 63, 0, 1, 0, 0, tentacle_2_script, sizeof tentacle_2_script},
++  {"neo_exdeath_1", "Neo Exdeath", 174, 80, 115, 55000, 40000, 13333, 67, 11, 180, 10, 140, 48, 53, 40, 1, 0, 0, 39, 0, 0, 0, neo_exdeath_1_script, sizeof neo_exdeath_1_script},
++  {"neo_exdeath_2", "Neo Exdeath", 174, 80, 115, 55000, 40000, 13333, 83, 12, 190, 16, 90, 42, 47, 40, 4, 0, 0, 65, 0, 0, 0, neo_exdeath_2_script, sizeof neo_exdeath_2_script},
++  {"neo_exdeath_3", "Neo Exdeath", 174, 80, 115, 60000, 40000, 13333, 86, 9, 160, 8, 160, 45, 50, 40, 0, 0, 0, 63, 0, 0, 1, neo_exdeath_3_script, sizeof neo_exdeath_3_script},
++  {"neo_exdeath_4", "Neo Exdeath", 174, 80, 115, 50000, 40000, 13333, 81, 13, 200, 6, 80, 50, 55, 35, 0, 0, 0, 47, 0, 2, 0, neo_exdeath_4_script, sizeof neo_exdeath_4_script},
++  {"long_arm", "Long Arm", 165, 80, 80, 33000, 15000, 5000, 73, 12, 180, 14, 70, 42, 47, 30, 4, 0, 32, 211, 0, 1984, 0, long_arm_script, sizeof long_arm_script},
++  {"short_arm", "Short Arm", 162, 103, 94, 27000, 10000, 3333, 73, 11, 165, 20, 50, 47, 52, 30, 4, 0, 2, 211, 0, 1028, 0, short_arm_script, sizeof short_arm_script},
++  {"visage", "Visage", 166, 80, 80, 30000, 15000, 5000, 74, 9, 150, 8, 130, 44, 49, 35, 4, 0, 1, 211, 0, 2, 0, visage_script, sizeof visage_script},
++  {"tiger", "Tiger", 165, 80, 80, 30000, 10000, 3333, 70, 12, 185, 8, 70, 50, 55, 35, 0, 65, 2, 211, 0, 1, 0, tiger_script, sizeof tiger_script},
++  {"magic", "Magic", 163, 78, 78, 41000, 15000, 5000, 72, 7, 130, 6, 170, 46, 51, 40, 0, 0, 0, 211, 0, 4, 0, magic_script, sizeof magic_script},
++  {"machine", "Machine", 169, 50, 101, 24000, 10000, 3333, 73, 9, 150, 40, 40, 40, 45, 35, 0, 0, 4, 211, 0, 65664, 0, machine_script, sizeof machine_script},
++  {"power", "Power", 162, 103, 94, 28000, 15000, 5000, 73, 13, 195, 16, 40, 44, 49, 20, 0, 0, 0, 211, 0, 66560, 0, power_script, sizeof power_script},
++  {"rest", "Rest", 166, 80, 80, 40000, 25000, 8333, 71, 11, 180, 8, 110, 47, 52, 45, 0, 0, 0, 63, 1, 0, 0, rest_script, sizeof rest_script},
++  {"lady", "Lady", 169, 50, 101, 9999, 15000, 5000, 58, 7, 130, 10, 160, 50, 55, 45, 0, 127, 0, 63, 1, 0, 0, lady_script, sizeof lady_script},
++  {"kefka", "Kefka", 170, 85, 77, 62000, 150000, 50000, 71, 14, 240, 12, 150, 54, 59, 55, 0, 0, 0, 322, 1, 0, 0, kefka_script, sizeof kefka_script},
 +};
 +enum { MOST_TOGETHER = 7 };
 +static const struct { int count, there, who[MOST_TOGETHER]; } boss_battles[] = {{1, 1, {0}}, {1, 1, {1}}, {3, 3, {2, 3, 4}}, {4, 4, {5, 6, 7, 8}}, {7, 3, {9, 10, 11, 12, 13, 14, 15}}};  // There: the others wait.
@@ -1751,10 +1793,10 @@ index 0000000..33b0f34
 +static const int place_of[COMERS] = {9, 10, 11};
 diff --git a/recomp/runtime/crystals_dungeon.c b/recomp/runtime/crystals_dungeon.c
 new file mode 100644
-index 0000000..cabe1d7
+index 0000000..417cf77
 --- /dev/null
 +++ b/recomp/runtime/crystals_dungeon.c
-@@ -0,0 +1,389 @@
+@@ -0,0 +1,436 @@
 +// A Challenge Dungeon for The Crystals Part 3, which has none. Its data still has eight maps the makers tried things on, that
 +// no one can go to: tools/crystals_dungeon.py of ff4tay-recomp puts them right, joins them and adds the way in, on B29 of the
 +// Depths. Here are only its changes, so the maps are made from the player's own. It has three parts, each with
@@ -1765,6 +1807,7 @@ index 0000000..cabe1d7
 +#include <string.h>
 +
 +#include "cpu.h"
++#include "atmosphere.h"
 +#include "crystals_dungeon.h"
 +#include "bestiary.h"
 +
@@ -1843,7 +1886,7 @@ index 0000000..cabe1d7
 +// bosses of the mods (made by tools/boss_pictures.py: width, height, place in the battle, and a file of the game). Without one, a boss has the picture of an
 +// enemy of the game. Their numbers are free ones: the game has up to ene_183.
 +enum { BOSSES = sizeof bosses / sizeof *bosses, MODEL = 506, RECORD_ROOM = 624, MONSTER_BYTES = 0xa4, MONSTERS = 0x1d5d8, MONSTER_COUNT = 0x1d5dc };
-+enum { FIRST_PICTURE = 184, HEAD_BYTES = 8, MOST_WIDTH = 232, MOST_HEIGHT = 168, MOST_PICTURE = 1 << 18, KIND_BOSS = 5 };
++enum { FIRST_PICTURE = 184, HEAD_BYTES = 8, MOST_WIDTH = 232, MOST_HEIGHT = 168, MOST_PICTURE = 1 << 18, KIND_BOSS = 5, KIND_COMMON = 1 };
 +enum { NAME_JAPANESE = 0, NAME_ENGLISH = 0x62, NAME_FRENCH = 0x82, NAME_BYTES = 0x20 };
 +enum { MIDDLE_X = 74, MIDDLE_Y = 78 };  // Of the enemies, as those of the Depths.
 +static struct { uint8_t *bytes; uint32_t size; int width, height, x, y; } pictures[BOSSES];
@@ -1891,12 +1934,13 @@ index 0000000..cabe1d7
 +    const uint32_t numbers[][3] = {  // Where, bytes, value.
 +      {0x20, 1, (uint32_t)bosses[b].level}, {0x24, 4, bosses[b].hp}, {0x28, 4, bosses[b].exp}, {0x2c, 4, bosses[b].gil}, {0x30, 2, (uint32_t)bosses[b].hits},
 +      {0x32, 2, (uint32_t)bosses[b].attack}, {0x34, 2, 90}, {0x38, 2, (uint32_t)bosses[b].defense}, {0x3e, 2, (uint32_t)bosses[b].magic_defense},
-+      {0x42, 2, (uint32_t)bosses[b].slowest}, {0x44, 2, (uint32_t)bosses[b].fastest}, {0x46, 2, (uint32_t)bosses[b].magic}, {0x48, 1, KIND_BOSS},
++      {0x42, 2, (uint32_t)bosses[b].slowest}, {0x44, 2, (uint32_t)bosses[b].fastest}, {0x46, 2, (uint32_t)bosses[b].magic}, {0x48, 1, bosses[b].common ? KIND_COMMON : KIND_BOSS},
 +      {0x49, 1, (uint32_t)bosses[b].race}, {0x4a, 1, (uint32_t)bosses[b].resists}, {0x4b, 1, (uint32_t)bosses[b].weak},
 +      {0x5a, 2, pictures[b].bytes ? picture_number(b) : (uint32_t)bosses[b].stand_in}, {0x5c, 2, 0}};
 +    for (uint32_t i = 0; i < MONSTER_BYTES; i++) wr8(at + i, (uint8_t)rd8(records + MODEL * MONSTER_BYTES + i));
 +    for (int n = 0; n < 3; n++) for (uint32_t i = 0; i < NAME_BYTES; i++) wr8(at + names[n] + i, i < letters ? (uint8_t)bosses[b].name[i] : 0);
 +    for (size_t i = 0; i < sizeof numbers / sizeof *numbers; i++) number_to(at + numbers[i][0], numbers[i][1], numbers[i][2]);
++    if (bosses[b].common) number_to(at + 0x4e, 2, 0xffff);  // Safe from every status.
 +    if (bosses[b].steal) number_to(at + 0x52, 2, (uint32_t)bosses[b].steal);  // Its first drop, but it drops nothing: +0x50 is 0.
 +    fprintf(stderr, "mods: crystals_dungeon: enemy %u, %s, %s\n", FIRST_ENEMY + b, bosses[b].name, pictures[b].bytes ? "with its own picture" : "with a picture of the game");
 +  }
@@ -2028,6 +2072,19 @@ index 0000000..cabe1d7
 +  return crystals_dungeon_open(at, statuses);
 +}
 +
++// One of them isn't a boss for the game (Libra shows its HP) and yet is safe from every status. The game only looks at its immunities (+0x4E)
++// for some: Hold of 0x80095400 and the KO of 0x80099A94 only leave out bosses, so there it counts as one.
++uint32_t crystals_dungeon_as_boss(uint32_t at, uint32_t boss) {
++  int which = boss_of(at);
++  return which >= 0 && bosses[which].common ? 1 : boss;
++}
++
++// As those do, a spell with Doom (1) or Stop (2) in +0xC8.
++uint32_t crystals_dungeon_as_boss_to_spell(uint32_t at, uint32_t spell, uint32_t boss) { return rd16(spell + 0xc8) & 3 ? crystals_dungeon_as_boss(at, boss) : boss; }
++
++// But it falls by casting a KO on itself, once it has no HP: then nothing is kept out.
++uint32_t crystals_dungeon_immune(uint32_t at, uint32_t statuses) { return boss_of(at) >= 0 && (int32_t)rd32(at + HP_LEFT) <= 0 ? 0 : statuses; }
++
 +// As the game makes an enemy: those weak to wind float in its records, but here one doesn't, and others float without being weak.
 +void crystals_dungeon_floats(uint32_t at) {
 +  int boss = boss_of(at);
@@ -2043,6 +2100,38 @@ index 0000000..cabe1d7
 +  wr32(at + STATUS, rd32(at + STATUS) & ~0x404u);
 +  if (rd32(at + STATE) & STOPPED) wr32(at + STATE, rd32(at + STATE) & ~(uint32_t)STOPPED), wr32(at + STOP_LEFT, 0);
 +  wr32(at + ORDERS, rd32(at + ORDERS) & ~0x70000u);
++}
++
++// Each battle by its first boss, and the tiers of the statue. Those in reserve are in KO.
++enum { HP_MOST = 0x8c };
++int crystals_dungeon_around(uint32_t battle, float *anger, float *tier) {
++  static const struct { int first, area; float tier; } kinds[] = {{0, AREA_CHAOS, 0}, {1, AREA_EMPEROR, 0}, {2, AREA_CLOUD, 0}, {5, AREA_VOID, 0},
++    {9, AREA_STATUE, 0}, {12, AREA_STATUE, 1}, {16, AREA_STATUE, 2}, {18, AREA_KEFKA, 0}};
++  uint32_t list = rd32(battle + COMBATANTS);
++  int most = -1;
++  float left = 0, all = 0;
++  if (list < 0x80000000u || list > 0x94000000u - (LAST_FOE + 1) * COMBATANT_BYTES || (list >= 0x81800000u && list < 0x90000000u)) return AREA_PLAIN;
++  for (uint32_t i = FIRST_FOE; i <= LAST_FOE; i++) {
++    uint32_t at = list + i * COMBATANT_BYTES;
++    int boss = rd32(at) ? boss_of(at) : -1, up = boss >= 0 && !(rd32(at + STATUS) & KNOCKED_OUT);
++    if (boss < 0) continue;
++    if (up && boss > most) most = boss;
++    if (boss == 3 || boss == 4) continue;  // The tentacles: only the HP of the Cloud counts.
++    all += (float)rd32(at + HP_MOST);
++    if (up && (int32_t)rd32(at + HP_LEFT) > 0) left += (float)rd32(at + HP_LEFT);
++  }
++  if (most < 0) return AREA_PLAIN;
++  size_t kind = 0;
++  while (kind + 1 < sizeof kinds / sizeof *kinds && kinds[kind + 1].first <= most) kind++;
++  if (kinds[kind].area == AREA_KEFKA) {  // The statue is still in the battle, with no HP.
++    for (uint32_t i = FIRST_FOE; i <= LAST_FOE; i++) if (rd32(list + i * COMBATANT_BYTES) && boss_of(list + i * COMBATANT_BYTES) == most) {
++      all = (float)rd32(list + i * COMBATANT_BYTES + HP_MOST);
++      left = (float)(int32_t)rd32(list + i * COMBATANT_BYTES + HP_LEFT);
++    }
++  }
++  *anger = all > 0 ? fminf(1, fmaxf(0, 1 - left / all)) : 0;
++  *tier = kinds[kind].tier;
++  return kinds[kind].area;
 +}
 +
 +uint8_t *crystals_dungeon_file(const char *name, const uint8_t *from, uint32_t *size) {
@@ -2146,10 +2235,10 @@ index 0000000..cabe1d7
 +}
 diff --git a/recomp/runtime/crystals_dungeon.h b/recomp/runtime/crystals_dungeon.h
 new file mode 100644
-index 0000000..05795ad
+index 0000000..aec420e
 --- /dev/null
 +++ b/recomp/runtime/crystals_dungeon.h
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,25 @@
 +// The Challenge Dungeon of The Crystals Part 3 (mod crystals_dungeon). See crystals_dungeon.c.
 +#pragma once
 +#include <stdint.h>
@@ -2168,7 +2257,12 @@ index 0000000..05795ad
 +void crystals_dungeon_came(uint32_t combatant);
 +int crystals_dungeon_open(uint32_t combatant, uint32_t statuses);  // Whether it's one of the bosses and these statuses can be given to it.
 +int crystals_dungeon_open_to_spell(uint32_t combatant, uint32_t spell);  // The same, with those of a spell's record.
++uint32_t crystals_dungeon_as_boss(uint32_t combatant, uint32_t boss);  // Whether a status leaves it out as if it were a boss: boss, or 1.
++uint32_t crystals_dungeon_as_boss_to_spell(uint32_t combatant, uint32_t spell, uint32_t boss);  // The same, only for a spell with Doom or Stop.
++uint32_t crystals_dungeon_immune(uint32_t combatant, uint32_t statuses);  // Those it's immune to: none with no HP left, so that it can fall.
 +void crystals_dungeon_floats(uint32_t combatant);  // As an enemy is made: whether it floats.
++// What surrounds the battle, of atmosphere.h, or AREA_PLAIN if none of the bosses is up; how much of their HP is gone (0 to 1) and the tier of the statue.
++int crystals_dungeon_around(uint32_t battle, float *anger, float *tier);
 +void crystals_dungeon_spent(uint32_t combatant);  // Before an enemy's reaction: with no HP, nothing keeps it from falling.
 diff --git a/recomp/runtime/crystals_dungeon_maps.h b/recomp/runtime/crystals_dungeon_maps.h
 new file mode 100644
@@ -3691,7 +3785,7 @@ index bee31cc..9ef3c22 100644
    if (reg == BP_MASK) {
      gx.bp[BP_MASK] = data;
 diff --git a/recomp/runtime/gx_tev.c b/recomp/runtime/gx_tev.c
-index e6cdd1b..977c63d 100644
+index e6cdd1b..535697c 100644
 --- a/recomp/runtime/gx_tev.c
 +++ b/recomp/runtime/gx_tev.c
 @@ -3,8 +3,12 @@
@@ -3782,7 +3876,7 @@ index e6cdd1b..977c63d 100644
      if (key->biased_maps & (1u << s->map)) gx_text_add(text, ", map_bias[%d].%c", s->map / BIASES_PER_VALUE, "xyzw"[s->map % BIASES_PER_VALUE]);
      gx_text_add(text, ").");
      add_swizzle(text, s->texture_swap);
-@@ -569,6 +609,17 @@ static void add_stage(ShaderText *text, const TevKey *key, int index) {
+@@ -569,6 +609,18 @@ static void add_stage(ShaderText *text, const TevKey *key, int index) {
      // it notes the second as needing more of them.
      gx_text_add(text, "    vec4 T = vec4(%s);\n", key->no_coordinates ? "0.0" : "1.0");
    }
@@ -3793,14 +3887,15 @@ index e6cdd1b..977c63d 100644
 +                s->map, gx_scale_numerator, gx_scale_denominator, s->saturation - 1);
 +  }
 +  if (s->area) {
-+    static const char *const functions[] = {"", "area_cave", "area_forest", "area_mountain", "area_machine", "area_crystal", "area_altar"};
++    static const char *const functions[] = {"", "area_cave", "area_forest", "area_mountain", "area_machine", "area_crystal", "area_altar",
++                                            "area_chaos", "area_emperor", "area_darkness", "area_void", "area_statue", "area_kefka"};
 +    gx_text_add(text, "    if (fwidth(at.y) * map_size[%d].y * %d.0 / %d.0 < 0.9) T.rgb = clamp(%s(T.rgb, at * map_size[%d].xy), 0.0, 1.0);\n",
 +                s->map, gx_scale_numerator, gx_scale_denominator, functions[s->area], s->map);
 +  }
    if (key->depth_mode && key->depth_mode != DEPTH_FROZEN && index == key->stages - 1) gx_text_add(text, "    depth_texture = T;\n");
    if (s->reads_raster && s->raster == RASTER_NONE) gx_text_add(text, "    vec4 C = vec4(0.0);\n");
    else if (s->reads_raster && s->raster == RASTER_BUMP) gx_text_add(text, "    vec4 C = vec4(float(bump_alpha) / 255.0);\n");
-@@ -669,6 +720,270 @@ static void add_fog(ShaderText *text, const TevKey *key) {
+@@ -669,6 +721,398 @@ static void add_fog(ShaderText *text, const TevKey *key) {
      "  result.rgb = vec3(fogged) / 255.0;\n");
  }
  
@@ -3841,7 +3936,7 @@ index e6cdd1b..977c63d 100644
 +  return atomic_load_explicit(&saturation_now, memory_order_relaxed);
 +}
 +
-+// The light and the weather over the maps (atmosphere.c). p is the pixel of the game's small picture, and area what atmosphere.h says.
++// The light and the weather over the maps, and what surrounds some bosses (atmosphere.c). p is the pixel of the game's small picture, and area what atmosphere.h says.
 +static void add_areas(ShaderText *text, const TevKey *key) {
 +  unsigned used = 0;
 +  for (int i = 0; i < key->stages; i++) used |= 1u << key->stage[i].area;
@@ -3978,6 +4073,134 @@ index e6cdd1b..977c63d 100644
 +      "  }\n"
 +      "  return color;\n}\n");
 +  }
++  // The bosses of the Challenge Dungeon of The Crystals. In area.x how angry they are (0 to 1) and in area.y the tier of the statue. The battle
++  // is seen down to the line 151 of the picture. Nothing flashes more than once in three seconds.
++  if (used & (1u << AREA_CHAOS | 1u << AREA_EMPEROR | 1u << AREA_CLOUD | 1u << AREA_VOID | 1u << AREA_STATUE | 1u << AREA_KEFKA)) {
++    gx_text_add(text,
++      "float area_stage(vec2 p) { return 1.0 - smoothstep(148.0, 153.0, p.y); }\n"
++      // Something small in some of the cells of a grid that moves: how far p is from it, and in z who it is (0 = nobody).
++      "vec3 area_mote(vec2 q, float cell, float seed, float few) {\n"
++      "  vec2 box = floor(q / cell);\n"
++      "  float who = area_random(box + seed);\n"
++      "  if (who < few) return vec3(99.0, 99.0, 0.0);\n"
++      "  return vec3(floor(q - box * cell) - floor(cell * (0.15 + 0.7 * vec2(area_random(box + seed + 3.7), area_random(box + seed + 9.1)))), who);\n}\n");
++  }
++  // Fire at the feet, heat, and embers that rise.
++  if (used & (1u << AREA_CHAOS)) {
++    gx_text_add(text,
++      "vec3 area_chaos(vec3 color, vec2 p) {\n"
++      "  float time = area.w, rage = area.x, on = area.z * area_stage(p), high = p.y / 151.0;\n"
++      "  color *= mix(vec3(1.0), mix(vec3(1.04, 0.80, 0.74), vec3(1.10, 0.66, 0.58), rage), on);\n"
++      "  float fire = area_cloud(vec2(p.x / 34.0 + 0.4 * sin(time * 0.7 + p.y * 0.05), p.y / 30.0 + time * 0.9));\n"
++      "  fire = smoothstep(0.92 - 0.10 * rage, 1.42, fire + 0.72 * high);\n"
++      "  color += mix(vec3(0.75, 0.16, 0.03), vec3(1.0, 0.62, 0.18), fire) * fire * (0.60 + 0.25 * rage) * on;\n"
++      "  for (int layer = 0; layer < 3; layer++) {\n"
++      "    float seed = float(layer) * 37.0;\n"
++      "    vec2 q = p + vec2(6.0 * sin(time * (1.1 + 0.3 * float(layer)) + p.y * 0.04 + seed), time * (24.0 + 13.0 * float(layer)));\n"
++      "    vec3 m = area_mote(q, 30.0 + 11.0 * float(layer), seed, 0.52 - 0.25 * rage);\n"
++      "    float size = layer == 2 ? 1.0 : 0.0;\n"
++      "    if (m.z > 0.0 && m.x >= 0.0 && m.x <= size && m.y >= 0.0 && m.y <= size) color += vec3(1.0, 0.55, 0.16) * (0.45 + 0.55 * sin(time * 5.0 + m.z * 50.0)) * smoothstep(0.0, 0.35, high) * on;\n"
++      "  }\n"
++      "  return color;\n}\n");
++  }
++  // Light of heaven from above, that of hell from below, and stars that fall.
++  if (used & (1u << AREA_EMPEROR)) {
++    gx_text_add(text,
++      "vec3 area_emperor(vec3 color, vec2 p) {\n"
++      "  float time = area.w, rage = area.x, on = area.z * area_stage(p), high = p.y / 151.0;\n"
++      "  color *= mix(vec3(1.0), mix(vec3(0.86, 0.80, 0.98), vec3(0.98, 0.70, 0.80), rage * high), on);\n"
++      "  vec2 from = p - vec2(140.0, -90.0);\n"
++      "  float beam = smoothstep(0.42, 0.88, area_noise(vec2(atan(from.x, from.y) * 15.0 + time * 0.09, time * 0.13)));\n"
++      "  color += vec3(0.50, 0.40, 0.16) * beam * (1.0 - 0.75 * high) * (1.0 - 0.4 * rage) * on;\n"
++      "  color += vec3(0.42, 0.05, 0.10) * smoothstep(0.55, 1.1, high) * (0.35 + 0.65 * rage) * (0.75 + 0.25 * sin(time * 1.7 + p.x * 0.02)) * on;\n"
++      "  for (int i = 0; i < 4; i++) {\n"
++      "    if (i >= 2 && rage < 0.5) break;\n"
++      "    float seed = float(i) * 5.3, turn = time / (2.3 + 0.5 * float(i)) + seed * 0.37, beat = floor(turn), age = fract(turn) * 1.6;\n"
++      "    vec2 way = normalize(vec2(-0.78, 0.62)), head = vec2(120.0 + 400.0 * area_random(vec2(beat, seed)), -12.0) + way * age * 330.0, d = p - head;\n"
++      "    float behind = -dot(d, way), side = abs(d.x * way.y - d.y * way.x);\n"
++      "    float tail = behind > 0.0 ? exp(-behind / 17.0) * exp(-side * side / 1.6) : 0.0;\n"
++      "    color += (vec3(1.0, 0.86, 0.48) * tail + vec3(1.0, 0.95, 0.80) * exp(-dot(d, d) / 5.0)) * on;\n"
++      "  }\n"
++      "  return color;\n}\n");
++  }
++  // Clouds of darkness that turn slowly, and a light inside them now and then.
++  if (used & (1u << AREA_CLOUD)) {
++    gx_text_add(text,
++      "vec3 area_darkness(vec3 color, vec2 p) {\n"
++      "  float time = area.w, rage = area.x, on = area.z * area_stage(p);\n"
++      "  vec2 q = vec2(p.x / 92.0 - time * 0.07, p.y / 44.0 + 0.25 * sin(time * 0.23));\n"
++      "  float bend = area_cloud(q * 0.8 + 11.0), cloud = smoothstep(0.34, 0.80, area_cloud(q + 1.3 * vec2(bend, -bend) + time * 0.03));\n"
++      "  color *= mix(vec3(1.0), mix(vec3(0.86, 0.80, 1.02), vec3(0.60, 0.54, 0.78), cloud), on);\n"
++      "  color += vec3(0.20, 0.05, 0.31) * cloud * (0.7 + 0.45 * rage) * on;\n"
++      "  float turn = time / 3.2, age = fract(turn) * 3.2, who = area_random(vec2(floor(turn), 4.0));\n"
++      "  if (who > 0.62 - 0.35 * rage) {\n"
++      "    vec2 d = (p - vec2(432.0 * fract(who * 23.0), 50.0 * fract(who * 57.0))) / vec2(110.0, 60.0);\n"
++      "    color += vec3(0.36, 0.26, 0.56) * exp(-dot(d, d)) * smoothstep(0.0, 0.12, age) * exp(-age * 3.2) * (0.5 + cloud) * on;\n"
++      "  }\n"
++      "  return color;\n}\n");
++  }
++  // Everything is drawn into the Void, behind him: arms that turn, and what's left of the worlds.
++  if (used & (1u << AREA_VOID)) {
++    gx_text_add(text,
++      "vec3 area_void(vec3 color, vec2 p) {\n"
++      "  float time = area.w, rage = area.x, on = area.z * area_stage(p);\n"
++      "  vec2 d = (p - vec2(112.0, 74.0)) * vec2(1.0, 1.5);\n"
++      "  float far = max(length(d), 2.0), turn = atan(d.y, d.x), deep = log(far);\n"
++      "  float arm = 0.5 + 0.5 * sin(turn * 3.0 + deep * 5.0 + time * 0.8);\n"
++      "  arm *= arm * smoothstep(30.0, 110.0, far);\n"
++      "  color *= mix(vec3(1.0), mix(vec3(0.94, 0.86, 1.04), vec3(0.50, 0.42, 0.72), arm), on);\n"
++      "  color += mix(vec3(0.10, 0.12, 0.42), vec3(0.42, 0.06, 0.44), 0.5 + 0.5 * sin(time * 0.6 + deep * 2.0)) * arm * (0.65 + 0.35 * rage) * on;\n"
++      "  for (int layer = 0; layer < 2; layer++) {\n"
++      "    float cells = layer == 0 ? 26.0 : 40.0, seed = float(layer) * 19.0;\n"
++      "    vec2 q = vec2((turn + deep * 0.5) / 6.2831853 * cells, deep * cells / 6.2831853 + time * 0.7 + seed), box = floor(q);\n"
++      "    vec2 name = vec2(mod(box.x, cells), box.y);\n"
++      "    float who = area_random(name + seed);\n"
++      "    if (who < 0.70) continue;\n"
++      "    vec2 away = (q - box - 0.25 - 0.5 * vec2(area_random(name + 3.7), area_random(name + 9.1))) * far * 6.2831853 / cells;\n"
++      "    color += mix(vec3(0.60, 0.75, 1.0), vec3(1.0, 0.70, 0.95), fract(who * 17.0)) * exp(-dot(away, away) / 1.6) * smoothstep(24.0, 60.0, far) * on;\n"
++      "  }\n"
++      "  return color;\n}\n");
++  }
++  // Smoke and ash around the statue. Its color changes as the party climbs: rust, violet and gold.
++  if (used & (1u << AREA_STATUE)) {
++    gx_text_add(text,
++      "vec3 area_statue(vec3 color, vec2 p) {\n"
++      "  float time = area.w, on = area.z * area_stage(p);\n"
++      "  vec3 hue = area.y < 1.0 ? mix(vec3(0.62, 0.24, 0.10), vec3(0.42, 0.16, 0.60), area.y) : mix(vec3(0.42, 0.16, 0.60), vec3(0.72, 0.54, 0.20), area.y - 1.0);\n"
++      "  float smoke = smoothstep(0.38, 0.84, area_cloud(vec2(p.x / 74.0 + time * 0.05, p.y / 48.0 + time * 0.16)));\n"
++      "  smoke = 0.65 * smoke + 0.5 * smoothstep(0.50, 0.90, area_cloud(vec2(p.x / 40.0 - time * 0.09, p.y / 27.0 + time * 0.27) + 23.0));\n"
++      "  color *= mix(vec3(1.0), vec3(0.76, 0.72, 0.76) + 0.34 * hue, on);\n"
++      "  color += hue * smoke * (0.52 + 0.13 * sin(time * 1.3)) * on;\n"
++      "  for (int layer = 0; layer < 3; layer++) {\n"
++      "    float seed = float(layer) * 43.0, fall = area.y < 1.5 ? 1.0 : -0.7;\n"
++      "    vec2 q = p + vec2(8.0 * sin(time * 0.8 + p.y * 0.05 + seed) + time * 7.0, -fall * time * (13.0 + 8.0 * float(layer)));\n"
++      "    vec3 m = area_mote(q, 27.0 + 9.0 * float(layer), seed, 0.45);\n"
++      "    if (m.z > 0.0 && m.y == 0.0 && m.x >= 0.0 && m.x <= (layer == 2 ? 1.0 : 0.0)) color = mix(color, mix(vec3(0.72, 0.68, 0.66), hue * 1.7, fract(m.z * 9.0)), 0.75 * on);\n"
++      "  }\n"
++      "  return color;\n}\n");
++  }
++  // A false heaven: beams from above him, a pink haze, and feathers.
++  if (used & (1u << AREA_KEFKA)) {
++    gx_text_add(text,
++      "vec3 area_kefka(vec3 color, vec2 p) {\n"
++      "  float time = area.w, rage = area.x, on = area.z * area_stage(p), high = p.y / 151.0;\n"
++      "  vec2 from = p - vec2(120.0, -46.0);\n"
++      "  float turn = atan(from.x, from.y), beam = smoothstep(0.38, 0.86, area_noise(vec2(turn * 11.0 + time * 0.16, time * 0.10)));\n"
++      "  beam += 0.6 * smoothstep(0.45, 0.90, area_noise(vec2(turn * 27.0 - time * 0.21, 9.0 + time * 0.16)));\n"
++      "  color *= mix(vec3(1.0), mix(vec3(0.92, 0.84, 0.94), vec3(0.88, 0.66, 0.80), rage), on);\n"
++      "  color += mix(vec3(0.46, 0.38, 0.20), vec3(0.62, 0.16, 0.24), rage) * beam * (1.0 - 0.6 * high) * on;\n"
++      "  float haze = smoothstep(0.40, 0.85, area_cloud(vec2(p.x / 80.0 - time * 0.08, p.y / 30.0))) * smoothstep(0.35, 1.0, high);\n"
++      "  color += mix(vec3(0.36, 0.20, 0.34), vec3(0.34, 0.10, 0.40), rage) * haze * on;\n"
++      "  for (int layer = 0; layer < 2; layer++) {\n"
++      "    float seed = float(layer) * 61.0, sway = time * 1.3 + seed;\n"
++      "    vec3 m = area_mote(p + vec2(12.0 * sin(sway), -time * (15.0 + 6.0 * float(layer))), 58.0 + 20.0 * float(layer), seed, 0.42);\n"
++      "    float lean = cos(sway + m.z * 6.0) > 0.0 ? 1.0 : -1.0;\n"
++      "    vec2 q = vec2(m.x * lean, m.y);\n"
++      "    bool feather = m.z > 0.0 && ((abs(q.x) <= 2.0 && q.y == -floor(q.x * 0.5)) || (abs(q.x) <= 1.0 && q.y == 1.0 - floor(q.x * 0.5)));\n"
++      "    if (feather) color = mix(color, mix(vec3(1.0, 0.98, 0.94), vec3(0.62, 0.40, 0.66), rage * step(0.7, m.z)), 0.9 * on);\n"
++      "  }\n"
++      "  return color;\n}\n");
++  }
 +}
 +
 +static void add_pixel_filters(ShaderText *text, const TevKey *key) {
@@ -4071,7 +4294,7 @@ index e6cdd1b..977c63d 100644
  // Writes the shader for one set of color stages. Anything the stages can be set to
  // has a line here, so there is no general shader to fall back on.
  void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text) {
-@@ -681,7 +996,7 @@ void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text)
+@@ -681,7 +1125,7 @@ void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text)
      "GX_BLOCK(%d) uniform PixelValues {\n"
      "  vec4 reg[4]; vec4 konst[4]; vec4 alpha_settings;\n"
      "  vec4 indirect_row_s[%d]; vec4 indirect_row_t[%d]; vec4 map_size[%d]; vec4 map_bias[%d];\n"
@@ -4080,7 +4303,7 @@ index e6cdd1b..977c63d 100644
      CONSTANTS_PIXEL, TEV_INDIRECT_MATRICES, TEV_INDIRECT_MATRICES, MAX_TEXTURE_MAPS, MAX_TEXTURE_MAPS / BIASES_PER_VALUE);
    for (int i = 0; i < MAX_TEXTURE_MAPS; i++) {
      if (maps & (1u << i)) gx_text_add(text, "GX_MAP(%d) uniform sampler2D map%d;\n", i, i);
-@@ -699,6 +1014,8 @@ void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text)
+@@ -699,6 +1143,8 @@ void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text)
    } else {
      gx_text_add(text, "vec4 blend_alpha;\n");
    }

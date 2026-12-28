@@ -62,7 +62,8 @@ It plays the whole game, the DLC tales included, with sound and saving, and adds
 - **Atmosphere**: dark caves, sun in the forests, mist in the mountains, sparks among machines and sparkles on crystal (off, soft or strong).
 - **Music player** with the game's 59 tracks.
 - **Built in**: faster walking, a Quicksave that stays after loading, party changes on the Falcon, status in the
-  party setup, the two hidden Bands can be learned, auto battle with Minus, saved games can be erased with Minus, Ceodore's
+  party setup, the two hidden Bands can be learned, auto battle with Minus, saved games can be erased with Minus, Save Game only
+  lists the tale being played (three slots for each), Ceodore's
   Challenge Dungeon restored, no opening logos, a fix so that Cover stays after a Band, music that goes on after a battle,
   a way back to the Blue Planet in The Crystals Part 2, and a new Challenge Dungeon for The Crystals Part 3 made from
   unused maps, with five bosses from other Final Fantasies at its end.

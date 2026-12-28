@@ -493,6 +493,35 @@ for function in 0x80050B54, 0x800512D8:
 cpu.r[0] = rd32((cpu.r[3] + 28));''', 'uint32_t mods_save_erasing(uint32_t); uint32_t mods_save_blank(uint32_t, uint32_t); void mods_save_erased(uint32_t);')
 # 0x8005BD40: the title over the list (r3). It goes in the memory the function keeps for its texts.
 PATCHES[0x8005BC10] = ('L_8005bd40:;', 'L_8005bd40:; cpu.r[3] = mods_save_title(cpu.r[3], cpu.r[1] + 0x28);', 'uint32_t mods_save_title(uint32_t, uint32_t);')
+# Save Game only lists the saved games of the tale being played (runtime/save_list.c). Before the buttons (0x80050B54) and the drawing
+# (0x8005BC10), r30 = the menu: the rows are found and the faces that come into sight are loaded, as 0x80050D54 does.
+MENU = 'cpu.r[30] = cpu.r[3] | cpu.r[3];'
+READY = MENU + '''
+{ uint32_t texture, face;
+  save_list_ready(cpu.r[30]);
+  while (save_list_face(cpu.r[30], &texture, &face)) {
+    cpu.r[3] = rd32(cpu.r[30]) + 0x65c7c, cpu.r[4] = texture; f_80065454();
+    if (rd32(face + 0x14) != 0xffffffffu) { cpu.r[3] = rd32(cpu.r[30]) + 0x7dc48, cpu.r[4] = rd32(face + 0x1c) - 2, cpu.r[5] = rd32(face + 0x20), cpu.r[6] = texture; f_8008bae0(); }
+  }
+  cpu.r[3] = cpu.r[30]; }'''
+LISTS = '#include "../../runtime/save_list.h"\nvoid f_80065454(void); void f_8008bae0(void);'
+UP, DOWN = 'cpu.lr = 0x80050cfcu; f_80066b74(); }', 'cpu.lr = 0x80050dd8u; f_80066b74(); }'
+PATCHES[0x80050B54] += (MENU, READY, LISTS,
+                        UP, UP + ' if (save_list_moved(cpu.r[30], -1)) { goto L_800512b8; }', '',
+                        DOWN, DOWN + ' if (save_list_moved(cpu.r[30], 1)) { goto L_800512b8; }', '')
+# In the drawing: the slot of each row, the textures of its faces, whether the hand is there, the arrow below and the question.
+MARK = 'cpu.r[0] = cpu.r[0] + cpu.r[21];\ncpu.cr[0] = cr_compare((int32_t)cpu.r[3], (int32_t)cpu.r[0]);'
+QUESTION = 'cpu.lr = 0x8005c698u; f_8004074c(); }'
+PATCHES[0x8005BC10] += (
+    MENU, READY, LISTS,
+    'cpu.r[18] = cpu.r[0] + cpu.r[21];', 'cpu.r[18] = save_list_slot(cpu.r[30], cpu.r[0] + cpu.r[21]); if (cpu.r[18] == SAVE_LIST_NOTHING) { goto L_8005c104; }', '',
+    'cpu.r[16] = cpu.r[3] + (uint32_t)(216);', 'cpu.r[16] = save_list_faces(cpu.r[30], cpu.r[18], cpu.r[3]) + (uint32_t)(216);', '',
+    MARK, MARK.replace('cpu.r[0] + cpu.r[21]', 'save_list_slot(cpu.r[30], cpu.r[0] + cpu.r[21])'), '',
+    'cr_compare((int32_t)cpu.r[0], 30);', 'cr_compare((int32_t)cpu.r[0], (int32_t)save_list_count(cpu.r[30]));', '',
+    QUESTION, QUESTION + ' cpu.r[3] = save_list_question(cpu.r[30], cpu.r[3], cpu.r[1] + 0x28);', '')
+# The two places that open it: at the end of a tale (0x8004C2D4) and from the menu (0x8004CD44).
+PATCHES[0x8004C2D4] = PATCHES.get(0x8004C2D4, ()) + ('L_8004c3cc:;', 'L_8004c3cc:; save_list_opened();', 'void save_list_opened(void);')
+PATCHES[0x8004CD44] = PATCHES.get(0x8004CD44, ()) + ('L_8004cd78:;', 'L_8004cd78:; save_list_opened();', 'void save_list_opened(void);')
 # From Part 2 of The Crystals to the Blue Planet and back (runtime/crystals_return.c). 0x800468D0 changes the tale (r26, from r25):
 # r7 = 1 takes the whole game along, in the slot that 0x80053434 fills.
 PATCHES[0x800468D0] = ('L_800469a4:;', 'L_800469a4:; cpu.r[7] = crystals_return_mode(cpu.r[26], cpu.r[25], cpu.r[7]);', 'uint32_t crystals_return_mode(uint32_t, uint32_t, uint32_t);',

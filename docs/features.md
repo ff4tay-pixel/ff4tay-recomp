@@ -94,7 +94,7 @@ Caves are dark, with light around the party:
 
 ![A cave, with Atmosphere off and strong](screenshots/features/cave.png)
 
-Mountains have mist and the shadows of clouds. Forests, not shown here, have sun through the trees and falling leaves.
+Mountains have mist and the shadows of clouds. Forests, not shown here, have sun through the trees and falling leaves. The Tower of Babil and the Lunar Whale have sparks and currents, places of crystal sparkle, and the sun comes in on Mysidia's altar.
 
 ![A mountain, with Atmosphere off and strong](screenshots/features/mountain.png)
 

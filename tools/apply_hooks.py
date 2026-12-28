@@ -341,6 +341,8 @@ EVERYWHERE = (
  }
 L_800afa88:;''', 'uint32_t crystals_dungeon_place(uint32_t, uint32_t, uint32_t *); void crystals_dungeon_came(uint32_t);'),
 )
+# 0x800AF5FC: an enemy's script ends the battle (r15), for the bestiary.
+EVERYWHERE += (('L_800af5fc:;', 'L_800af5fc:; mods_battle_ended(cpu.r[15]);', 'void mods_battle_ended(uint32_t);'),)
 everywhere = {before for before, _, _ in EVERYWHERE}
 # The menu of Bands, 0x8004E400 (r30 = the menu): A with one marked (r31 = the character's record), before the two are swapped.
 PATCHES[0x8004E400] = ('L_8004e4fc:;', 'L_8004e4fc:; mods_band_picked(cpu.r[30], cpu.r[31]);', 'void mods_band_picked(uint32_t, uint32_t);')
@@ -361,6 +363,8 @@ for function, who, zero in ((0x8008F1C0, 4, 5),  # The null action.
                             (0x800A9E80, 26, 29)):  # Action 0x42.
     reset = 'wr32((cpu.r[%d] + 844), cpu.r[%d]);' % (who, zero)
     PATCHES[function] = PATCHES.get(function, ()) + (reset, 'skill_tree_turn(cpu.r[%d]); ' % who + reset, 'void skill_tree_turn(uint32_t);')
+# 0x800AA0B4: action 0x42 puts the enemies in reserve in the place of those who are up (r26 = each of these), for the bestiary.
+PATCHES[0x800A9E80] += ('L_800aa0b4:;', 'L_800aa0b4:; mods_monster_replaced(cpu.r[26]);', 'void mods_monster_replaced(uint32_t);')
 # 0x8008F638 and 0x8008F9E4: those who join a Band (r16 or r23) stop covering, in the two ways to start one; the leader doesn't.
 PATCHES[0x8008F548] = PATCHES.get(0x8008F548, ())
 for who, zero, mask in (16, 24, 29), (23, 25, 26):

@@ -580,10 +580,10 @@ index 0000000..bcd8f92
 +uint32_t battle_turn_call(uint32_t battle, uint32_t who, uint32_t left, uint32_t right, uint32_t y, uint32_t n);
 diff --git a/recomp/runtime/bestiary.c b/recomp/runtime/bestiary.c
 new file mode 100644
-index 0000000..7f1c661
+index 0000000..df9f7a3
 --- /dev/null
 +++ b/recomp/runtime/bestiary.c
-@@ -0,0 +1,352 @@
+@@ -0,0 +1,365 @@
 +// The bestiary: see bestiary.h. What's been beaten is kept in bestiary.txt, beside the options' file, a line for each
 +// enemy: the tale, the enemy's number and how many times. It's apart from the saved games, and the same for all of them.
 +#include <pthread.h>
@@ -709,15 +709,18 @@ index 0000000..7f1c661
 +  pthread_mutex_unlock(&lock);
 +}
 +
-+void bestiary_beaten(uint32_t enemy) {
++static void count_one(uint32_t enemy, int only_first) {
 +  pthread_mutex_lock(&lock);
-+  if (playing != NO_TALE && enemy < (uint32_t)enemy_count) {
++  if (playing != NO_TALE && enemy < (uint32_t)enemy_count && !(only_first && times[playing][enemy])) {
 +    times[playing][enemy]++;
 +    add(&tales[playing], (int)enemy);
 +    write_file();
 +  }
 +  pthread_mutex_unlock(&lock);
 +}
++
++void bestiary_beaten(uint32_t enemy) { count_one(enemy, 0); }
++void bestiary_replaced(uint32_t enemy) { count_one(enemy, 1); }
 +
 +int bestiary_tales(void) {
 +  pthread_mutex_lock(&lock);
@@ -751,6 +754,10 @@ index 0000000..7f1c661
 +static void copy(int at, BestiaryEnemy *out) {
 +  int enemy = shown->listed[at];
 +  *out = enemies[enemy], out->times = times_of(at);
++  for (int row = 0; row < shown->row_count; row++) {
++    int start = shown->row_start[row], end = shown->row_start[row + 1];
++    if (at >= start && at < end) out->form = end - start > 1 ? at - start + 1 : 0;
++  }
 +  for (size_t i = 0; shown - tales == EDWARD && i < sizeof of_edward / sizeof *of_edward; i++) {
 +    if (of_edward[i].enemy != enemy) continue;
 +    out->gil = of_edward[i].gil;
@@ -810,7 +817,7 @@ index 0000000..7f1c661
 +// --- The pictures ---
 +// A file is a list of offsets: first a TPL of 8-bit pixels with 256 colors, compressed, and then other palettes, of 16 red, green
 +// and blue, that take the place of the first 16 colors. From 200 on they're the characters, in a sheet of poses.
-+enum { PICTURES = 256, CHARACTERS_FROM = 200, COLORS = 256, SPARE_COLORS = 16, MOST_SPARES = 32, POSE_LEFT = 1, POSE_TOP = 1, POSE_WIDTH = 16, POSE_HEIGHT = 24 };
++enum { PICTURES = BESTIARY_APART + BESTIARY_MOST_APART, CHARACTERS_FROM = 200, COLORS = 256, SPARE_COLORS = 16, MOST_SPARES = 32, POSE_LEFT = 1, POSE_TOP = 1, POSE_WIDTH = 16, POSE_HEIGHT = 24 };
 +typedef struct { uint8_t *pixels; int width, height, spares, tried; uint32_t colors[COLORS], spare[MOST_SPARES][SPARE_COLORS]; } Picture;
 +static Picture pictures[PICTURES];
 +static int picture_wanted = BESTIARY_NO_PICTURE;
@@ -888,11 +895,17 @@ index 0000000..7f1c661
 +  free(tpl);
 +}
 +
++void bestiary_set_picture(uint32_t enemy, int picture) {
++  pthread_mutex_lock(&lock);
++  if (enemy < (uint32_t)enemy_count) enemies[enemy].picture = picture;
++  pthread_mutex_unlock(&lock);
++}
++
 +int bestiary_picture(const BestiaryEnemy *enemy, uint32_t *pixels, int *width, int *height) {
 +  if (enemy->picture < 0 || enemy->picture >= PICTURES) return 0;
 +  pthread_mutex_lock(&lock);
 +  const Picture *picture = &pictures[enemy->picture];
-+  int pose = enemy->picture >= CHARACTERS_FROM, left = pose ? POSE_LEFT : 0, top = pose ? POSE_TOP : 0;
++  int pose = enemy->picture >= CHARACTERS_FROM && enemy->picture < BESTIARY_APART, left = pose ? POSE_LEFT : 0, top = pose ? POSE_TOP : 0;
 +  int ready = picture->pixels && (!pose || (picture->width >= left + POSE_WIDTH && picture->height >= top + POSE_HEIGHT));
 +  if (!picture->tried) picture_wanted = enemy->picture;
 +  if (ready) {
@@ -918,7 +931,7 @@ index 0000000..7f1c661
 +int bestiary_picture_wanted(char *name, size_t size) {
 +  pthread_mutex_lock(&lock);
 +  int wanted = picture_wanted;
-+  if (wanted >= CHARACTERS_FROM) snprintf(name, size, "ply/btlply_%d", wanted - CHARACTERS_FROM);
++  if (wanted >= CHARACTERS_FROM && wanted < BESTIARY_APART) snprintf(name, size, "ply/btlply_%d", wanted - CHARACTERS_FROM);
 +  else if (wanted >= 0) snprintf(name, size, "ene/ene_%d", wanted);
 +  pthread_mutex_unlock(&lock);
 +  return wanted;
@@ -938,10 +951,10 @@ index 0000000..7f1c661
 +}
 diff --git a/recomp/runtime/bestiary.h b/recomp/runtime/bestiary.h
 new file mode 100644
-index 0000000..b797a2f
+index 0000000..4671434
 --- /dev/null
 +++ b/recomp/runtime/bestiary.h
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,42 @@
 +// The enemies of each tale, for the options: those beaten show what the game's own records say of them.
 +// The game's thread fills it; the window's and the drawing thread ask.
 +#pragma once
@@ -954,11 +967,13 @@ index 0000000..b797a2f
 +  int boss, races, resists, weak, drop_chance;  // Bits as in the game's records (see options_screen.c). Chance: of 100.
 +  int picture, palette;  // Its file, and which of the colors there.
 +  int times;  // Beaten, in this tale.
++  int form;  // Among those of the tale with the same name, beaten or not: from 1 on, or 0 if there are no others.
 +} BestiaryEnemy;
 +
 +// When the game has read its enemies and items: where they are, and how to read a byte of its memory.
 +void bestiary_load(uint32_t tale, uint32_t enemies, uint32_t count, uint32_t items, uint32_t (*byte)(uint32_t));
 +void bestiary_beaten(uint32_t enemy);
++void bestiary_replaced(uint32_t enemy);  // Another took its place in the battle: it only counts if it never has.
 +
 +int bestiary_tales(void);  // How many there are, or 0 before the game has read its enemies.
 +int bestiary_playing(void);  // The one being played.
@@ -975,6 +990,9 @@ index 0000000..b797a2f
 +// The pictures are in the game's files, and the game reads them: asked for one it hasn't given yet, bestiary_picture
 +// returns 0 and leaves it wanted, for the game's thread to give the file at its next frame.
 +enum { BESTIARY_NO_PICTURE = -1, BESTIARY_PICTURE_SIDE = 256 };
++// Numbers of pictures that only the bestiary asks for, over any of the game's: for enemies who share theirs with another.
++enum { BESTIARY_APART = 256, BESTIARY_MOST_APART = 8 };
++void bestiary_set_picture(uint32_t enemy, int picture);
 +int bestiary_picture(const BestiaryEnemy *enemy, uint32_t *pixels, int *width, int *height);  // Pixels 0xAABBGGRR, up to 256 by 256.
 +unsigned bestiary_pictures_given(void);  // Goes up with each, to draw again.
 +int bestiary_picture_wanted(char *name, size_t size);  // Its number, and the name of its file, or BESTIARY_NO_PICTURE.
@@ -1537,10 +1555,10 @@ index 0000000..44e738c
 +static const int place_of[COMERS] = {9, 10, 11};
 diff --git a/recomp/runtime/crystals_dungeon.c b/recomp/runtime/crystals_dungeon.c
 new file mode 100644
-index 0000000..54c4e4d
+index 0000000..0c1e9a4
 --- /dev/null
 +++ b/recomp/runtime/crystals_dungeon.c
-@@ -0,0 +1,340 @@
+@@ -0,0 +1,349 @@
 +// A Challenge Dungeon for The Crystals Part 3, which has none. Its data still has eight maps the makers tried things on, that
 +// no one can go to: tools/crystals_dungeon.py of ff4tay-recomp puts them right, joins them and adds the way in, on B29 of the
 +// Depths. Here are only its changes, so the maps are made from the player's own. It has three parts, each with
@@ -1552,6 +1570,7 @@ index 0000000..54c4e4d
 +
 +#include "cpu.h"
 +#include "crystals_dungeon.h"
++#include "bestiary.h"
 +
 +typedef struct { uint32_t bytes, print, new_bytes; int flat, number, change_bytes; const uint8_t *changes; } NewMap;
 +enum { MOST_ENEMIES = 2 };
@@ -1687,12 +1706,20 @@ index 0000000..54c4e4d
 +  wr32(context + MONSTER_COUNT, FIRST_ENEMY + BOSSES);
 +}
 +
++// In a battle, who is coming tells the last ones from the first, but the bestiary shows them all: there they have numbers of their own.
++void crystals_dungeon_bestiary(void) {
++  for (int i = 0; i < COMERS; i++) if (pictures[BOSSES - COMERS + i].bytes) bestiary_set_picture((uint32_t)(FIRST_ENEMY + BOSSES - COMERS + i), BESTIARY_APART + i);
++}
++
 +// A file the game looks for and doesn't have.
 +const uint8_t *crystals_dungeon_new_file(const char *name, uint32_t *size) {
 +  int picture = 0;
-+  if (sscanf(name, "ene/ene_%d", &picture) != 1 || picture < FIRST_PICTURE || picture >= FIRST_PICTURE + BOSSES - COMERS) return 0;
++  if (sscanf(name, "ene/ene_%d", &picture) != 1) return 0;
++  int apart = picture >= BESTIARY_APART && picture < BESTIARY_APART + COMERS;
++  if (!apart && (picture < FIRST_PICTURE || picture >= FIRST_PICTURE + BOSSES - COMERS)) return 0;
 +  read_pictures();
-+  picture = coming >= 0 && picture_number((uint32_t)coming) == (uint32_t)picture ? coming : picture - FIRST_PICTURE;
++  if (apart) picture = picture - BESTIARY_APART + BOSSES - COMERS;
++  else picture = coming >= 0 && picture_number((uint32_t)coming) == (uint32_t)picture ? coming : picture - FIRST_PICTURE;
 +  if (!pictures[picture].bytes) return 0;
 +  *size = pictures[picture].size - HEAD_BYTES;
 +  return pictures[picture].bytes + HEAD_BYTES;
@@ -1883,10 +1910,10 @@ index 0000000..54c4e4d
 +}
 diff --git a/recomp/runtime/crystals_dungeon.h b/recomp/runtime/crystals_dungeon.h
 new file mode 100644
-index 0000000..a924b00
+index 0000000..a72504c
 --- /dev/null
 +++ b/recomp/runtime/crystals_dungeon.h
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,16 @@
 +// The Challenge Dungeon of The Crystals Part 3 (mod crystals_dungeon). See crystals_dungeon.c.
 +#pragma once
 +#include <stdint.h>
@@ -1895,6 +1922,7 @@ index 0000000..a924b00
 +// A file of the game, with what the dungeon adds: new memory, or 0 to leave it. Size: before and after.
 +uint8_t *crystals_dungeon_file(const char *name, const uint8_t *from, uint32_t *size);
 +void crystals_dungeon_monsters(uint32_t context);  // As the game has read its enemies: the bosses.
++void crystals_dungeon_bestiary(void);  // Once the bestiary has read the enemies: the pictures of the bosses who share their number.
 +const uint8_t *crystals_dungeon_new_file(const char *name, uint32_t *size);  // A file that only the dungeon has, or 0.
 +void crystals_dungeon_party(uint32_t context, uint32_t line);  // As an event sets the party: who can be in that of each part.
 +int crystals_dungeon_no_saving(uint32_t context);  // Whether the party is inside, where some are missing, so that no game can be saved.
@@ -4471,10 +4499,10 @@ index 0000000..0a5e588
 +uint32_t minimap_fill(uint32_t color);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..80c8712
+index 0000000..813b885
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,1269 @@
+@@ -0,0 +1,1288 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -5709,6 +5737,7 @@ index 0000000..80c8712
 +  game = context;
 +  if (mods_crystals_dungeon()) crystals_dungeon_monsters(context);
 +  bestiary_load(rd32(TALE), rd32(context + MONSTERS), rd32(context + MONSTER_COUNT), rd32(context + ITEMS), byte_of_game);
++  if (mods_crystals_dungeon()) crystals_dungeon_bestiary();
 +}
 +
 +// The game reads the pictures the bestiary wants, at the start of a frame: name is where to write that of the file, in its memory.
@@ -5731,6 +5760,24 @@ index 0000000..80c8712
 +
 +void mods_monster_beaten(uint32_t monster) { bestiary_beaten(monster); }
 +
++// Many bosses never fall: the script of one ends the battle (90 00), as the Creator's do, or puts others in their place (90 01), as
++// Alvacimo's does, and no experience is added. Those in KO were counted as they fell, or are in reserve and weren't seen.
++enum { FIRST_FOE = 5, ALL_FIGHTERS = 13, FIGHTER_SIDE = 0xc, FOE = 1, FIGHTER_HP = 0x14, FIGHTER_MOST_HP = 0x8c, IN_KO = 0x80 };
++enum { PASSING_BY = 499 };  // One that also crosses the screen in a scene, before the battle with it.
++static int is_foe_up(uint32_t at) { return rd32(at) && rd32(at + FIGHTER_SIDE) == FOE && !(rd32(at + STATUS) & IN_KO); }
++
++void mods_battle_ended(uint32_t battle) {
++  for (uint32_t i = FIRST_FOE; i < ALL_FIGHTERS; i++) {
++    uint32_t at = rd32(battle + FIGHTERS) + i * FIGHTER_BYTES;
++    if (!is_foe_up(at)) continue;
++    uint32_t who = rd32(at + FIGHTER_WHO);
++    if (who == PASSING_BY && rd32(at + FIGHTER_HP) == rd32(at + FIGHTER_MOST_HP)) continue;
++    bestiary_beaten(who);
++  }
++}
++
++void mods_monster_replaced(uint32_t fighter) { if (is_foe_up(fighter)) bestiary_replaced(rd32(fighter + FIGHTER_WHO)); }
++
 +void mods_commands_loaded(uint32_t context) {
 +  change_texts(&commands, context);
 +  const Change *const changes[] = {&sight, &analyze, &bluff, &pressure, &illusions};
@@ -5746,10 +5793,10 @@ index 0000000..80c8712
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..02ee85a
+index 0000000..9f65bad
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,74 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stddef.h>
@@ -5794,6 +5841,8 @@ index 0000000..02ee85a
 +int mods_hidden_bands(void);  // Whether Blizzara Storm and Flame Zapper can be learned.
 +uint32_t mods_band_flags(uint32_t flags, uint32_t band);  // Those of a Band, as the game looks for the one the party has put together.
 +void mods_monster_beaten(uint32_t monster);  // As its experience is added.
++void mods_battle_ended(uint32_t battle);  // By the script of an enemy, with no experience for those still up.
++void mods_monster_replaced(uint32_t fighter);  // One who is up is about to give its place to those in reserve.
 +int mods_picture_wanted(uint32_t name);  // For the bestiary: a picture to read, and the name of its file, or less than 0.
 +void mods_picture_read(int picture, uint32_t from, uint32_t size);  // Its file, as the game read it, or 0.
 +uint32_t mods_party_screen(void);  // The screen the menu opens at.
@@ -5880,10 +5929,10 @@ index 0000000..d51d851
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..e1537a7
+index 0000000..af95af9
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,1269 @@
+@@ -0,0 +1,1270 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and Window Color.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -6905,6 +6954,7 @@ index 0000000..e1537a7
 +  BestiaryEnemy one = {0};
 +  bestiary_enemy(enemy, &one);
 +  text_at(c, NOTE_X, PADDING + 2, one.name, WHITE);
++  if (one.form > 0 && one.form <= 26) snprintf(text, sizeof text, "Form %c", 'A' + one.form - 1), text_at(c, NOTE_X + text_width(one.name) + 8, PADDING + 2, text, YELLOW);
 +  if (one.boss) text_at(c, WIDTH - NOTE_X - text_width("Boss"), PADDING + 2, "Boss", YELLOW);
 +#define NUMBER(line, x, value_x, name, ...) (snprintf(text, sizeof text, __VA_ARGS__), fact(c, line, x, value_x, name, text))
 +  NUMBER(0, LEFT_X, LEFT_VALUE_X, "Level", "%d", one.level);

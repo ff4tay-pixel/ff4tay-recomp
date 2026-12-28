@@ -17,6 +17,7 @@ uint32_t rd32(uint32_t a) { return a < sizeof memory ? rd8(a) << 24 | rd8(a + 1)
 void wr8(uint32_t a, uint8_t v) { memory[a] = v; }
 void wr32(uint32_t a, uint32_t v) { for (int i = 0; i < 4; i++) wr8(a + (uint32_t)i, (uint8_t)(v >> (24 - 8 * i))); }
 const char *mods_translation(void) { return getenv("TRANSLATION"); }
+int mods_battle_portrait(void) { return getenv("FACE") != 0; }
 
 static int screen;
 static float (*pixels)[3];
@@ -85,6 +86,24 @@ static void stats(uint32_t to, const int of[11]) {  // Those of the sheet, and t
   for (int i = 0; i < 11; i++) wr32(to + (uint32_t)at[i], (uint32_t)of[i]);
 }
 
+// The portrait, a picture of 56x64 dumped from the game: FACE.
+static void portrait(uint32_t battle, uint32_t left) {
+  enum { STACK = 0x1c0000 };
+  static uint8_t *face;
+  uint32_t loads = 0;
+  if (!face && getenv("FACE")) face = tga(getenv("FACE"), 56 * 64 * 4);
+  cpu.r[1] = STACK;
+  for (uint32_t n = 0, call; (call = battle_menu_face(battle, left, 302, n)); n++) {
+    if (call == FACE_FIND) printf("portrait: %s\n", (char *)memory + cpu.r[4]), cpu.r[3] = 0x123000;
+    if (call == FACE_LOAD) loads++, wr32(cpu.r[3] - 0x65c7c + 0x20000 - 0x29f8 + 4 * cpu.r[6], 1);
+    if (call != FACE_DRAW) continue;
+    for (int y = 0; y < 64 * SCALE; y++) for (int x = 0; x < 56 * SCALE; x++) {
+      const uint8_t *at = face + (y / SCALE * 56 + x / SCALE) * 4;
+      dot((int)cpu.r[5] * SCALE + x, (int)cpu.r[6] * SCALE + y, (float[3]){at[2], at[1], at[0]}, (float)at[3] / 255);
+    }
+  }
+  printf("portrait: loaded %u times\n", loads);
+}
 // The window of commands: PHASE=command, side or target, ROWS of them and HAND, the one chosen, from 0.
 static int party_texts;
 static void arrow(int x, int y, int to) {  // To the left (-1) or to the right.
@@ -99,9 +118,11 @@ static void commands(uint32_t battle) {
   uint32_t open = battle_menu_window(battle);
   if (!open) return;
   uint32_t left = battle_menu_left(wide ? 56 + 313 - 152 : 16 + 224 - 152);
-  int width = (int)battle_menu_width(), text = (int)battle_menu_text(left);
+  int width = (int)battle_menu_width();
   window((int)left, 302, width, 160), text_count = party_texts;  // The enemies under it don't count as an overlap, and the party does.
   for (uint32_t n = 0; battle_menu_light(battle, left, 302, n); n++) down((int)cpu.r[4], (int)cpu.r[5], (int)cpu.r[6], (int)cpu.r[7], cpu.r[9] >> 8, cpu.r[9] >> 8, (float)(cpu.r[9] & 255) / 255);
+  portrait(battle, left);
+  int text = (int)battle_menu_text(left);
   for (int i = 0; i < (open == 2 ? 3 : rows); i++) {
     text_at(text, 312 + 29 * i, open == 2 ? others[i] : names[i], 0xffffffff);
     if (open == 1 && i < 2) down((int)battle_menu_sign(left), 313 + 29 * i, 16, 16, 0xf0e060, 0xf0e060, 1);  // The arrow of the moon.
@@ -115,6 +136,7 @@ static void battle(void) {
   enum { BATTLE = 0x8000, WHO = 0x9000, GAME = 0xa000 };
   int left = (wide ? 56 + 322 : 16 + 230) - (int)battle_menu_saved(), right = wide ? 798 : 624, hp = left + (wide ? 145 : 138) + (int)battle_menu_saved();
   window(wide ? 56 : 16, 302, left - (wide ? 56 : 16), 160), window(left, 302, right - left, 160);
+  cpu.r[13] = 0x1d0000, wr32(cpu.r[13] - 0x76d4, (uint32_t)wide), wr32(BATTLE + 0x358, WHO), wr32(GAME + 0x1844 + 0x24c, 5);
   wr32(BATTLE, GAME), wr32(BATTLE + 0xaf8, 1), wr32(BATTLE + 0xb08, WHO + 2), wr32(GAME + 0x34, (uint32_t)atoi(getenv("FRAME") ? getenv("FRAME") : "0"));
   for (int i = 0; i < 5; i++) {
     int y = 312 + 29 * i;

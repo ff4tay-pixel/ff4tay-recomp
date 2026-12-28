@@ -2,7 +2,8 @@
 
 Usage:  python -I tools/sheet_preview/preview.py picture.png [slots, item, status or battle]
 In the environment: TRANSLATION=spanish or portuguese, FRENCH=1, NARROW=1 for 4:3, MOST=1 for the widest numbers and all the changes,
-SAME=1 for an item that changes nothing, FRAME=0 to 79 for the light of battle, and PHASE=command, side or target for its windows of commands (HAND, ROWS, LONG=1).
+SAME=1 for an item that changes nothing, FRAME=0 to 79 for the light of battle, and PHASE=command, side or target for its windows of commands (HAND, ROWS, LONG=1),
+with the portrait of FACE, a TGA of 56x64 from build/textures_dump.
 What the game draws itself is approximate, and the numbers are made up. Needs clang (MSYS2) and the letters dumped in build/textures_dump.
 """
 import os
@@ -33,6 +34,8 @@ try:
     with open(os.path.join(work, 'cpu.h'), 'w') as f:
         f.write('#pragma once\n#include <stdint.h>\ntypedef struct { uint32_t r[32]; } Cpu; extern Cpu cpu;\n'
                 'uint32_t rd8(uint32_t), rd32(uint32_t); void wr8(uint32_t, uint8_t), wr32(uint32_t, uint32_t);\n')
+    with open(os.path.join(work, 'mods.h'), 'w') as f:
+        f.write('#pragma once\nconst char *mods_translation(void);\nint mods_battle_portrait(void);\n')
     for name in (os.path.join(RUNTIME, 'menu_sheet.c'), os.path.join(RUNTIME, 'menu_sheet.h'), os.path.join(RUNTIME, 'stat_icons.c'), os.path.join(RUNTIME, 'battle_turn.c'), os.path.join(RUNTIME, 'battle_turn.h'), os.path.join(RUNTIME, 'battle_menu.c'), os.path.join(RUNTIME, 'battle_menu.h'), os.path.join(HERE, 'preview.c')):
         shutil.copy(name, work)
     program, picture = os.path.join(work, 'preview.exe'), os.path.join(work, 'sheet.ppm')

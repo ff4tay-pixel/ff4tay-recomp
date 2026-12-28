@@ -67,7 +67,7 @@ It plays the whole game, the DLC tales included, with sound and saving, and adds
 - **Optional mods** (on or off in the launcher or F1): an ATB rebalance, time stops while you choose (CTB), full EXP
   for everyone, Piercing Sight, Analyze, Bluff and Payback Wave work on bosses,
   Pressure and Illusions on all enemies, party setup with Minus and before Challenge Dungeons,
-  a minimap with the chest count, music in silent maps, and descriptions that say what Bands, commands and spells really do.
+  a minimap with the chest count, the portrait of who is choosing beside the battle commands, music in silent maps, and descriptions that say what Bands, commands and spells really do.
 - **Spanish and Portuguese (Brazil)** translations, downloaded when you choose the language
   ([ff4tay-translations](https://github.com/ff4tay-pixel/ff4tay-translations)).
 

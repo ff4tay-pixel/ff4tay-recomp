@@ -438,6 +438,12 @@ PATCHES[0x8008291C] = (
     SIDE_HAND + NINE + '\ncpu.r[5] = cpu.r[18] + cpu.r[0];\ncpu.r[7]', 'cpu.r[4] = battle_menu_hand(left);' + NINE + '\ncpu.r[5] = cpu.r[18] + cpu.r[0];\ncpu.r[7]', '',
     # The arrow back, at the left of the window and as low as the other.
     'cpu.r[6] = cpu.r[17] + (uint32_t)(-4);\ncpu.r[7] = cpu.r[18] + (uint32_t)(82);', 'cpu.r[6] = left - 4;\ncpu.r[7] = cpu.r[18] + (uint32_t)(136);', '')
+# The portrait of the one who is choosing, after the light. r0 to r12 are free there.
+BEFORE_NAMES = 'cpu.r[4] = rd32((cpu.r[15] + 16016));\ncpu.r[3] = 0x801c0000u;\ncpu.r[0] = rd32((cpu.r[13] + -32752));\ncpu.r[14] = cpu.r[17] + cpu.r[16];'
+PATCHES[0x8008291C] += (BEFORE_NAMES, '''cpu.r[1] -= 0x100, wr32(cpu.r[1], cpu.r[1] + 0x100);
+ for (uint32_t n = 0, call; (call = battle_menu_face(cpu.r[15], cpu.r[17], cpu.r[18], n)); n++) { if (call == 1) f_8007a05c(); else if (call == 2) f_800639b8(); else if (call == 3) f_800118b0(); else f_80068360(); }
+ cpu.r[1] += 0x100;
+''' + BEFORE_NAMES, 'uint32_t battle_menu_face(uint32_t, uint32_t, uint32_t, uint32_t); void f_8007a05c(void); void f_800639b8(void); void f_800118b0(void); void f_80068360(void);')
 SAVED = 'uint32_t battle_menu_saved(void);'
 PATCHES[0x80091328] = PATCHES.get(0x80091328, ()) + ('cpu.r[27] = rd32s((cpu.r[1] + 116));', 'cpu.r[27] = rd32s((cpu.r[1] + 116)) - battle_menu_saved();', SAVED)
 PATCHES[0x80090D20] += ('cpu.r[18] = cpu.r[3] + cpu.r[0];', 'cpu.r[18] = cpu.r[3] + cpu.r[0] - battle_menu_saved();', SAVED,  # The HP and the rest stay where they were.

@@ -5,7 +5,8 @@ First E = the question that erases a saved game; K = the effects of a Band (Cros
 C = the card of a tale in the title menu: the game's number of it in TALE, what it says in TEXT (Windows-1252), and NARROW for a 4:3 screen.
 Buttons: u d l r = directions, a = accept, b = back, W = the key W, 1 = F1, S = the controller's R (those three only
 count while a control waits for its new key or button). The bestiary has some of Ceodore's and Edward's enemies beaten, from ramdump/mem2.raw of ff4tay-disassembly.
-TRANSLATION=spanish or portuguese in the environment: the page of the effects in it.
+TRANSLATION=french, spanish or portuguese in the environment: the options in it, with the French names of the game, as ramdump has no
+translated ones. The page of the effects has no French.
 COLOR=822 in the environment: the Window Color of the game (red, green, blue, 0 to 8; 228 if not given).
 It prints what would be saved, the sounds and the state.
 Needs clang (MSYS2) and the letters and the hand dumped in build/textures_dump (WII_RECOMP_TEXTURES_DUMP).
@@ -51,8 +52,10 @@ for i in range(int.from_bytes(index[:4], 'little') if 'a' in keys or keys == 'C'
     if name.startswith(('ene/ene_', 'ply/btlply_', 'scenario/')):
         blocks[block] = blocks.get(block) or portraits.lz(res, block)
         open(os.path.join(work, name.replace('/', '_')), 'wb').write(blocks[block][start:start + size])
+catalog = os.path.join(work, 'catalog.txt')  # In the letters of the game, as mods.c makes them.
+open(catalog, 'w', encoding='cp1252', newline='\n').write(open(os.path.join(ROOT, 'mods', 'bands_catalog%s.txt' % ('.' + env['TRANSLATION'] if env.get('TRANSLATION') else '')), encoding='utf-8-sig').read())
 subprocess.run([program, os.path.join(dump, LETTERS), os.path.join(ROOT, 'textures', 'text', LETTERS), os.path.join(dump, HAND), keys, picture,
-                os.path.join(os.path.dirname(ROOT), 'ff4tay-disassembly', 'ramdump', 'mem2.raw'), work, os.path.join(ROOT, 'mods', 'bands_catalog.txt')], check=True, env=env)
+                os.path.join(os.path.dirname(ROOT), 'ff4tay-disassembly', 'ramdump', 'mem2.raw'), work, catalog], check=True, env=env)
 data = open(picture, 'rb').read()
 w, h = (int(x) for x in data.split(None, 4)[1:3])
 pixels = data[-w * h * 3:]

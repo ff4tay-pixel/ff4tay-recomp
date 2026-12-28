@@ -104,8 +104,10 @@ While playing, F1 (or pressing the left stick of a controller) opens the options
 up and down choose, left and right change, Enter (A) accepts, Backspace (B) closes. The game waits meanwhile.
 The mods can be switched there too, and the language: English, French, Spanish or Portuguese (Brazil; in progress). The texts of the last two are in mods\\spanish and mods\\portuguese. What says "Restart" changes when the game is restarted.
 
-Keys: arrows = move, Enter = A, Backspace = B, 1 = X, 2 = Y, X = L, C = R, Z = ZL, V = ZR,
-      "=" = +, "-" = -, H = HOME, F11 = full screen. Change them in F1, Controls, or in controllers.ini.
+Keys: arrows = move, Enter = accept, Backspace = cancel (hold it on the map to run), 1 = menu, 2 = change character,
+      X = flee (hold it in battle) and previous in the menus, C = next, "=" = pause a battle, "-" = auto battle, F11 = full screen.
+Controller: A = accept, B = cancel, X = menu, Y = change character, L = flee and previous, R = next, + = pause, - = auto battle.
+Change them in F1, Controls, or in controllers.ini.
 The options are kept in settings.ini.
 Minus erases a saved game in the lists of Save Game and Load Game, after asking.
 Saves: the "saves" folder. Copy it somewhere safe from time to time.

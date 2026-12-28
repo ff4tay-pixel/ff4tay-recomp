@@ -1,0 +1,391 @@
+# What each Band really does, for the list of Bands in the options (F1), in Portuguese: see bands_catalog.txt, which has the same
+# in English. The names in brackets stay in English, as they say which Band it is. Five lines at most, or six if the commands
+# of its members are short. Save the file and start the game again.
+
+[Holy Blade]
+Cecil: ataque sagrado a 175%.
+Rosa: magia sagrada a 88%, com seu Intelecto.
+Ambos fazem 1,5 vezes o dano aos mortos-vivos.
+
+[Vibra Edge]
+Biggs e Wedge: ataque a 75% cada um, em todos os inimigos.
+Nunca erra.
+
+[Cross Slash]
+Encapuzado: ataque a 163%. Nunca erra, dano completo em qualquer fila.
+Ceodore: ataque a 150%.
+
+[Machine Break]
+Cecil: ataque a 175%. Cid: ataque a 88%.
+Nunca erra. 1,5 vezes o dano às máquinas.
+
+[Lightning Brain Buster]
+Luca: ataque a 188%, de raio e projétil. Dano completo em qualquer fila.
+Rydia: magia de raio a 75%, com seu Intelecto.
+
+[Calca and Brina]
+Acontece uma destas coisas, ao acaso:
+20%: ambos golpeiam um inimigo a 188%, ignorando defesa e filas.
+20%: cura o grupo em 18% dos PV máximos, e ambos lançam Cura+.
+59%: ambos, Fogo+, Raio+ ou Gelo+ em todos, e golpe afim a 50%.
+2%: ambos dão todos os seus PV como dano a todos os inimigos, e caem.
+
+[Go! Calcabrina!]
+Luca: ataque a 175%. Dano completo em qualquer fila.
+Calca: magia a 125% com Intelecto, e lança Fogo+.
+Brina: magia a 125% com Espírito, e lança Raio+.
+A magia é de fogo e raio. Tudo em todos os inimigos.
+
+[Twin Wing Frenzy]
+Yang e Ursula: ataque a 138% cada um.
+Nunca erra. Dano completo em qualquer fila.
+
+[Five Star Crimson Palm]
+Yang: ataque a 75%. Ignora a defesa.
+Ursula: ataque a 113%. Nunca erra, ignora defesa e filas.
+Depois lança Lentidão 60% das vezes, e Morte 50%, cada um por si.
+
+[A Little Black Magic]
+Leonora lança um feitiço ao acaso em todos os inimigos.
+Elemento: fogo, gelo ou raio, com a mesma chance.
+Força: 30% um falho (Fogo?, Gelo? ou Raio?), 30% básico (Fogo), 30% mais forte (Fogo+), 10% o melhor (Fogo++).
+
+[Particle Bomb]
+Palom lança Clarão B, com seu Intelecto.
+Leonora lança Clarão F, com seu Espírito.
+Dano sem elemento.
+
+[Blazing Moon Ring]
+Edge: magia de fogo a 125%, com seu Intelecto.
+Gekkou: ataque a 150%, de fogo e projétil. Dano completo em qualquer fila.
+
+[Frozen Moon Dance]
+Izayoi: magia de gelo a 138%, com seu Intelecto.
+Edge: ataque de gelo a 144%. Dano completo em qualquer fila.
+
+[Gale Twin Break]
+Edge, e depois Zangetsu, golpeiam duas vezes cada um:
+Primeiro, um inimigo ao acaso a 81%. Dano completo em qualquer fila.
+Depois, todos os inimigos a 13%.
+
+[Wild Moon]
+Edge e Tsukinowa: ataque a 69% cada um, em todos os inimigos.
+Dano completo em qualquer fila.
+
+[Phantom Lightflies]
+Gekkou e Izayoi curam todo o grupo, cada um, em 25% dos PV que eles mesmos perderam. Quanto mais feridos, mais curam.
+Tira Fúria, Veneno e Paralisia.
+
+[Gale Rush]
+Tsukinowa lança Pressa menor em todo o grupo: metade do efeito de Pressa.
+
+[Wheel of Elements]
+Os quatro fazem o mesmo a todos os inimigos:
+Magia a 138%, com seu Intelecto. É de fogo, gelo, raio e projétil ao mesmo tempo: basta ser fraco a um.
+Mais um dano igual a 10% dos PV que lhes restam.
+
+[Ultimate Art: Advent of Phoenix]
+Os cinco fazem o mesmo a todos os inimigos:
+Magia de fogo a 125%, com seu Intelecto.
+Mais um dano igual aos PV que perderam: quanto mais feridos, mais forte.
+Até 99.999.
+
+[Feast of the Land]
+Cura todo o grupo em 22,5 vezes o nível do Edward.
+Tira todos os estados, menos KO, Pedra e Pedra gradual.
+
+[Twincast #20]
+Uma destas coisas em todos os inimigos, ao acaso:
+50%: Explosão ígnea. 50%: Cometa.
+Quem começa o Combo o lança, com seu próprio Intelecto.
+
+[Cross Slash Prime]
+Kain: ataque a 175%. Ceodore: ataque a 163%.
+Nunca erra. Dano completo em qualquer fila.
+
+[X Chaser]
+Rosa: ataque de projétil a 200%. Nunca erra, ignora defesa e filas. 75% das vezes lança também Morte.
+Cid: ataque a 50%.
+
+[Saint Dive]
+Kain: ataque sagrado a 125%. Nunca erra. Dano completo em qualquer fila.
+Rosa: magia sagrada a 100%, com seu Espírito.
+Ambos em todos os inimigos, 1,5 vezes o dano aos mortos-vivos.
+
+[Divine Heal]
+Cura todo o grupo. Depende da lua:
+Nova: Cura+, Cura++ e Esuna.
+Crescente: Cura++ três vezes.
+Cheia: Cura++ duas vezes, e Escudo duas vezes.
+Minguante: Cura++ duas vezes, e Proteção duas vezes.
+
+[Rocket Launcher]
+Ceodore: ataque de fogo a 175%. Dano completo em qualquer fila.
+Cid: ataque a 75%.
+
+[Double Black Magic]
+Ambos lançam o mesmo feitiço em todos os inimigos, ao acaso:
+30%: Fogo++. 30%: Raio++. 30%: Gelo++.
+10%: Meteoro.
+
+[Broken Heart]
+Edge: ataque a 175%. Rydia: ataque a 75%.
+Ambos em todos os inimigos. Dano completo em qualquer fila.
+
+[Flare Tornado]
+Rydia, Luca e Edge lançam Fogo++ cada um em todos os inimigos, com seu próprio Intelecto.
+
+[Inferno]
+Rydia e Edge lançam Inferno cada um em todos os inimigos, com seu próprio Intelecto. É de fogo, e cada inimigo recebe o dano inteiro.
+
+[Thunder Wave]
+Ceodore: ataque a 100%. Dano completo em qualquer fila.
+Rydia: magia de raio a 75%, com seu Intelecto.
+Ambos em todos os inimigos, e nunca erram.
+
+[Double Tomahawk]
+Cid: ataque a 163%. Nunca erra. Dano completo em qualquer fila.
+Luca: ataque a 150%.
+
+[Frost Wave]
+Leonora lança Gelo++, mais magia de gelo a 44%.
+Izayoi usa Geada, mais magia de gelo a 50%.
+Tudo em todos os inimigos, com seu Intelecto.
+
+[Mecha-kite]
+Zangetsu: ataque de projétil a 163%. Nunca erra.
+Luca: ataque a 81%.
+Ambos em todos os inimigos. Dano completo em qualquer fila.
+
+[Delta Evolution]
+Ceodore: ataque a 175%.
+Luca e Ursula: ataque a 125% cada um.
+Dano completo em qualquer fila.
+
+[Pure White Magic]
+Cura todo o grupo: Cura+++ da Rosa, e Cura++ da Porom e da Leonora.
+Depois Porom lança Esuna, Imagem, Proteção, Escudo, Pressa e Levitar em todos.
+
+[Vibra Plus]
+Cecil e Ceodore golpeiam 9 vezes cada um. A cada vez, ambos golpeiam o mesmo inimigo, ao acaso.
+Os 8 primeiros são a 25%, e o último a 75%.
+Nunca erra.
+
+[Twin Rush]
+Ceodore: ataque a 163%. Nunca erra. Dano completo em qualquer fila.
+Ursula: ataque a 150%.
+
+[Thunderstorm]
+Rydia lança Raio+ e Palom lança Gelo+ em um inimigo ao acaso, mais magia a 6% cada um que nunca erra.
+Pode continuar, com outro inimigo a cada vez, até 4 vezes:
+65% de haver uma segunda, depois 40% uma terceira e 20% uma quarta.
+
+[Call Me Queen]
+Rydia, Leonora, Harley e Izayoi: ataque a 100% cada um.
+Nunca erra. Dano completo em qualquer fila.
+Depois Izayoi lança Porco, que só falha se o inimigo resistir.
+
+[Sword and Fist]
+Cecil e Yang: ataque a 175% cada um.
+Ceodore e Ursula: ataque a 138% cada um.
+Nunca erra. Dano completo em qualquer fila. Até 99.999.
+
+[Mystic Waltz]
+Uma destas coisas em todos os inimigos, ao acaso:
+50%: Calca lança Confusão. Podem seguir Imobilizar, Silêncio, Fúria e Sono, com 50% cada um.
+50%: cada um dos três faz um dano igual aos PV que lhe restam, mais um ataque a 50%.
+
+[Sky Grinder]
+Cecil e Kain: ataque a 163% cada um.
+Nunca erra. Dano completo em qualquer fila. Até 99.999.
+
+[Double Pressure]
+Cecil lança Lentidão em todos os inimigos. Só falha se eles resistirem.
+30% das vezes lança também Imobilizar.
+
+[Ultima Spark]
+Cecil lança Clarão F duas vezes, mais magia a 100%. Com seu Espírito.
+Golbez lança Clarão, mais magia a 100%. Com seu Intelecto.
+Tudo em todos os inimigos, sem elemento. Até 99.999.
+
+[Blizzara Storm]
+Palom e Tsukinowa lançam Gelo+ cada um, mais magia de gelo a 75%.
+Tudo em todos os inimigos, com seu Intelecto.
+
+[Iron Flash]
+Cecil: ataque a 125%. Dano completo em qualquer fila.
+Rydia: magia a 63%, com seu Intelecto, sem elemento. 40% das vezes lança também Morte.
+Tudo em todos os inimigos.
+
+[Mirage Dive]
+Kain: ataque de projétil a 188%. Nunca erra. Dano completo em qualquer fila.
+Edge: ataque a 163%. Nunca erra, ignora defesa e filas.
+Depois Edge recebe Imagem.
+
+[Holy Burst]
+Rosa lança Sagrado, com seu Espírito.
+Rydia lança Clarão, com seu Intelecto.
+Ambos em todos os inimigos.
+
+[Holy Ray]
+Rosa e Porom lançam Sagrado cada um em todos os inimigos, com seu próprio Espírito.
+
+[Flame Zapper]
+Cecil: ataque de fogo a 175%.
+Palom: magia de fogo a 88%, com seu Intelecto.
+Ambos fazem 1,5 vezes o dano aos mortos-vivos.
+
+[Aiming Trust]
+Kain e Cid: ataque a 125% cada um.
+Nunca erra. Dano completo em qualquer fila.
+Depois Cid sempre lança Morte, que pode falhar.
+
+[Final Calcabrina]
+Luca e Cid: ataque a 175% cada um. Dano completo em qualquer fila.
+Calca: magia a 125% com Intelecto, e lança Fogo+.
+Brina: magia a 125% com Espírito, e lança Raio+.
+A magia é de fogo e raio. Tudo em todos os inimigos.
+
+[Wild Whip]
+Rydia, Harley e Izayoi: ataque a 138% cada um.
+Nunca erra. Dano completo em qualquer fila.
+
+[Holy Cross]
+Cecil e Ceodore: ataque sagrado a 125% cada um.
+Rosa: magia sagrada a 88%, com seu Espírito.
+Tudo em todos os inimigos, 1,5 vezes o dano aos mortos-vivos.
+
+[Effect Form]
+Rosa lança Cura+++, Proteção, Escudo e Pressa nos três que participam: Cecil, Rosa e Kain.
+
+[Palom in the Sky]
+Palom e Leonora lançam Raio++ cada um, com seu Intelecto.
+Luca: ataque a 150%. Nunca erra. Dano completo em qualquer fila.
+Tudo em todos os inimigos. Depois Palom lança Cura+++ em si mesmo.
+
+[Makeshift Cannon]
+Ceodore, Ursula e Luca: ataque a 175% cada um. Dano completo em qualquer fila.
+Palom: magia a 88%, com seu Intelecto.
+Porom: magia a 88%, com seu Espírito.
+Tudo em todos os inimigos, e nunca erra. Até 99.999.
+
+[Final Fantasy]
+Cecil, Kain e Edge: ataque a 150% cada um. Nunca erra, ignora defesa e filas.
+Rydia lança Clarão no inimigo.
+Rosa lança Cura++, Proteção e Escudo em todo o grupo.
+Até 99.999.
+
+[Ice Crush]
+Palom e Leonora lançam Gelo++ cada um, com seu Intelecto.
+Luca: ataque a 150%. Nunca erra. Dano completo em qualquer fila.
+Tudo em todos os inimigos.
+50% das vezes, Palom perde metade dos PV que lhe restam.
+
+[Oboro Strike]
+Edge e Yang: ataque a 150% cada um.
+Nunca erra, ignora defesa e filas.
+
+[Twincast #61]
+Uma destas coisas em todos os inimigos, ao acaso, 25% cada uma:
+Ambos lançam Fogo++.
+Ambos lançam Raio++.
+Ambos lançam Gelo++.
+Palom lança Clarão, e Porom lança Sagrado.
+
+[Infinity]
+Rosa, Porom e Leonora lançam Sagrado cada um, com seu Espírito.
+Rydia e Palom lançam Clarão cada um, com seu Intelecto.
+Tudo em todos os inimigos. Até 99.999.
+
+[Tri-disaster]
+Rydia lança Raio++, Palom lança Gelo++ e Leonora lança Fogo++.
+Tudo em todos os inimigos, com seu próprio Intelecto.
+
+[Mirage Song]
+Rydia lança Imagem em todo o grupo.
+
+[Sprite Bred]
+Porom e Leonora lançam Sagrado cada um no mesmo inimigo, com seu próprio Espírito.
+
+[Kings' Quad]
+Cecil e Yang: ataque a 163% cada um. Dano completo em qualquer fila.
+Edge: ataque a 150%. Ignora a defesa.
+Edward: um dano igual a 50% dos PV que lhe restam. Depois cura todo o grupo em 25% desse dano.
+Até 99.999.
+
+[Explosive Kick]
+Yang: ataque a 175%. Nunca erra. Dano completo em qualquer fila.
+Gekkou: magia de fogo a 88%, com seu Intelecto. 1,5 vezes o dano aos mortos-vivos.
+Ambos em todos os inimigos.
+
+[Trinity Crusade]
+Cecil e Kain: ataque a 150% cada um. Nunca erra, ignora defesa e filas.
+Rosa lança Sagrado, com seu Espírito.
+Até 99.999.
+
+[Break Breaker]
+Cecil: ataque a 75%. Dano completo em qualquer fila.
+Palom: magia a 100%, com seu Intelecto.
+Porom: magia a 100%, com seu Espírito.
+Tudo em todos os inimigos, e nunca erra. Depois Porom tenta Pedra 3 vezes, com 50% de lançá-lo a cada vez em um inimigo ao acaso.
+
+[Spiral Blow]
+Kain e Golbez: ataque a 163% cada um.
+Nunca erra. Dano completo em qualquer fila.
+
+[Twin Drive]
+Cecil e Yang: ataque a 144% cada um.
+Nunca erra. Dano completo em qualquer fila.
+
+[Sylph Protection]
+Yang recebe Cura++ duas vezes, Pressa, Proteção e Escudo.
+Usam o Espírito dele, não o da Rydia.
+
+[Sword Dance]
+Cecil: ataque a 150%. Nunca erra. Dano completo em qualquer fila.
+Edward: magia a 150%, com seu Espírito, sem elemento.
+
+[Fist Dance]
+Yang: ataque a 150%. Nunca erra. Dano completo em qualquer fila.
+Edward: magia a 150%, com seu Espírito, sem elemento.
+
+[Healing Wind]
+Porom lança Cura+++ duas vezes, e depois Esuna, em todo o grupo.
+
+[Advanced Blade]
+Cecil: ataque a 188%. Ceodore: ataque a 175%.
+Ambos nunca erram. Dano completo em qualquer fila.
+Golbez: magia a 150%, com seu Intelecto, sem elemento.
+Até 99.999.
+
+[Rapid Fire]
+Ceodore e Tsukinowa: ataque a 138% cada um. Nunca erra. Dano completo em qualquer fila.
+Palom: magia de fogo a 150%, com seu Intelecto.
+
+[Petal Whirlwind]
+Porom lança Sagrado a 75% do seu dano, com seu Espírito.
+Ursula: ataque a 125%. Nunca erra, ignora defesa e filas.
+Leonora lança Clarão a 75% do seu dano, com seu Intelecto.
+Luca não faz dano, mas tem de participar. Até 99.999.
+
+[Vibra Prime]
+Cecil, Kain, Cid e Ceodore: ataque a 138% cada um.
+Rosa: ataque a 88%. Ignora a defesa.
+Tudo em todos os inimigos. Nunca erra. Dano completo em qualquer fila.
+Até 99.999.
+
+[Temptation]
+Rosa, Rydia, Izayoi e Harley fazem o mesmo:
+Magia a 75%, com seu Intelecto, sem elemento.
+Mais um dano igual a 20% dos PV que lhes restam.
+Depois Harley lança Confusão, que só falha se o inimigo resistir.
+
+[Weapon In Progress]
+Uma destas coisas, ao acaso:
+50%: em todos os inimigos, 1000 de dano, um ataque a 88% do Cid e outro da Luca, e 35% dos PV que restam a Edward e Harley.
+50%: cura o grupo em 200 PV, mais 50% dos PV que restam a Edward e Harley.
+
+[Double Jump]
+Kain: ataque de projétil a 188%.
+Ceodore: ataque de projétil a 175%.
+Nunca erra, ignora defesa e filas. Até 99.999.

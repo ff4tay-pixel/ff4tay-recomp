@@ -264,10 +264,10 @@ index 3c5e6c9..6b6afcb 100644
  // it was full, how often the DMA's clock let time go, and the least and most it held
 diff --git a/recomp/runtime/band_list.c b/recomp/runtime/band_list.c
 new file mode 100644
-index 0000000..2af9a9a
+index 0000000..b671874
 --- /dev/null
 +++ b/recomp/runtime/band_list.c
-@@ -0,0 +1,169 @@
+@@ -0,0 +1,178 @@
 +// The list of Bands: see band_list.h. Those learned are kept in bands_learned.txt, beside the options' file, a line for each:
 +// its number and its name. It's apart from the saved games, and the same for all of them.
 +#include <pthread.h>
@@ -278,8 +278,8 @@ index 0000000..2af9a9a
 +#include "band_list.h"
 +#include "mods.h"
 +
-+enum { MOST_BANDS = 128, RECORD_BYTES = 0x274, MP = 0xc1, CHARGE = 0xc2, FLAGS = 0xc3, TARGETS = 0xc4, MEMBERS = 0xc5, WHO = 0xc6, COMMAND = 0xcb, NAME = 0xf4, TEXT = 0x134 };
-+enum { COMMAND_BYTES = 0x224, COMMAND_LETTERS = 0xc2, CHARACTERS_FROM = 200 };
++enum { MOST_BANDS = 128, RECORD_BYTES = 0x274, MP = 0xc1, CHARGE = 0xc2, FLAGS = 0xc3, TARGETS = 0xc4, MEMBERS = 0xc5, WHO = 0xc6, COMMAND = 0xcb, NAME = 0xf4, TEXT = 0x134, NAME_FRENCH = 0x1b4, TEXT_FRENCH = 0x1f4 };
++enum { COMMAND_BYTES = 0x224, COMMAND_LETTERS = 0xc2, COMMAND_FRENCH = 0x172, CHARACTERS_FROM = 200 };
 +static const uint8_t never_learned[] = {45, 50};  // Blizzara Storm and Flame Zapper: no one gets them without the mod hidden_bands.
 +
 +// By the number of the character: the name, the sheet of poses (ply/btlply_<n>) and the colors.
@@ -291,6 +291,7 @@ index 0000000..2af9a9a
 +
 +static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 +static Band bands[MOST_BANDS];
++static char called[MOST_BANDS][BAND_NAME];  // Their English names, for the files.
 +static int band_count, was_read;
 +static uint8_t known[MOST_BANDS];
 +
@@ -323,7 +324,7 @@ index 0000000..2af9a9a
 +  FILE *file = fopen(apart, "w");
 +  if (!file) { fprintf(stderr, "band list: can't write %s\n", apart); return; }
 +  fprintf(file, "# The Bands your characters have learned, for the list in the options (F1): number and name.\n");
-+  for (int i = 0; i < MOST_BANDS; i++) if (known[i]) fprintf(file, "%d %s\n", i, i < band_count ? bands[i].name : "");
++  for (int i = 0; i < MOST_BANDS; i++) if (known[i]) fprintf(file, "%d %s\n", i, i < band_count ? called[i] : "");
 +  if (fclose(file)) { fprintf(stderr, "band list: can't write %s\n", apart); return; }
 +  remove(path);
 +  if (rename(apart, path)) fprintf(stderr, "band list: can't write %s\n", path);
@@ -339,6 +340,13 @@ index 0000000..2af9a9a
 +  out[used] = 0;
 +}
 +
++// The French one in any language but English, as the translations go there too.
++static void in_language(uint32_t (*byte)(uint32_t), uint32_t english, uint32_t french, int size, char *out) {
++  *out = 0;
++  if (mods_words() != WORDS_ENGLISH) letters(byte, french, size, out);
++  if (!*out) letters(byte, english, size, out);
++}
++
 +void band_list_load(uint32_t from, uint32_t count, uint32_t commands, uint32_t command_count, uint32_t (*byte)(uint32_t)) {
 +  if (!from || !commands || count > MOST_BANDS) return;
 +  pthread_mutex_lock(&lock);
@@ -348,8 +356,9 @@ index 0000000..2af9a9a
 +    uint32_t at = from + i * RECORD_BYTES;
 +    Band *band = &bands[i];
 +    memset(band, 0, sizeof *band);
-+    letters(byte, at + NAME, BAND_NAME, band->name);
-+    letters(byte, at + TEXT, BAND_TEXT, band->text);
++    letters(byte, at + NAME, BAND_NAME, called[i]);
++    in_language(byte, at + NAME, at + NAME_FRENCH, BAND_NAME, band->name);
++    in_language(byte, at + TEXT, at + TEXT_FRENCH, BAND_TEXT, band->text);
 +    band->mp = (int)(byte(at + MP) & 0xff), band->charge = (int)(byte(at + CHARGE) & 0xff), band->flags = (int)(byte(at + FLAGS) & 0xff), band->targets = (int)(byte(at + TARGETS) & 0xff);
 +    band->members = (int)(byte(at + MEMBERS) & 0xff);
 +    if (band->members > BAND_MEMBERS) band->members = BAND_MEMBERS;
@@ -359,7 +368,7 @@ index 0000000..2af9a9a
 +      band->member[m].name = named ? characters[who].name : "?";
 +      band->member[m].picture = named ? CHARACTERS_FROM + characters[who].picture : -1;
 +      band->member[m].palette = named ? characters[who].palette : 0;
-+      if (command < command_count) letters(byte, commands + command * COMMAND_BYTES + COMMAND_LETTERS, BAND_COMMAND, band->member[m].command);
++      if (command < command_count) in_language(byte, commands + command * COMMAND_BYTES + COMMAND_LETTERS, commands + command * COMMAND_BYTES + COMMAND_FRENCH, BAND_COMMAND, band->member[m].command);
 +    }
 +  }
 +  pthread_mutex_unlock(&lock);
@@ -368,7 +377,7 @@ index 0000000..2af9a9a
 +void band_list_effect(const char *name, int number, const char *effect) {
 +  pthread_mutex_lock(&lock);
 +  for (int i = 0; i < band_count; i++) {
-+    if (strcmp(bands[i].name, name) || (number >= 0 && number != i)) continue;
++    if (strcmp(called[i], name) || (number >= 0 && number != i)) continue;
 +    snprintf(bands[i].effect, BAND_EFFECT, "%s", effect);
 +  }
 +  pthread_mutex_unlock(&lock);
@@ -580,10 +589,10 @@ index 0000000..bcd8f92
 +uint32_t battle_turn_call(uint32_t battle, uint32_t who, uint32_t left, uint32_t right, uint32_t y, uint32_t n);
 diff --git a/recomp/runtime/bestiary.c b/recomp/runtime/bestiary.c
 new file mode 100644
-index 0000000..df9f7a3
+index 0000000..28ae567
 --- /dev/null
 +++ b/recomp/runtime/bestiary.c
-@@ -0,0 +1,365 @@
+@@ -0,0 +1,375 @@
 +// The bestiary: see bestiary.h. What's been beaten is kept in bestiary.txt, beside the options' file, a line for each
 +// enemy: the tale, the enemy's number and how many times. It's apart from the saved games, and the same for all of them.
 +#include <pthread.h>
@@ -593,9 +602,10 @@ index 0000000..df9f7a3
 +
 +#include "bestiary.h"
 +#include "bestiary_lists.h"
++#include "mods.h"
 +
 +enum { TALES = sizeof of_tale / sizeof *of_tale, MOST_ENEMIES = 1024, ITEMS = 512, NO_TALE = -1 };
-+enum { ENEMY_BYTES = 0xa4, ITEM_BYTES = 0x350, ITEM_NAME = 0xf0, ENEMY_NAME = 0x62, NAME_BYTES = 0x20 };
++enum { ENEMY_BYTES = 0xa4, ITEM_BYTES = 0x350, ITEM_NAME = 0xf0, ITEM_NAME_FRENCH = 0x220, ENEMY_NAME = 0x62, ENEMY_NAME_FRENCH = 0x82, NAME_BYTES = 0x20 };
 +static const char *const words[TALES] = {"ceodore", "rydia", "yang", "palom", "edge", "porom", "edward", "kain", "lunarians", "crystals1", "crystals2", "crystals3", "crystals4"};
 +static const char *const names[TALES] = {"Ceodore's Tale", "Rydia's Tale", "Yang's Tale", "Palom's Tale", "Edge's Tale", "Porom's Tale", "Edward's Tale", "Kain's Tale",
 +                                         "The Lunarians' Tale", "The Crystals, Part 1", "The Crystals, Part 2", "The Crystals, Part 3", "The Crystals, Part 4"};
@@ -647,12 +657,13 @@ index 0000000..df9f7a3
 +  if (rename(apart, path)) fprintf(stderr, "bestiary: can't write %s\n", path);
 +}
 +
++static char called[MOST_ENEMIES][BESTIARY_NAME];  // Their English names, which say who goes in the same row in any language.
 +static void add(Tale *tale, int enemy) {
 +  int *listed = tale->listed, *row_start = tale->row_start, row_count = tale->row_count;
 +  if (enemy < 0 || enemy >= enemy_count || !enemies[enemy].name[0]) return;
 +  for (int i = 0; i < tale->listed_count; i++) if (listed[i] == enemy) return;
 +  int row = 0;
-+  while (row < row_count && strcmp(enemies[listed[row_start[row]]].name, enemies[enemy].name)) row++;
++  while (row < row_count && strcmp(called[listed[row_start[row]]], called[enemy])) row++;
 +  int at = row < row_count ? row_start[row + 1] : tale->listed_count;
 +  memmove(&listed[at + 1], &listed[at], (size_t)(tale->listed_count - at) * sizeof *listed);
 +  listed[at] = enemy, tale->listed_count++;
@@ -677,6 +688,13 @@ index 0000000..df9f7a3
 +  out[used] = 0;
 +}
 +
++// The French name in any language but English, as the translations go there too.
++static void name_of(uint32_t (*byte)(uint32_t), uint32_t record, uint32_t english, uint32_t french, char *out) {
++  *out = 0;
++  if (mods_words() != WORDS_ENGLISH) letters(byte, record + french, NAME_BYTES, out);
++  if (!*out) letters(byte, record + english, NAME_BYTES, out);
++}
++
 +static void name_item(char *out, int item) { snprintf(out, BESTIARY_NAME, "%s", item > 0 && item < ITEMS ? items_named[item] : ""); }
 +
 +// Edward's Tale has a table of its own, shorter, so the one kept is the other: the game reads it as it starts. What changes in
@@ -687,11 +705,12 @@ index 0000000..df9f7a3
 +  playing = new_tale < TALES ? (int)new_tale : NO_TALE;
 +  if (from && items && count <= MOST_ENEMIES && (int)count > enemy_count) {
 +    enemy_count = (int)count;
-+    for (int i = 1; i < ITEMS; i++) letters(byte, items + (uint32_t)i * ITEM_BYTES + ITEM_NAME, NAME_BYTES, items_named[i]);
++    for (int i = 1; i < ITEMS; i++) name_of(byte, items + (uint32_t)i * ITEM_BYTES, ITEM_NAME, ITEM_NAME_FRENCH, items_named[i]);
 +    for (int i = 0; i < enemy_count; i++) {
 +      uint32_t at = from + (uint32_t)i * ENEMY_BYTES;
 +      BestiaryEnemy *enemy = &enemies[i];
-+      letters(byte, at + ENEMY_NAME, NAME_BYTES, enemy->name);
++      letters(byte, at + ENEMY_NAME, NAME_BYTES, called[i]);
++      name_of(byte, at, ENEMY_NAME, ENEMY_NAME_FRENCH, enemy->name);
 +      enemy->level = number(byte, at + 0x20, 1), enemy->hp = number(byte, at + 0x24, 4), enemy->exp = number(byte, at + 0x28, 4), enemy->gil = number(byte, at + 0x2c, 4);
 +      enemy->hits = number(byte, at + 0x30, 2), enemy->attack = number(byte, at + 0x32, 2), enemy->defense = number(byte, at + 0x38, 2), enemy->magic_defense = number(byte, at + 0x3e, 2);
 +      enemy->slowest = number(byte, at + 0x42, 2), enemy->fastest = number(byte, at + 0x44, 2), enemy->magic = number(byte, at + 0x46, 2);
@@ -1116,10 +1135,10 @@ index bec2770..28d53be 100644
  
  // A hot reset, which starts the whole Wii again: the Wii Menu on a console, or the same
 diff --git a/recomp/runtime/controllers.c b/recomp/runtime/controllers.c
-index 02e4434..b64f8da 100644
+index 02e4434..2cf3218 100644
 --- a/recomp/runtime/controllers.c
 +++ b/recomp/runtime/controllers.c
-@@ -7,6 +7,8 @@
+@@ -7,13 +7,15 @@
  #include <string.h>
  
  #include "controllers.h"
@@ -1128,31 +1147,49 @@ index 02e4434..b64f8da 100644
  #include "settings_file.h"
  
  enum { KEYS_PER_CONTROL = 4, LIST_MOST = 8 };
-@@ -43,6 +45,15 @@ static const char *default_keys[KEY_CONTROLS] = {
+ 
+ static const char *control_names[KEY_CONTROLS] = {
+   "up", "down", "left", "right", "a", "b", "one", "two", "plus", "minus", "home",
+-  "l", "r", "zl", "zr", "c", "z",
++  "l", "r", "zl", "zr", "flee", "c", "z",
+   "stick_up", "stick_down", "stick_left", "stick_right",
+   "shake", "next_attachment", "motionplus", "board", "lean_left", "lean_right", "lean_forward", "lean_back",
+ };
+@@ -38,11 +40,22 @@ static const char *pad_buttons[] = {
+ 
+ static const char *default_keys[KEY_CONTROLS] = {
+   "up", "down", "left", "right", "enter", "backspace", "1", "2", "equal", "minus", "h",
+-  "x", "c", "z", "v", "c", "z",
++  "x", "c", "z", "v", "x", "c", "z",
+   "up", "down", "left", "right",
    "q", "f2", "f3", "space", "a", "d", "w", "s",
  };
  
-+// What each of the game's buttons is on a host controller, and in input.h.
++// What each of the game's buttons is on a host controller, and in input.h. A, B, X and Y are here where an Xbox controller has
++// those letters; on one of Nintendo's, controllers_pad_letters puts them at its own.
 +static const uint32_t default_pad[REMAPPED_CONTROLS] = {
-+  PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_A, PAD_B, PAD_X, PAD_Y, PAD_PLUS, PAD_MINUS, PAD_HOME, PAD_L, PAD_R, PAD_ZL, PAD_ZR,
++  PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_B, PAD_A, PAD_Y, PAD_X, PAD_PLUS, PAD_MINUS, PAD_HOME, PAD_L, PAD_R, PAD_ZL, PAD_ZR,
++  PAD_L,
 +};
 +static const uint32_t wii_buttons[REMAPPED_CONTROLS] = {
 +  BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT, BUTTON_A, BUTTON_B, BUTTON_ONE, BUTTON_TWO, BUTTON_PLUS, BUTTON_MINUS, BUTTON_HOME,
-+  BUTTON_CLASSIC_L, BUTTON_CLASSIC_R, BUTTON_CLASSIC_ZL, BUTTON_CLASSIC_ZR,
++  BUTTON_PREVIOUS, BUTTON_NEXT, BUTTON_CLASSIC_ZL, BUTTON_CLASSIC_ZR, BUTTON_FLEE,
 +};
 +
  static struct {
    int ready;  // Defaults set, at least.
    PlayerSettings players[PLAYERS];
-@@ -50,6 +61,7 @@ static struct {
+@@ -50,6 +63,9 @@ static struct {
    char remote_mode[16];
    int keys[KEY_CONTROLS][KEYS_PER_CONTROL];
    int key_counts[KEY_CONTROLS];
 +  uint32_t pad[REMAPPED_CONTROLS];
++  int keys_have_flee, pad_chosen;  // Whether the file, or the player, says so.
++  int pad_said[REMAPPED_CONTROLS];
  } settings;
  
  const char *controllers_control_name(KeyControl control) { return control >= 0 && control < KEY_CONTROLS ? control_names[control] : "?"; }
-@@ -107,6 +119,7 @@ static void set_defaults(void) {
+@@ -107,6 +123,7 @@ static void set_defaults(void) {
      char why[128];
      bind_keys((KeyControl)c, default_keys[c], why, sizeof why);
    }
@@ -1160,17 +1197,22 @@ index 02e4434..b64f8da 100644
  }
  
  static int one_of(const char *value, const char *const *names, size_t count) {
-@@ -221,7 +234,16 @@ static int on_key(void *context, const char *section, const char *key, const cha
+@@ -219,9 +236,21 @@ static int on_key(void *context, const char *section, const char *key, const cha
+       snprintf(why, why_bytes, "%s isn't a control: they're listed in the file the console writes", key);
+       return 0;
      }
++    if (control == KEY_FLEE) settings.keys_have_flee = 1;
      return bind_keys((KeyControl)control, value, why, why_bytes);
    }
 -  snprintf(why, why_bytes, "the sections are [remotes], [player1] to [player%d], [board] and [keys]", PLAYERS);
 +  if (!strcmp(section, "pad")) {
 +    int control = one_of(key, control_names, REMAPPED_CONTROLS), button = one_of(value, pad_buttons, sizeof pad_buttons / sizeof *pad_buttons);
 +    if (control < 0 || (button < 0 && strcmp(value, "none"))) {
-+      snprintf(why, why_bytes, "[pad] has up, down, left, right, a, b, one, two, plus, minus, home, l, r, zl and zr, each with one of the buttons recenter can have, or none");
++      snprintf(why, why_bytes, "[pad] has up, down, left, right, a, b, one, two, plus, minus, home, l, r, zl, zr and flee, each with one of the buttons recenter can have, or none");
 +      return 0;
 +    }
++    settings.pad_chosen = 1;
++    settings.pad_said[control] = 1;
 +    settings.pad[control] = button < 0 ? 0 : 1u << button;  // The names are in the order of their bits.
 +    return 1;
 +  }
@@ -1178,7 +1220,20 @@ index 02e4434..b64f8da 100644
    return 0;
  }
  
-@@ -245,6 +267,11 @@ int controllers_load_text(const char *text, char *error, size_t error_bytes) {
+@@ -241,10 +270,24 @@ static int check(char *error, size_t error_bytes) {
+ int controllers_load_text(const char *text, char *error, size_t error_bytes) {
+   set_defaults();
+   int line = settings_parse(text, on_key, 0, error, error_bytes);
++  // In a file from before "flee", it is where l is.
++  if (!settings.keys_have_flee) {
++    memcpy(settings.keys[KEY_FLEE], settings.keys[KEY_L], sizeof settings.keys[KEY_L]);
++    settings.key_counts[KEY_FLEE] = settings.key_counts[KEY_L];
++  }
++  // One with some of the buttons, but not all: the rest are by their place, as they were then.
++  static const uint32_t places[] = {PAD_A, PAD_B, PAD_X, PAD_Y};
++  if (settings.pad_chosen) for (int c = KEY_A; c <= KEY_TWO; c++) if (!settings.pad_said[c]) settings.pad[c] = places[c - KEY_A];
++  if (!settings.pad_said[KEY_FLEE]) settings.pad[KEY_FLEE] = settings.pad[KEY_L];
+   if (!line && !check(error, error_bytes)) return -1;  // A mistake across lines, not in one.
    return line;
  }
  
@@ -1190,18 +1245,21 @@ index 02e4434..b64f8da 100644
  const char *controllers_default_text(void) {
    static char text[8192];
    size_t at = 0;
-@@ -282,6 +309,10 @@ const char *controllers_default_text(void) {
+@@ -282,6 +325,13 @@ const char *controllers_default_text(void) {
        "# f1 to f12, up, down, left, right, enter, backspace, space, tab, escape, minus, equal,\n"
        "# left_shift and so on, or none. Up to %d keys each, with commas.\n", KEYS_PER_CONTROL);
    for (int c = 0; c < KEY_CONTROLS; c++) PUT("# %s = %s\n", control_names[c], default_keys[c]);
 +  PUT("\n[pad]\n"
 +      "# The same for a controller that stands in for a Classic Controller, whose x and y are one\n"
-+      "# and two here. Its buttons are named as recenter's, by where they sit on a Nintendo controller.\n");
++      "# and two here. Its buttons are named as recenter's, by where they sit on a Nintendo controller.\n"
++      "# With nothing chosen here, a, b, one and two are the controller's own A, B, X and Y;\n"
++      "# with only some, the rest are by their place.\n"
++      "# flee counts only in battles, and l and r only outside them, so it can share theirs.\n");
 +  for (int c = 0; c < REMAPPED_CONTROLS; c++) PUT("# %s = %s\n", control_names[c], pad_name(default_pad[c]));
  #undef PUT
    return text;
  }
-@@ -325,6 +356,78 @@ int controllers_controls_for(int key, KeyControl controls[], int most) {
+@@ -325,6 +375,120 @@ int controllers_controls_for(int key, KeyControl controls[], int most) {
    return count;
  }
  
@@ -1221,6 +1279,11 @@ index 02e4434..b64f8da 100644
 +  return 0;
 +}
 +
++// L and R, and those that do nothing in this game and aren't in the options.
++static int shares_with_flee(KeyControl control) {
++  return control == KEY_L || control == KEY_R || control == KEY_ZL || control == KEY_ZR || control == KEY_HOME || control == KEY_FLEE;
++}
++
 +static void set_key(int control, int key) {
 +  char name[8];
 +  const char *word = key_name(key, name);
@@ -1238,9 +1301,22 @@ index 02e4434..b64f8da 100644
 +  // The window's own: the options, what's plugged in, full screen, and the way out of the options.
 +  if (key == GLFW_KEY_F1 || key == GLFW_KEY_F2 || key == GLFW_KEY_F3 || key == GLFW_KEY_F11 || key == GLFW_KEY_ESCAPE) return 0;
 +  int old = settings.key_counts[control] ? settings.keys[control][0] : -1;
++  if (control == KEY_FLEE) {
++    KeyControl holders[KEY_CONTROLS];
++    int count = controllers_controls_for(key, holders, KEY_CONTROLS);
++    for (int i = 0; i < count; i++) if (holders[i] < REMAPPED_CONTROLS && !shares_with_flee(holders[i])) return 0;
++    set_key(KEY_FLEE, key);
++    return 1;
++  }
++  int alone = shares_with_flee(control);
 +  for (int c = 0; c < REMAPPED_CONTROLS; c++) {
-+    if (c == (int)control) continue;
-+    for (int i = 0; i < settings.key_counts[c]; i++) if (settings.keys[c][i] == key) { set_key(c, old); break; }
++    if (c == (int)control || (c == KEY_FLEE && alone)) continue;
++    for (int i = 0; i < settings.key_counts[c]; i++) if (settings.keys[c][i] == key) {
++      set_key(c, old);
++      // Another one has now the key that "flee" shared: it goes along with this one.
++      if (alone && !shares_with_flee((KeyControl)c) && settings.key_counts[KEY_FLEE] && settings.keys[KEY_FLEE][0] == old) set_key(KEY_FLEE, key);
++      break;
++    }
 +  }
 +  set_key(control, key);
 +  return 1;
@@ -1251,18 +1327,42 @@ index 02e4434..b64f8da 100644
 +  options_keep_control("pad", control_names[control], pad_name(button));
 +}
 +
++static int nintendo_letters;
++void controllers_pad_letters(int nintendo) {
++  nintendo_letters = nintendo;
++  ready();
++  if (settings.pad_chosen) return;
++  settings.pad[KEY_A] = nintendo ? PAD_A : PAD_B, settings.pad[KEY_B] = nintendo ? PAD_B : PAD_A;
++  settings.pad[KEY_ONE] = nintendo ? PAD_X : PAD_Y, settings.pad[KEY_TWO] = nintendo ? PAD_Y : PAD_X;
++}
++
 +int controllers_change_pad(KeyControl control, uint32_t button) {
 +  ready();
 +  if (control < 0 || control >= REMAPPED_CONTROLS || !button || button == PAD_LEFT_STICK || !strcmp(pad_name(button), "none")) return 0;
++  if (control == KEY_FLEE) {
++    for (int c = 0; c < REMAPPED_CONTROLS; c++) if (settings.pad[c] == button && !shares_with_flee((KeyControl)c)) return 0;
++  }
 +  uint32_t old = settings.pad[control];
-+  for (int c = 0; c < REMAPPED_CONTROLS; c++) if (c != (int)control && settings.pad[c] == button) set_pad(c, old);
++  int alone = shares_with_flee(control);
++  // The first time, all of them are written: those that the file doesn't say would depend on the controller.
++  if (!settings.pad_chosen) for (int c = 0; c < REMAPPED_CONTROLS; c++) set_pad(c, settings.pad[c]);
++  settings.pad_chosen = 1;
++  if (control != KEY_FLEE) for (int c = 0; c < REMAPPED_CONTROLS; c++) {
++    if (c == (int)control || (c == KEY_FLEE && alone) || settings.pad[c] != button) continue;
++    set_pad(c, old);
++    if (alone && !shares_with_flee((KeyControl)c) && settings.pad[KEY_FLEE] == old) set_pad(KEY_FLEE, button);
++  }
 +  set_pad(control, button);
 +  return 1;
 +}
 +
 +void controllers_change_back(void) {
 +  ready();
-+  for (int c = 0; c < REMAPPED_CONTROLS; c++) set_key(c, key_named(default_keys[c])), set_pad(c, default_pad[c]);
++  memcpy(settings.pad, default_pad, sizeof settings.pad);
++  settings.pad_chosen = 0;
++  controllers_pad_letters(nintendo_letters);
++  settings.pad_chosen = 1;
++  for (int c = 0; c < REMAPPED_CONTROLS; c++) set_key(c, key_named(default_keys[c])), set_pad(c, settings.pad[c]);
 +}
 +
 +void controllers_key_label(KeyControl control, char *label, size_t bytes) {
@@ -1281,32 +1381,42 @@ index 02e4434..b64f8da 100644
    if (line > 0) fprintf(stderr, "stop: %s line %d: %s\n", path, line, why);
    else fprintf(stderr, "stop: %s: %s\n", path, why);
 diff --git a/recomp/runtime/controllers.h b/recomp/runtime/controllers.h
-index f7c12da..a22c8a1 100644
+index f7c12da..adcbe27 100644
 --- a/recomp/runtime/controllers.h
 +++ b/recomp/runtime/controllers.h
-@@ -29,6 +29,8 @@ typedef enum {
+@@ -23,12 +23,14 @@ typedef struct {
+ // The keyboard's controls, each bound to keys in [keys].
+ typedef enum {
+   KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_A, KEY_B, KEY_ONE, KEY_TWO, KEY_PLUS, KEY_MINUS, KEY_HOME,
+-  KEY_L, KEY_R, KEY_ZL, KEY_ZR, KEY_C, KEY_Z,
++  KEY_L, KEY_R, KEY_ZL, KEY_ZR, KEY_FLEE, KEY_C, KEY_Z,
+   KEY_STICK_UP, KEY_STICK_DOWN, KEY_STICK_LEFT, KEY_STICK_RIGHT,
+   KEY_SHAKE, KEY_NEXT_ATTACHMENT, KEY_MOTIONPLUS, KEY_BOARD, KEY_LEAN_LEFT, KEY_LEAN_RIGHT, KEY_LEAN_FORWARD, KEY_LEAN_BACK,
    KEY_CONTROLS,
  } KeyControl;
  
-+enum { REMAPPED_CONTROLS = KEY_ZR + 1 };  // Those before it are the game's buttons, which the options can change.
++enum { REMAPPED_CONTROLS = KEY_FLEE + 1 };  // Those before it are the game's buttons, which the options can change.
 +
  // Reads the file, writing it first if it isn't there, and sets the players up. Stops the
  // console on a mistake.
  void controllers_start(void);
-@@ -44,3 +46,13 @@ int controllers_board(void);  // Whether the simulated board is there, in games
+@@ -44,3 +46,16 @@ int controllers_board(void);  // Whether the simulated board is there, in games
  // The controls a key works (GLFW key codes), into `controls`; returns how many.
  int controllers_controls_for(int key, KeyControl controls[], int most);
  const char *controllers_control_name(KeyControl control);
 +// The same for a host controller's buttons (pad_map.h), as one that stands in for a Classic Controller: [pad].
 +uint32_t controllers_pad_buttons(uint32_t pad);
 +// Changes one of the first REMAPPED_CONTROLS, and the file. What had the key or the button before gets the old one, so
-+// nothing is left without. Returns 0 for a key or a button that can't be used.
++// nothing is left without. Only "flee", which counts in battles, can share its own with l and r, which count outside them; it
++// can't take that of another one. Returns 0 for a key or a button that can't be used.
 +int controllers_change_key(KeyControl control, int key);
 +int controllers_change_pad(KeyControl control, uint32_t button);
 +void controllers_change_back(void);  // All of them to their defaults.
 +// The first key of a control as people write it, and the controller's button.
 +void controllers_key_label(KeyControl control, char *label, size_t bytes);
 +uint32_t controllers_pad_button(KeyControl control);
++// Whether player 1's controller has Nintendo's letters. Until a button is chosen, a, b, x and y are where their letters are.
++void controllers_pad_letters(int nintendo);
 diff --git a/recomp/runtime/crystals_bosses.h b/recomp/runtime/crystals_bosses.h
 new file mode 100644
 index 0000000..44e738c
@@ -3890,10 +4000,18 @@ index e2836eb..a1cea0c 100644
    vk.swap_images = realloc(vk.swap_images, vk.swap_count * sizeof *vk.swap_images);
    vk.swap_done = realloc(vk.swap_done, vk.swap_count * sizeof *vk.swap_done);
 diff --git a/recomp/runtime/input.c b/recomp/runtime/input.c
-index 89363a6..4b6d729 100644
+index 89363a6..9cdd945 100644
 --- a/recomp/runtime/input.c
 +++ b/recomp/runtime/input.c
-@@ -42,6 +42,7 @@ static struct {
+@@ -2,6 +2,7 @@
+ // the window, the control pipe and controller threads; the readers are the simulated
+ // devices on the emulation thread. One lock covers it all, and a reader takes a whole
+ // player at once, so a report never mixes two moments.
++#include <stdatomic.h>
+ #include <math.h>
+ #include <pthread.h>
+ #include <stdio.h>
+@@ -42,6 +43,7 @@ static struct {
    float kilograms, lean_x, lean_y;
  } board = {.enabled = 1, .kilograms = 60};
  static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
@@ -3901,7 +4019,7 @@ index 89363a6..4b6d729 100644
  
  static int valid(int player) { return player >= 0 && player < PLAYERS; }
  
-@@ -95,7 +96,19 @@ void input_stick(int player, float x, float y) {
+@@ -95,7 +97,30 @@ void input_stick(int player, float x, float y) {
  // Called with the lock held.
  static uint32_t current_buttons(Player *p) {
    if (p->pulsed && time_base() >= p->pulse_until) p->pulsed = 0;
@@ -3919,10 +4037,21 @@ index 89363a6..4b6d729 100644
 +  blocking = on;
 +  for (int i = 0; i < PLAYERS; i++) waiting[i] = 1;
 +  pthread_mutex_unlock(&lock);
++}
++
++static atomic_int in_battle;
++void input_battle(int on) { atomic_store_explicit(&in_battle, on, memory_order_relaxed); }
++
++uint32_t input_game_buttons(uint32_t buttons) {
++  uint32_t given = buttons & ~(uint32_t)(BUTTON_PREVIOUS | BUTTON_NEXT | BUTTON_FLEE);
++  if (atomic_load_explicit(&in_battle, memory_order_relaxed)) return buttons & BUTTON_FLEE ? given | BUTTON_CLASSIC_R : given;
++  if (buttons & BUTTON_PREVIOUS) given |= BUTTON_CLASSIC_L;
++  if (buttons & BUTTON_NEXT) given |= BUTTON_CLASSIC_R;
++  return given;
  }
  
  void input_pad_buttons(int player, uint32_t buttons) {
-@@ -143,9 +156,9 @@ void input_snapshot(int player, PlayerState *out) {
+@@ -143,9 +168,9 @@ void input_snapshot(int player, PlayerState *out) {
    out->pointer_x = p->pointer_x;
    out->pointer_y = p->pointer_y;
    out->roll = p->roll;
@@ -3935,10 +4064,26 @@ index 89363a6..4b6d729 100644
    out->attachment = attachment_of(p);
    memcpy(out->gyro, p->gyro, sizeof out->gyro);
 diff --git a/recomp/runtime/input.h b/recomp/runtime/input.h
-index 1fce4fb..f83d761 100644
+index 1fce4fb..b9fb960 100644
 --- a/recomp/runtime/input.h
 +++ b/recomp/runtime/input.h
-@@ -48,6 +48,9 @@ void input_pointer(int player, float x, float y);
+@@ -11,8 +11,15 @@ enum {
+   // The Classic Controller's shoulder buttons, which the Wii Remote doesn't have.
+   BUTTON_CLASSIC_L = 0x10000, BUTTON_CLASSIC_R = 0x20000, BUTTON_CLASSIC_ZL = 0x40000, BUTTON_CLASSIC_ZR = 0x80000,
+   BUTTON_NUNCHUK_C = 0x100000, BUTTON_NUNCHUK_Z = 0x200000,
++  // What the player asks for, whichever button of the Classic Controller it is at that moment: input_game_buttons.
++  BUTTON_PREVIOUS = 0x400000, BUTTON_NEXT = 0x800000, BUTTON_FLEE = 0x1000000,
+ };
+ 
++// The game flees while R is held in a battle, and everywhere else L and R go to the previous and the next one. So that each
++// can have the button that the player wants, a battle only hears "flee", and the rest of the game only the other two.
++void input_battle(int on);  // From the game's thread, once a frame.
++uint32_t input_game_buttons(uint32_t buttons);
++
+ enum { PLAYERS = 4 };
+ 
+ // What's plugged into a player's remote.
+@@ -48,6 +55,9 @@ void input_pointer(int player, float x, float y);
  void input_stick(int player, float x, float y);  // The left stick, -1 to 1 with y growing up.
  void input_snapshot(int player, PlayerState *out);
  uint32_t input_buttons(int player);
@@ -4499,10 +4644,10 @@ index 0000000..0a5e588
 +uint32_t minimap_fill(uint32_t color);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..813b885
+index 0000000..d19fc9f
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,1288 @@
+@@ -0,0 +1,1300 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -4511,6 +4656,7 @@ index 0000000..813b885
 +#include <stdlib.h>
 +#include <string.h>
 +
++#include "input.h"
 +#include "atmosphere.h"
 +#include "band_list.h"
 +#include "bestiary.h"
@@ -4676,14 +4822,21 @@ index 0000000..813b885
 +  for (int m = 0; m < table->text_count; m++) if (!table->texts[m].used) fprintf(stderr, "mods: %s.txt: the game has no [%s]\n", table->mod, table->texts[m].name);
 +}
 +
++int mods_words(void) {
++  const char *word = mods_translation(), *chosen = getenv("WII_RECOMP_LANGUAGE");
++  if (word) return strcmp(word, "spanish") ? WORDS_PORTUGUESE : WORDS_SPANISH;
++  return chosen && !strcmp(chosen, "french") ? WORDS_FRENCH : WORDS_ENGLISH;
++}
++
 +static uint32_t byte_of_game(uint32_t at) { return rd8(at); }
 +// The longer texts of the list, from bands_catalog.txt: like the others, but with more lines, which are kept as they are.
-+static void read_catalog(void) {
++// Those of another language, by the same English names, are in bands_catalog.<language>.txt.
++static void read_catalog(const char *language) {
 +  const char *folder = getenv("WII_RECOMP_MODS");
 +  char path[1024], line[1024], name[NAME_BYTES] = "", text[BAND_EFFECT] = "";
 +  int number = -1;
 +  if (!folder || !*folder) return;
-+  snprintf(path, sizeof path, "%s/bands_catalog.txt", folder);
++  snprintf(path, sizeof path, "%s/bands_catalog%s.txt", folder, language);
 +  FILE *file = fopen(path, "rb");
 +  for (int more = file != 0; more;) {
 +    more = fgets(line, sizeof line, file) != 0;
@@ -4713,7 +4866,9 @@ index 0000000..813b885
 +  band_list_load(rd32(context + bands.records), rd32(context + bands.count), rd32(context + commands.records), rd32(context + commands.count), byte_of_game);
 +  if (!bands.read) read_texts(&bands);
 +  for (int i = 0; i < bands.text_count; i++) if (bands.texts[i].lines) band_list_effect(bands.texts[i].name, bands.texts[i].number, bands.texts[i].text);
-+  read_catalog();
++  static const char *const languages[] = {"", ".french", ".spanish", ".portuguese"};
++  read_catalog("");
++  if (mods_words() != WORDS_ENGLISH) read_catalog(languages[mods_words()]);
 +  change_texts(&bands, context);
 +  skill_tree_battle(context);  // After the list, which shows them as they are.
 +}
@@ -5173,7 +5328,9 @@ index 0000000..813b885
 +static int auto_battle;  // On only until the battle ends: each one starts without it.
 +
 +void mods_sounds_played(uint32_t sounds) {
-+  if (rd32(sounds - SOUNDS_AT + MODE) != IN_BATTLE) auto_battle = 0;
++  int fights = rd32(sounds - SOUNDS_AT + MODE) == IN_BATTLE;
++  input_battle(fights);
++  if (!fights) auto_battle = 0;
 +  minimap_frame(sounds - SOUNDS_AT, getenv("WII_RECOMP_MODS") && is_on("minimap"));
 +  atmosphere_frame(sounds - SOUNDS_AT);
 +  party_button();
@@ -5793,10 +5950,10 @@ index 0000000..813b885
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..9f65bad
+index 0000000..a6a52bb
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,74 @@
+@@ -0,0 +1,76 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stddef.h>
@@ -5867,6 +6024,8 @@ index 0000000..9f65bad
 +// spanish.c: the game in Spanish or Portuguese.
 +uint32_t mods_language(uint32_t saved);  // The language to start in, given the one kept by the game.
 +int mods_translated(void);  // Whether the French texts are changed for those of another language,
++enum { WORDS_ENGLISH, WORDS_FRENCH, WORDS_SPANISH, WORDS_PORTUGUESE };
++int mods_words(void);  // The language of what is added to the game, as WII_RECOMP_LANGUAGE says.
 +const char *mods_translation(void);  // and which: "spanish", "portuguese" or 0.
 +uint32_t mods_texts_bytes(uint32_t name, uint32_t from, uint32_t size);  // The size of a file once translated, or 0 to leave it.
 +void mods_texts_write(uint32_t to);  // Writes it there.
@@ -5929,10 +6088,10 @@ index 0000000..d51d851
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..af95af9
+index 0000000..45cec4b
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,1270 @@
+@@ -0,0 +1,1302 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and Window Color.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -6310,9 +6469,21 @@ index 0000000..af95af9
 +  } else if (item == FULL) full = !full;
 +}
 +
-+// Home has no row: the game never gets it.
-+enum { CONTROLS_BACK = REMAPPED_CONTROLS - 1, CONTROL_ROWS };
-+static KeyControl control_of(int at) { return (KeyControl)(at >= KEY_HOME ? at + 1 : at); }
++// What each button does in the game. Home, ZL and ZR have no row, as they do nothing there.
++static const struct { KeyControl control; const char *name, *note; } controls[] = {
++  {KEY_UP, "Up", "Moves up."}, {KEY_DOWN, "Down", "Moves down."}, {KEY_LEFT, "Left", "Moves left."}, {KEY_RIGHT, "Right", "Moves right."},
++  {KEY_A, "Accept", "Accepts, talks and opens chests."},
++  {KEY_B, "Cancel", "Goes back. Held on the map, runs."},
++  {KEY_ONE, "Menu", "Opens the menu on the map."},
++  {KEY_TWO, "Change character", "The next one in battle, or who leads on the map."},
++  {KEY_FLEE, "Flee", "Hold it in battle to run away."},
++  {KEY_L, "Previous", "In the menus, the previous character or page."},
++  {KEY_R, "Next", "In the menus, the next character or page."},
++  {KEY_PLUS, "Pause", "Pauses the battle."},
++  {KEY_MINUS, "Auto battle", "On the map: Party Setup. In the saves: Erase."},
++};
++enum { CONTROLS_BACK = sizeof controls / sizeof *controls, CONTROL_ROWS };
++static KeyControl control_of(int at) { return controls[at].control; }
 +static int page_rows(void) {
 +  switch (page) {
 +  case PAGE_OPTIONS: case PAGE_DISPLAY: case PAGE_GAME: case PAGE_EXTRAS: return menu_of(page)->count;
@@ -6634,8 +6805,28 @@ index 0000000..af95af9
 +  return above * (1 - v) + below * v;
 +}
 +
++// The same text in the language of the game, or as it is. The letters of the table become those of the game, Windows-1252, the first time.
++#include "options_texts.h"
++enum { TEXTS = sizeof texts / sizeof *texts };
++static const char *tr(const char *english) {
++  static char *made[TEXTS];
++  int language = mods_words();
++  if (language == WORDS_ENGLISH || !*english) return english;
++  for (int i = 0; i < TEXTS; i++) {
++    if (strcmp(texts[i][0], english)) continue;
++    if (made[i]) return made[i];
++    char *to = made[i] = strdup(texts[i][language]);
++    if (!to) return english;
++    for (const char *from = made[i]; *from; from++) *to++ = (uint8_t)(*from & 0xfe) == 0xc2 ? from++, (char)((from[-1] & 3) << 6 | (*from & 0x3f)) : *from;
++    *to = 0;
++    return made[i];
++  }
++  return english;
++}
++
 +static float text_width(const char *text) {
 +  float width = 0;
++  text = tr(text);
 +  for (; *text; text++) width += advances[(uint8_t)*text - ' '] * TEXEL;
 +  return width;
 +}
@@ -6643,6 +6834,7 @@ index 0000000..af95af9
 +static void text_at(Canvas *c, float x, float y, const char *text, uint32_t color) {
 +  enum { SAMPLES = 3 };  // A side, as the letters are larger than they're drawn. Each stops short of the next cell.
 +  float detail = (float)sheet_side / SHEET;
++  text = tr(text);
 +  for (; *text; text++) {
 +    int letter = (uint8_t)*text - ' ';
 +    float left = (float)(letter % CELLS * CELL), top = (float)(letter / CELLS * CELL);
@@ -6696,6 +6888,7 @@ index 0000000..af95af9
 +// Breaks the text at its spaces to fit the width, in at most this many lines.
 +static float note_at(Canvas *c, float x, float y, float width, int lines, const char *text, uint32_t color) {  // Returns where it ends. Without a canvas, only that.
 +  char line[160];
++  text = tr(text);
 +  while (*text && lines-- > 0) {
 +    size_t fits = 0, at = 0;
 +    float used = 0;
@@ -6719,11 +6912,11 @@ index 0000000..af95af9
 +  int beaten = 0, all = 0;
 +  for (int t = 0; t < bestiary_tales(); t++) bestiary_show(t), beaten += bestiary_rows_known(), all += bestiary_rows();
 +  *text = 0;
-+  if (all) snprintf(text, size, "%d of %d beaten", beaten, all);
++  if (all) snprintf(text, size, tr("%d of %d beaten"), beaten, all);
 +}
 +static void band_count_text(char *text, size_t size) {
 +  *text = 0;
-+  if (band_list_rows()) snprintf(text, size, "%d of %d learned", band_list_known(), band_list_rows());
++  if (band_list_rows()) snprintf(text, size, tr("%d of %d learned"), band_list_known(), band_list_rows());
 +}
 +
 +static const char *draw_catalogs(Canvas *c) {
@@ -6734,7 +6927,7 @@ index 0000000..af95af9
 +    char text[64];
 +    if (i == CATALOG_BESTIARY) bestiary_count(text, sizeof text);
 +    else if (i == CATALOG_BANDS) band_count_text(text, sizeof text);
-+    else snprintf(text, sizeof text, "%d tracks", TRACK_COUNT);
++    else snprintf(text, sizeof text, tr("%d tracks"), TRACK_COUNT);
 +    text_at(c, NAME_X, y, names[i], WHITE);
 +    text_at(c, VALUE_X, y, text, WHITE);
 +  }
@@ -6778,7 +6971,7 @@ index 0000000..af95af9
 +    case MODS: {
 +      int on = 0;
 +      for (int m = 0; m < mod_count; m++) on += mods[m].on;
-+      snprintf(text, sizeof text, "%d of %d on", on, mod_count);
++      snprintf(text, sizeof text, tr("%d of %d on"), on, mod_count);
 +      later = mod_waits(), opens = 1;
 +      break;
 +    }
@@ -6818,7 +7011,7 @@ index 0000000..af95af9
 +    float y = (float)(PADDING + (i + 1) * ROW) + 2;
 +    char text[32];
 +    for (int m = from; m < to; m++) on += mods[m].on, waiting |= waits(&mods[m]);
-+    snprintf(text, sizeof text, "%d of %d on", on, to - from);
++    snprintf(text, sizeof text, tr("%d of %d on"), on, to - from);
 +    text_at(c, NAME_X, y, mods[from].group, WHITE);
 +    text_at(c, GROUP_VALUE_X, y, text, WHITE);
 +    if (waiting) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
@@ -6839,23 +7032,21 @@ index 0000000..af95af9
 +    text_at(c, MOD_VALUE_X, y, mod->on ? "On" : "Off", WHITE);
 +    if (waits(mod)) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
 +  }
-+  snprintf(note, sizeof note, "%s%s", of_group[row].note, of_group[row].live ? "" : " Needs a restart.");
++  snprintf(note, sizeof note, "%s%s", tr(of_group[row].note), of_group[row].live ? "" : tr(" Needs a restart."));
 +  return note;
 +}
 +
-+enum { CONTROL_X = 14, KEY_X = 110, PAD_X = 215 };
++enum { CONTROL_X = 14, KEY_X = 132, PAD_X = 222 };
 +
 +static const char *draw_controls(Canvas *c) {
-+  static const char *const names[CONTROL_ROWS] = {"Up", "Down", "Left", "Right", "A (accept)", "B (back)", "X (menu)", "Y", "+", "-", "L", "R", "ZL", "ZR",
-+                                                  "Restore defaults"};
-+  text_at(c, CONTROL_X, PADDING + 2, "In the game", YELLOW);
++  text_at(c, CONTROL_X, PADDING + 2, "Action", YELLOW);
 +  text_at(c, KEY_X, PADDING + 2, "Keyboard", YELLOW);
 +  text_at(c, PAD_X, PADDING + 2, "Controller", YELLOW);
 +  for (int i = 0; i < rows_seen(); i++) {
 +    int control = first_row + i, waits_here = waiting_for && control == row;
 +    float y = (float)(PADDING + (i + 1) * ROW) + 2;
 +    char key[32];
-+    text_at(c, control == CONTROLS_BACK ? KEY_X : CONTROL_X, y, names[control], WHITE);
++    text_at(c, control == CONTROLS_BACK ? KEY_X : CONTROL_X, y, control == CONTROLS_BACK ? "Restore defaults" : controls[control].name, WHITE);
 +    if (control == CONTROLS_BACK) continue;
 +    controllers_key_label(control_of(control), key, sizeof key);
 +    if (waits_here && !on_pad) text_at(c, KEY_X, y, "Press a key...", YELLOW);
@@ -6865,7 +7056,7 @@ index 0000000..af95af9
 +  }
 +  if (waiting_for) return "Esc leaves it as it was.";
 +  if (row == CONTROLS_BACK) return "The keys and buttons of the beginning.";
-+  return "A: Change it. If it was in use, the two are swapped.";
++  return controls[row].note;
 +}
 +
 +// The bits of the game's records. The races are those that weapons are effective against, but for the slimes, named after who has the bit.
@@ -6879,7 +7070,7 @@ index 0000000..af95af9
 +  size_t used = 0;
 +  *out = 0;
 +  for (int i = 0; i < count; i++) if (bits >> i & 1) {
-+    int more = snprintf(out + used, size - used, "%s%s", used ? ", " : "", names[i]);
++    int more = snprintf(out + used, size - used, "%s%s", used ? ", " : "", tr(names[i]));
 +    if (more > 0 && (size_t)more < size - used) used += (size_t)more;
 +  }
 +  return *out ? out : "-";
@@ -6891,7 +7082,7 @@ index 0000000..af95af9
 +  for (int i = 0; i < rows_seen(); i++) {
 +    float y = (float)(PADDING + (i + 1) * ROW) + 2;
 +    bestiary_show(first_row + i);
-+    snprintf(text, sizeof text, "%d of %d", bestiary_rows_known(), bestiary_rows());
++    snprintf(text, sizeof text, tr("%d of %d"), bestiary_rows_known(), bestiary_rows());
 +    text_at(c, NAME_X, y, bestiary_tale(first_row + i), WHITE);
 +    text_at(c, GROUP_VALUE_X, y, text, WHITE);
 +    if (first_row + i == bestiary_playing()) text_at(c, MOD_WAITS_X, y, "Playing", YELLOW);
@@ -6903,14 +7094,14 @@ index 0000000..af95af9
 +  char text[64];
 +  BestiaryEnemy one;
 +  text_at(c, NOTE_X, PADDING + 2, bestiary_tale(tale), YELLOW);
-+  snprintf(text, sizeof text, "%d of %d", bestiary_rows_known(), bestiary_rows());
++  snprintf(text, sizeof text, tr("%d of %d"), bestiary_rows_known(), bestiary_rows());
 +  text_at(c, WIDTH - NOTE_X - text_width(text), PADDING + 2, text, YELLOW);
 +  for (int i = 0; i < rows_seen(); i++) {
 +    float y = (float)(PADDING + (i + 1) * ROW) + 2;
 +    if (!bestiary_row(first_row + i, &one)) { text_at(c, NAME_X, y, "? ? ? ?", GRAY(0xa0)); continue; }
 +    text_at(c, NAME_X, y, one.name, WHITE);
-+    snprintf(text, sizeof text, "Lv. %d", one.level), text_at(c, LIST_LEVEL_X, y, text, WHITE);
-+    snprintf(text, sizeof text, "HP %d", one.hp), text_at(c, LIST_HP_X, y, text, WHITE);
++    snprintf(text, sizeof text, tr("Lv. %d"), one.level), text_at(c, LIST_LEVEL_X, y, text, WHITE);
++    snprintf(text, sizeof text, tr("HP %d"), one.hp), text_at(c, LIST_HP_X, y, text, WHITE);
 +  }
 +  return bestiary_row(row, &one) ? "A: See it. Left and right: a page." : "You haven't beaten it in this tale.";
 +}
@@ -6954,14 +7145,14 @@ index 0000000..af95af9
 +  BestiaryEnemy one = {0};
 +  bestiary_enemy(enemy, &one);
 +  text_at(c, NOTE_X, PADDING + 2, one.name, WHITE);
-+  if (one.form > 0 && one.form <= 26) snprintf(text, sizeof text, "Form %c", 'A' + one.form - 1), text_at(c, NOTE_X + text_width(one.name) + 8, PADDING + 2, text, YELLOW);
++  if (one.form > 0 && one.form <= 26) snprintf(text, sizeof text, tr("Form %c"), 'A' + one.form - 1), text_at(c, NOTE_X + text_width(one.name) + 8, PADDING + 2, text, YELLOW);
 +  if (one.boss) text_at(c, WIDTH - NOTE_X - text_width("Boss"), PADDING + 2, "Boss", YELLOW);
 +#define NUMBER(line, x, value_x, name, ...) (snprintf(text, sizeof text, __VA_ARGS__), fact(c, line, x, value_x, name, text))
 +  NUMBER(0, LEFT_X, LEFT_VALUE_X, "Level", "%d", one.level);
 +  NUMBER(0, RIGHT_X, RIGHT_VALUE_X, "HP", "%d", one.hp);
 +  NUMBER(1, LEFT_X, LEFT_VALUE_X, "EXP", "%d", one.exp);
 +  NUMBER(1, RIGHT_X, RIGHT_VALUE_X, "Gil", "%d", one.gil);
-+  NUMBER(2, LEFT_X, LEFT_VALUE_X, "Attack", one.hits > 1 ? "%d  (%d hits)" : "%d", one.attack, one.hits);
++  NUMBER(2, LEFT_X, LEFT_VALUE_X, "Attack", one.hits > 1 ? tr("%d  (%d hits)") : "%d", one.attack, one.hits);
 +  NUMBER(2, RIGHT_X, RIGHT_VALUE_X, "Defense", "%d", one.defense);
 +  NUMBER(3, LEFT_X, LEFT_VALUE_X, "Magic", "%d", one.magic);
 +  NUMBER(3, RIGHT_X, RIGHT_VALUE_X, "Magic Def.", "%d", one.magic_defense);
@@ -6971,7 +7162,7 @@ index 0000000..af95af9
 +  fact(c, 6, LEFT_X, LONG_VALUE_X, one.weak & STRONGLY ? "Very weak to" : "Weak to", listed(text, sizeof text, elements, ELEMENTS, one.weak));
 +  fact(c, 7, LEFT_X, LONG_VALUE_X, one.resists & ABSORBS ? "Absorbs" : one.resists & STRONGLY ? "Immune to" : "Resists", listed(text, sizeof text, elements, ELEMENTS, one.resists));
 +  fact(c, 8, LEFT_X, LONG_VALUE_X, "Steal", *one.drops[0] ? one.drops[0] : "-");
-+  if (one.drop_chance > 0) snprintf(text, sizeof text, "Drops (%d %%)", one.drop_chance);
++  if (one.drop_chance > 0) snprintf(text, sizeof text, tr("Drops (%d %%)"), one.drop_chance);
 +  else snprintf(text, sizeof text, "Drops");
 +  if (one.drop_chance > 0 && *one.drops[0]) {
 +    snprintf(other, sizeof other, "%s%s%s", one.drops[0], *one.drops[1] ? ", " : "", one.drops[1]);
@@ -6979,7 +7170,7 @@ index 0000000..af95af9
 +    snprintf(other, sizeof other, "%s%s%s", one.drops[2], *one.drops[3] ? ", " : "", one.drops[3]);
 +    fact(c, 10, LEFT_X, LONG_VALUE_X, "Rarer", *other ? other : "-");
 +  } else fact(c, 9, LEFT_X, LONG_VALUE_X, text, "-");
-+  snprintf(note, sizeof note, "Beaten: %d. Left and right: others.", one.times);
++  snprintf(note, sizeof note, tr("Beaten: %d. Left and right: others."), one.times);
 +  return note;
 +}
 +
@@ -6987,13 +7178,13 @@ index 0000000..af95af9
 +  char text[64];
 +  Band one;
 +  text_at(c, NOTE_X, PADDING + 2, "Bands", YELLOW);
-+  snprintf(text, sizeof text, "%d of %d", band_list_known(), band_list_rows());
++  snprintf(text, sizeof text, tr("%d of %d"), band_list_known(), band_list_rows());
 +  text_at(c, WIDTH - NOTE_X - text_width(text), PADDING + 2, text, YELLOW);
 +  for (int i = 0; i < rows_seen(); i++) {
 +    float y = (float)(PADDING + (i + 1) * ROW) + 2;
 +    if (!band_list_row(first_row + i, &one)) { text_at(c, NAME_X, y, "? ? ? ?", GRAY(0xa0)); continue; }
 +    text_at(c, NAME_X, y, one.name, WHITE);
-+    snprintf(text, sizeof text, "MP %d", one.mp), text_at(c, LIST_HP_X, y, text, WHITE);
++    snprintf(text, sizeof text, tr("MP %d"), one.mp), text_at(c, LIST_HP_X, y, text, WHITE);
 +  }
 +  return band_list_row(row, &one) ? "A: See it. Left and right: a page." : "No one has learned it yet.";
 +}
@@ -7008,8 +7199,8 @@ index 0000000..af95af9
 +  text_at(c, NOTE_X, PADDING + 2, one.name, WHITE);
 +  const char *kind = one.flags & BAND_ULTIMATE ? "Ultimate" : one.flags & BAND_FROM_STORY ? "From the story" : "";
 +  text_at(c, WIDTH - NOTE_X - text_width(kind), PADDING + 2, kind, YELLOW);
-+  NUMBER(0, LEFT_X, LEFT_X + 20, "MP", "%d each", one.mp);
-+  NUMBER(0, CHARGE_X, CHARGE_VALUE_X, "Charge", one.charge ? "%.3g" : "None", one.charge / 16.0);
++  NUMBER(0, LEFT_X, LEFT_X + 20, "MP", tr("%d each"), one.mp);
++  NUMBER(0, CHARGE_X, CHARGE_VALUE_X, "Charge", one.charge ? "%.3g" : tr("Instant"), one.charge / 16.0);
 +  fact(c, 0, TARGET_X, TARGET_VALUE_X, "Target", one.targets & BAND_ALLIES ? "All allies" : one.targets & BAND_ENEMY ? "One enemy" : one.targets & BAND_ENEMIES ? "All enemies" : "Automatic");
 +  float top = PADDING + 2 * ROW + 1;
 +  int command_lines = 1;
@@ -7066,7 +7257,7 @@ index 0000000..af95af9
 +  int playing = track_playing();
 +  char text[32];
 +  text_at(c, NOTE_X, PADDING + 2, "Music", YELLOW);
-+  snprintf(text, sizeof text, "%d of %d", row + 1, TRACK_COUNT);
++  snprintf(text, sizeof text, tr("%d of %d"), row + 1, TRACK_COUNT);
 +  text_at(c, WIDTH - NOTE_X - text_width(text), PADDING + 2, text, YELLOW);
 +  for (int i = 0; i < rows_seen(); i++) {
 +    float y = (float)(PADDING + (i + 1) * ROW) + 2;
@@ -7086,7 +7277,7 @@ index 0000000..af95af9
 +    for (int i = 0; i < ANSWERS; i++) text_at(c, NAME_X, (float)(PADDING + (i + 1) * ROW) + 2, skill_tree_word(answers[i]), WHITE);
 +    return skill_tree_word("The Band loses a level, and has to gain it again.");
 +  }
-+  snprintf(text, sizeof text, "Erase the saved game in slot %d?", erase_slot + 1);
++  snprintf(text, sizeof text, tr("Erase the saved game in slot %d?"), erase_slot + 1);
 +  text_at(c, NAME_X, PADDING + 2, page == PAGE_ERASE ? text : page == PAGE_RESTART ? "Restart the game?" : "Close the game?", WHITE);
 +  for (int i = 0; i < ANSWERS; i++) text_at(c, NAME_X, (float)(PADDING + (i + 1) * ROW) + 2, answers[i], WHITE);
 +  return page == PAGE_ERASE ? "It can't be recovered." : "What you haven't saved will be lost.";
@@ -7203,6 +7394,418 @@ index 0000000..af95af9
 +  pthread_mutex_unlock(&lock);
 +  return 1;
 +}
+diff --git a/recomp/runtime/options_texts.h b/recomp/runtime/options_texts.h
+new file mode 100644
+index 0000000..1627142
+--- /dev/null
++++ b/recomp/runtime/options_texts.h
+@@ -0,0 +1,406 @@
++// The words of the options (F1) in the other languages: English, French, Spanish and Portuguese, in UTF-8. Used by options_screen.c,
++// which looks for the English one; what isn't here stays in English. The words of the game are those of its French and of the
++// translations (Band = Combo, HP = PV, MP = PM). ff4tay-recomp/tools/options_texts.py says what is missing and what is too wide: the
++// number in the title of each part is its room, in units of the window, and "x3" that it can take three lines.
++static const char *const texts[][4] = {
++  // --- Rows of the menus: 90
++  {"Display", "Affichage", "Pantalla", "Tela"},
++  {"Game", "Jeu", "Juego", "Jogo"},
++  {"Extras", "Extras", "Extras", "Extras"},
++  {"Language", "Langue", "Idioma", "Idioma"},
++  {"Filter", "Filtre", "Filtro", "Filtro"},
++  {"Saturation", "Saturation", "Saturación", "Saturação"},
++  {"Atmosphere", "Atmosphère", "Ambiente", "Ambiente"},
++  {"Resolution", "Résolution", "Resolución", "Resolução"},
++  {"High-Res Text", "Texte HD", "Texto en HD", "Texto em HD"},
++  {"Volume", "Volume", "Volumen", "Volume"},
++  {"Full Screen", "Plein écran", "Pantalla completa", "Tela cheia"},
++  {"Encounters", "Rencontres", "Encuentros", "Encontros"},
++  {"Minimap", "Mini-carte", "Minimapa", "Minimapa"},
++  {"Controls", "Commandes", "Controles", "Controles"},
++  {"Bestiary", "Bestiaire", "Bestiario", "Bestiário"},
++  {"Bands", "Combos", "Combos", "Combos"},
++  {"Music", "Musique", "Música", "Música"},
++  {"Mods", "Mods", "Mods", "Mods"},
++  {"Restart Game", "Relancer le jeu", "Reiniciar el juego", "Reiniciar o jogo"},
++  {"Close Game", "Quitter le jeu", "Cerrar el juego", "Fechar o jogo"},
++  // --- Marks at the right: 55
++  {"Restart", "Relancer", "Reiniciar", "Reiniciar"},
++  {"Playing", "En cours", "En curso", "Em curso"},
++  {"B: Back", "B : Retour", "B: Volver", "B: Voltar"},
++  {"B: Close", "B : Fermer", "B: Cerrar", "B: Fechar"},
++  {"Boss", "Boss", "Jefe", "Chefe"},
++  // --- Values: 112
++  {"On", "Oui", "Sí", "Sim"},
++  {"Off", "Non", "No", "Não"},
++  {"Sharp pixels", "Pixels nets", "Píxeles nítidos", "Pixels nítidos"},
++  {"Soft pixels", "Pixels adoucis", "Píxeles suaves", "Pixels suaves"},
++  {"Smooth", "Lissé", "Suavizado", "Suavizado"},
++  {"Scanlines", "Lignes de balayage", "Líneas de barrido", "Linhas de varredura"},
++  {"CRT television", "Télévision cathodique", "Televisor de tubo", "Televisor de tubo"},
++  {"Original", "Original", "Original", "Original"},
++  {"None", "Aucune", "Ninguno", "Nenhum"},
++  {"Normal", "Normal", "Normal", "Normal"},
++  {"High", "Élevé", "Alto", "Alto"},
++  {"Soft", "Légère", "Suave", "Suave"},
++  {"Strong", "Forte", "Intenso", "Intenso"},
++  {"%d of %d on", "%d sur %d actifs", "%d de %d activos", "%d de %d ativos"},
++  {"To apply the changes", "Applique les changements", "Para aplicar los cambios", "Para aplicar as mudanças"},
++  {"%d of %d", "%d sur %d", "%d de %d", "%d de %d"},
++  {"%d of %d beaten", "%d sur %d vaincus", "%d de %d vencidos", "%d de %d vencidos"},
++  {"%d of %d learned", "%d sur %d appris", "%d de %d aprendidos", "%d de %d aprendidos"},
++  {"%d tracks", "%d pistes", "%d pistas", "%d faixas"},
++  {"No", "Non", "No", "Não"},
++  {"Yes", "Oui", "Sí", "Sim"},
++  // --- Titles: 190
++  {"Bestiary, Bands & Music", "Bestiaire, Combos et musique", "Bestiario, Combos y música", "Bestiário, Combos e música"},
++  // --- Questions: 270
++  {"Erase the saved game in slot %d?", "Effacer la partie de l'emplacement %d ?", "¿Borrar la partida de la ranura %d?", "Apagar o jogo salvo do espaço %d?"},
++  {"Restart the game?", "Relancer le jeu ?", "¿Reiniciar el juego?", "Reiniciar o jogo?"},
++  {"Close the game?", "Quitter le jeu ?", "¿Cerrar el juego?", "Fechar o jogo?"},
++  // --- Notes: 247
++  {"It can't be recovered.", "Elle sera perdue pour toujours.", "No se podrá recuperar.", "Não poderá ser recuperado."},
++  {"What you haven't saved will be lost.", "Ce qui n'est pas sauvegardé sera perdu.", "Se perderá lo que no hayas guardado.", "O que você não salvou será perdido."},
++  {"The picture: filter, size and colors.", "L'image : filtre, taille et couleurs.", "La imagen: filtro, tamaño y colores.", "A imagem: filtro, tamanho e cores."},
++  {"Random battles, the minimap and the mods.", "Combats aléatoires, mini-carte et mods.", "Combates al azar, minimapa y mods.", "Batalhas aleatórias, minimapa e mods."},
++  {"The bestiary, the Bands and the music.", "Le bestiaire, les Combos et la musique.", "El bestiario, los Combos y la música.", "O bestiário, os Combos e a música."},
++  {"Changes when you restart the game.", "Changera au prochain lancement du jeu.", "Cambiará al reiniciar el juego.", "Muda ao reiniciar o jogo."},
++  {"The language of the game.", "La langue du jeu.", "El idioma del juego.", "O idioma do jogo."},
++  {"Strength of the colors. 100 % is the original.", "Force des couleurs. 100 % : comme l'original.", "Fuerza de los colores. 100 % es el original.", "Força das cores. 100 % é o original."},
++  {"Size of the picture.", "La taille de l'image.", "El tamaño de la imagen.", "O tamanho da imagem."},
++  {"Redrawn, sharper letters.", "Des lettres redessinées, plus nettes.", "Letras redibujadas, más nítidas.", "Letras redesenhadas, mais nítidas."},
++  {"Music and sound effects.", "La musique et les effets sonores.", "La música y los efectos de sonido.", "A música e os efeitos sonoros."},
++  {"F11 also changes it.", "F11 le change aussi.", "También se cambia con F11.", "Também muda com F11."},
++  {"A map of the area at the top right, and the chests.", "Un plan des lieux en haut à droite, et les coffres.", "Un mapa de la zona arriba a la derecha, y los cofres.", "Um mapa da área no alto à direita, e os baús."},
++  {"Only when the game is started from the launcher.", "Seulement si le jeu est ouvert par son lanceur.", "Solo si el juego se abre desde el lanzador.", "Só se o jogo for aberto pelo lançador."},
++  {"Change the keys and the controller's buttons.", "Change les touches et les boutons de la manette.", "Cambia las teclas y los botones del mando.", "Muda as teclas e os botões do controle."},
++  {"The enemies of each tale.", "Les ennemis de chaque histoire.", "Los enemigos de cada historia.", "Os inimigos de cada história."},
++  {"The game hasn't read its enemies yet.", "Le jeu n'a pas encore lu ses ennemis.", "El juego aún no ha leído sus enemigos.", "O jogo ainda não leu seus inimigos."},
++  {"The Bands your characters have learned.", "Les Combos appris par vos personnages.", "Los Combos que han aprendido tus personajes.", "Os Combos que seus personagens aprenderam."},
++  {"The game hasn't read its Bands yet.", "Le jeu n'a pas encore lu ses Combos.", "El juego aún no ha leído sus Combos.", "O jogo ainda não leu seus Combos."},
++  {"Listen to the music of the game.", "Écoutez la musique du jeu.", "Escucha la música del juego.", "Ouça a música do jogo."},
++  {"The music of the game.", "La musique du jeu.", "La música del juego.", "A música do jogo."},
++  {"Choose the changes to the game.", "Choisissez les changements du jeu.", "Elige los cambios del juego.", "Escolha as mudanças do jogo."},
++  {"Turns the game off.", "Éteint le jeu.", "Apaga el juego.", "Desliga o jogo."},
++  {"Starts the game again, with the changes applied.", "Relance le jeu avec les changements.", "Vuelve a abrir el juego con los cambios.", "Abre o jogo de novo com as mudanças."},
++  {"A: See them.", "A : Les voir.", "A: Verlos.", "A: Vê-los."},
++  {"Crisp, square pixels.", "Des pixels carrés et nets.", "Píxeles cuadrados y nítidos.", "Pixels quadrados e nítidos."},
++  {"Square pixels with softened edges.", "Des pixels carrés aux bords adoucis.", "Píxeles cuadrados con los bordes suaves.", "Pixels quadrados com bordas suaves."},
++  {"Redrawn outlines, no jagged edges.", "Contours redessinés, sans escaliers.", "Contornos redibujados, sin dientes de sierra.", "Contornos redesenhados, sem serrilhado."},
++  {"Dark lines between the rows.", "Des lignes sombres entre les rangées.", "Líneas oscuras entre las filas.", "Linhas escuras entre as fileiras."},
++  {"An old TV: lines, color stripes and glow.", "Une vieille télé : lignes, bandes et halo.", "Un televisor antiguo: líneas, franjas y brillo.", "Uma TV antiga: linhas, faixas e brilho."},
++  {"Enlarged the way the Wii does it.", "Agrandi à la façon de la Wii.", "Ampliado como lo hace la Wii.", "Ampliado como o Wii faz."},
++  {"No random battles. Those of the story still come.", "Pas de combats aléatoires, sauf ceux de l'histoire.", "Sin combates al azar. Los de la historia siguen.", "Sem batalhas aleatórias. As da história continuam."},
++  {"Random battles as often as in the game.", "Combats aléatoires comme dans l'original.", "Combates al azar, como en el original.", "Batalhas aleatórias como no original."},
++  {"A random battle every couple of steps.", "Un combat aléatoire tous les deux ou trois pas.", "Un combate al azar cada dos o tres pasos.", "Uma batalha aleatória a cada dois ou três passos."},
++  {"Maps look as in the original game.", "Les cartes sont comme dans l'original.", "Los mapas se ven como en el original.", "Os mapas ficam como no original."},
++  {"Dim caves, sun in forests, mist in mountains.", "Grottes sombres, soleil en forêt, brume en montagne.", "Cuevas oscuras, sol en bosques, niebla en montañas.", "Cavernas escuras, sol nas florestas, névoa nos montes."},
++  {"The same, stronger. Caves are dark.", "Pareil, en plus fort. Les grottes sont noires.", "Lo mismo, más fuerte. Las cuevas son negras.", "O mesmo, mais forte. As cavernas são negras."},
++  {"A: See its enemies.", "A : Voir ses ennemis.", "A: Ver sus enemigos.", "A: Ver seus inimigos."},
++  {"A: See it. Left and right: a page.", "A : Voir. Gauche et droite : une page.", "A: Ver. Izquierda y derecha: una página.", "A: Ver. Esquerda e direita: uma página."},
++  {"You haven't beaten it in this tale.", "Vous ne l'avez pas vaincu dans cette histoire.", "No lo has vencido en esta historia.", "Você não o venceu nesta história."},
++  {"Beaten: %d. Left and right: others.", "Vaincus : %d. Gauche et droite : d'autres.", "Vencidos: %d. Izquierda y derecha: otros.", "Vencidos: %d. Esquerda e direita: outros."},
++  {"No one has learned it yet.", "Personne ne l'a encore appris.", "Nadie lo ha aprendido todavía.", "Ninguém o aprendeu ainda."},
++  {"A: Stop it. Left and right: a page.", "A : Arrêter. Gauche et droite : une page.", "A: Parar. Izquierda y derecha: una página.", "A: Parar. Esquerda e direita: uma página."},
++  {"A: Play it. Left and right: a page.", "A : Écouter. Gauche et droite : une page.", "A: Escuchar. Izquierda y derecha: una página.", "A: Ouvir. Esquerda e direita: uma página."},
++  {"Esc leaves it as it was.", "Échap : ne rien changer.", "Esc lo deja como estaba.", "Esc deixa como estava."},
++  {"The keys and buttons of the beginning.", "Les touches et les boutons du début.", "Las teclas y los botones del principio.", "As teclas e os botões do início."},
++  {"Moves up.", "Va vers le haut.", "Mueve hacia arriba.", "Move para cima."},
++  {"Moves down.", "Va vers le bas.", "Mueve hacia abajo.", "Move para baixo."},
++  {"Moves left.", "Va vers la gauche.", "Mueve a la izquierda.", "Move para a esquerda."},
++  {"Moves right.", "Va vers la droite.", "Mueve a la derecha.", "Move para a direita."},
++  {"Accepts, talks and opens chests.", "Accepte, parle et ouvre les coffres.", "Acepta, habla y abre cofres.", "Aceita, fala e abre baús."},
++  {"Goes back. Held on the map, runs.", "Revient. Maintenu sur la carte, court.", "Vuelve atrás. Mantenido en el mapa, corre.", "Volta. Segurado no mapa, corre."},
++  {"Opens the menu on the map.", "Ouvre le menu sur la carte.", "Abre el menú en el mapa.", "Abre o menu no mapa."},
++  {"The next one in battle, or who leads on the map.", "Le suivant en combat, ou qui mène sur la carte.", "El siguiente en combate, o quién va delante en el mapa.", "O próximo em batalha, ou quem lidera no mapa."},
++  {"Hold it in battle to run away.", "Maintenez-le en combat pour fuir.", "Mantenlo en combate para huir.", "Segure em batalha para fugir."},
++  {"In the menus, the previous character or page.", "Dans les menus, personnage ou page d'avant.", "En los menús, el personaje o la página anterior.", "Nos menus, o personagem ou a página anterior."},
++  {"In the menus, the next character or page.", "Dans les menus, personnage ou page d'après.", "En los menús, el personaje o la página siguiente.", "Nos menus, o personagem ou a página seguinte."},
++  {"Pauses the battle.", "Met le combat en pause.", "Pausa el combate.", "Pausa a batalha."},
++  {"On the map: Party Setup. In the saves: Erase.", "Sur la carte : équipe. Sauvegardes : effacer.", "En el mapa: formar grupo. En las partidas: borrar.", "No mapa: formar grupo. Nos jogos salvos: apagar."},
++  // --- Controls, what each one does: 98
++  {"Action", "Action", "Acción", "Ação"},
++  {"Up", "Haut", "Arriba", "Cima"},
++  {"Down", "Bas", "Abajo", "Baixo"},
++  {"Left", "Gauche", "Izquierda", "Esquerda"},
++  {"Right", "Droite", "Derecha", "Direita"},
++  {"Accept", "Accepter", "Aceptar", "Aceitar"},
++  {"Cancel", "Annuler", "Cancelar", "Cancelar"},
++  {"Menu", "Menu", "Menú", "Menu"},
++  {"Change character", "Changer de personnage", "Cambiar de personaje", "Trocar de personagem"},
++  {"Flee", "Fuir", "Huir", "Fugir"},
++  {"Previous", "Précédent", "Anterior", "Anterior"},
++  {"Next", "Suivant", "Siguiente", "Próximo"},
++  {"Pause", "Pause", "Pausa", "Pausa"},
++  {"Auto battle", "Combat auto", "Combate automático", "Batalha automática"},
++  // --- Controls, keys: 72
++  {"Keyboard", "Clavier", "Teclado", "Teclado"},
++  {"Press a key...", "Une touche...", "Pulsa una tecla...", "Aperte a tecla..."},
++  {"Enter", "Entrée", "Intro", "Enter"},
++  {"Backspace", "Retour arr.", "Retroceso", "Backspace"},
++  {"Space", "Espace", "Espacio", "Espaço"},
++  {"Minus", "Moins", "Menos", "Menos"},
++  {"Equal", "Égal", "Igual", "Igual"},
++  {"Comma", "Virgule", "Coma", "Vírgula"},
++  {"Period", "Point", "Punto", "Ponto"},
++  {"Slash", "Barre oblique", "Barra", "Barra"},
++  {"Semicolon", "Point-virgule", "Punto y coma", "Ponto e vírgula"},
++  {"Apostrophe", "Apostrophe", "Apóstrofo", "Apóstrofo"},
++  {"Left Bracket", "Crochet gauche", "Corchete izq.", "Colchete esq."},
++  {"Right Bracket", "Crochet droit", "Corchete der.", "Colchete dir."},
++  {"Backslash", "Barre inversée", "Barra invertida", "Barra invertida"},
++  {"Grave", "Accent grave", "Acento grave", "Acento grave"},
++  {"Left Shift", "Maj gauche", "Mayús izq.", "Shift esq."},
++  {"Right Shift", "Maj droite", "Mayús der.", "Shift dir."},
++  {"Left Control", "Ctrl gauche", "Ctrl izq.", "Ctrl esq."},
++  {"Right Control", "Ctrl droit", "Ctrl der.", "Ctrl dir."},
++  {"Left Alt", "Alt gauche", "Alt izq.", "Alt esq."},
++  {"Right Alt", "Alt droit", "Alt der.", "Alt dir."},
++  {"Insert", "Inser", "Insertar", "Insert"},
++  {"Delete", "Suppr", "Suprimir", "Delete"},
++  {"Home Key", "Origine", "Inicio", "Home"},
++  {"End", "Fin", "Fin", "End"},
++  {"Page Up", "Page haut", "Re Pág", "Page Up"},
++  {"Page Down", "Page bas", "Av Pág", "Page Down"},
++  // --- Controls, buttons: 82
++  {"Controller", "Manette", "Mando", "Controle"},
++  {"Press a button...", "Un bouton...", "Pulsa un botón...", "Aperte um botão..."},
++  {"D-Pad Up", "Croix haut", "Cruceta arriba", "Direcional cima"},
++  {"D-Pad Down", "Croix bas", "Cruceta abajo", "Direcional baixo"},
++  {"D-Pad Left", "Croix gauche", "Cruceta izq.", "Direcional esq."},
++  {"D-Pad Right", "Croix droite", "Cruceta der.", "Direcional dir."},
++  {"Left stick", "Stick gauche", "Stick izquierdo", "Analógico esq."},
++  {"Right stick", "Stick droit", "Stick derecho", "Analógico dir."},
++  {"Circle", "Rond", "Círculo", "Círculo"},
++  {"Cross", "Croix", "Equis", "Xis"},
++  {"Square", "Carré", "Cuadrado", "Quadrado"},
++  // --- Last row of the controls: 160
++  {"Restore defaults", "Rétablir les réglages", "Restaurar los controles", "Restaurar os controles"},
++  // --- Bestiary, left: 35
++  {"Level", "Niveau", "Nivel", "Nível"},
++  {"EXP", "EXP", "EXP", "EXP"},
++  {"Attack", "Attaque", "Ataque", "Ataque"},
++  {"Magic", "Magie", "Magia", "Magia"},
++  {"Speed", "Vitesse", "Veloc.", "Veloc."},
++  {"Race", "Race", "Raza", "Raça"},
++  // --- Bestiary, middle: 45
++  {"HP", "PV", "PV", "PV"},
++  {"Gil", "Gils", "Gil", "Gil"},
++  {"Defense", "Défense", "Defensa", "Defesa"},
++  {"Magic Def.", "Déf. mag.", "Def. mág.", "Def. mág."},
++  // --- Bestiary, wide: 63
++  {"Weak to", "Faible à", "Débil a", "Fraco a"},
++  {"Very weak to", "Très faible à", "Muy débil a", "Muito fraco a"},
++  {"Absorbs", "Absorbe", "Absorbe", "Absorve"},
++  {"Immune to", "Immunisé à", "Inmune a", "Imune a"},
++  {"Resists", "Résiste à", "Resiste", "Resiste a"},
++  {"Steal", "Vol", "Robar", "Roubar"},
++  {"Drops (%d %%)", "Butin (%d %%)", "Botín (%d %%)", "Itens (%d %%)"},
++  {"Drops", "Butin", "Botín", "Itens"},
++  {"Rarer", "Plus rare", "Más raro", "Mais raro"},
++  // --- Bestiary, values: 55
++  {"%d  (%d hits)", "%d (%d coups)", "%d (%d golpes)", "%d (%d golpes)"},
++  {"Form %c", "Forme %c", "Forma %c", "Forma %c"},
++  {"Fire", "Feu", "Fuego", "Fogo"},
++  {"Ice", "Glace", "Hielo", "Gelo"},
++  {"Lightning", "Foudre", "Rayo", "Raio"},
++  {"Dark", "Ténèbres", "Oscuridad", "Trevas"},
++  {"Holy", "Lumière", "Sagrado", "Sagrado"},
++  {"Projectiles", "Projectiles", "Proyectiles", "Projéteis"},
++  {"Dragon", "Dragon", "Dragón", "Dragão"},
++  {"Machine", "Machine", "Máquina", "Máquina"},
++  {"Demon", "Démon", "Demonio", "Demônio"},
++  {"Ghost", "Fantôme", "Fantasma", "Fantasma"},
++  {"Giant", "Géant", "Gigante", "Gigante"},
++  {"Slime", "Gelée", "Limo", "Gosma"},
++  {"Mage", "Mage", "Mago", "Mago"},
++  {"Undead", "Mort-vivant", "No muerto", "Morto-vivo"},
++  // --- Lists, narrow: 38
++  {"Lv. %d", "Niv. %d", "Nv. %d", "Nv. %d"},
++  {"HP %d", "PV %d", "PV %d", "PV %d"},
++  {"MP %d", "PM %d", "PM %d", "PM %d"},
++  {"MP", "PM", "PM", "PM"},
++  {"Charge", "Charge", "Carga", "Carga"},
++  {"Target", "Cible", "Objetivo", "Alvo"},
++  // --- A Band: 48
++  {"%d each", "%d chacun", "%d c/u", "%d cada"},
++  {"Instant", "Immédiate", "Al instante", "Imediata"},
++  // --- A Band, its target and kind: 86
++  {"All allies", "Tous les alliés", "Todos los aliados", "Todos os aliados"},
++  {"One enemy", "Un ennemi", "Un enemigo", "Um inimigo"},
++  {"All enemies", "Tous les ennemis", "Todos los enemigos", "Todos os inimigos"},
++  {"Automatic", "Automatique", "Automático", "Automático"},
++  {"Ultimate", "Ultime", "Definitivo", "Supremo"},
++  {"From the story", "De l'histoire", "De la historia", "Da história"},
++  // --- Who takes part in a Band: 58
++  {"Hooded Man", "L'inconnu", "Encapuchado", "Encapuzado"},
++  {"Kain", "Kaïn", "Kain", "Kain"},
++  {"Elder", "Ancien", "Anciano", "Ancião"},
++  {"Monk", "Moine", "Monje", "Monge"},
++  {"Black Mage", "Mage noir", "Mago negro", "Mago negro"},
++  {"White Mage", "Mage blanc", "Maga blanca", "Maga branca"},
++  {"Young Palom", "Palom enfant", "Palom niño", "Palom criança"},
++  {"Young Porom", "Porom enfant", "Porom niña", "Porom criança"},
++  // --- Tales: 128
++  {"Ceodore's Tale", "L'histoire de Ceodore", "Historia de Ceodore", "História do Ceodore"},
++  {"Rydia's Tale", "L'histoire de Rydia", "Historia de Rydia", "História da Rydia"},
++  {"Yang's Tale", "L'histoire de Yang", "Historia de Yang", "História do Yang"},
++  {"Palom's Tale", "L'histoire de Palom", "Historia de Palom", "História do Palom"},
++  {"Edge's Tale", "L'histoire d'Edge", "Historia de Edge", "História do Edge"},
++  {"Porom's Tale", "L'histoire de Porom", "Historia de Porom", "História da Porom"},
++  {"Edward's Tale", "L'histoire d'Edward", "Historia de Edward", "História do Edward"},
++  {"Kain's Tale", "L'histoire de Kaïn", "Historia de Kain", "História do Kain"},
++  {"The Lunarians' Tale", "L'histoire des Sélénites", "Historia de los lunarios", "História dos lunarianos"},
++  {"The Crystals, Part 1", "Les cristaux, partie 1", "Los cristales, parte 1", "Os cristais, parte 1"},
++  {"The Crystals, Part 2", "Les cristaux, partie 2", "Los cristales, parte 2", "Os cristais, parte 2"},
++  {"The Crystals, Part 3", "Les cristaux, partie 3", "Los cristales, parte 3", "Os cristais, parte 3"},
++  {"The Crystals, Part 4", "Les cristaux, partie 4", "Los cristales, parte 4", "Os cristais, parte 4"},
++  // --- Music: 168
++  {"Prologue", "Prologue", "Prólogo", "Prólogo"},
++  {"Kingdom of Baron", "Royaume de Baron", "Reino de Baron", "Reino de Baron"},
++  {"Theme of Love", "Thème de l'amour", "Tema de amor", "Tema de amor"},
++  {"Town", "Ville", "Ciudad", "Cidade"},
++  {"Opening", "Ouverture", "Apertura", "Abertura"},
++  {"Title", "Titre", "Título", "Título"},
++  {"Main Theme", "Thème principal", "Tema principal", "Tema principal"},
++  {"Battle 1", "Combat 1", "Combate 1", "Batalha 1"},
++  {"Battle 2", "Combat 2", "Combate 2", "Batalha 2"},
++  {"Fanfare", "Fanfare", "Fanfarria", "Fanfarra"},
++  {"Fat Chocobo", "Gros chocobo", "Chocobo gordo", "Chocobo gordo"},
++  {"Chocobo", "Chocobo", "Chocobo", "Chocobo"},
++  {"Chocobo 2", "Chocobo 2", "Chocobo 2", "Chocobo 2"},
++  {"Dungeon", "Donjon", "Mazmorra", "Masmorra"},
++  {"Bomb Ring", "Anneau de bombe", "Anillo de bomba", "Anel de bomba"},
++  {"Rydia", "Rydia", "Rydia", "Rydia"},
++  {"Damcyan", "Damcyan", "Damcyan", "Damcyan"},
++  {"Sorrow", "Chagrin", "Tristeza", "Tristeza"},
++  {"Edward's Lute", "Le luth d'Edward", "El laúd de Edward", "O alaúde de Edward"},
++  {"Mount Ordeals", "Mont du supplice", "Monte Pruebas", "Monte Provações"},
++  {"Fabul", "Fabul", "Fabul", "Fabul"},
++  {"Run!", "Fuyez !", "¡Corre!", "Corra!"},
++  {"Suspicion", "Soupçon", "Sospecha", "Suspeita"},
++  {"Golbez", "Golbez", "Golbez", "Golbez"},
++  {"Cid", "Cid", "Cid", "Cid"},
++  {"Mysidia", "Mysidia", "Mysidia", "Mysidia"},
++  {"A Long Way to Go 1", "Une longue route 1", "Un largo camino 1", "Um longo caminho 1"},
++  {"A Long Way to Go 2", "Une longue route 2", "Un largo camino 2", "Um longo caminho 2"},
++  {"Palom and Porom", "Palom et Porom", "Palom y Porom", "Palom e Porom"},
++  {"The Dreadful Fight", "Le terrible combat", "El combate terrible", "A luta terrível"},
++  {"The Airship", "Le vaisseau volant", "La nave voladora", "A aeronave"},
++  {"Troia", "Troia", "Troia", "Troia"},
++  {"Samba", "Samba", "Samba", "Samba"},
++  {"Tower of Babil", "Tour de Babil", "Torre de Babil", "Torre de Babil"},
++  {"Somewhere in the World", "Quelque part dans le monde", "En algún lugar del mundo", "Em algum lugar do mundo"},
++  {"Land of the Dwarves", "Le pays des nains", "La tierra de los enanos", "A terra dos anões"},
++  {"King Giott", "Le roi Giott", "El rey Giott", "O rei Giott"},
++  {"Dancing Dolls", "Les poupées dansantes", "Las muñecas danzantes", "As bonecas dançantes"},
++  {"Land of Illusions", "Le pays des illusions", "La tierra de las ilusiones", "A terra das ilusões"},
++  {"The Lunar Whale", "La baleine lunaire", "La Ballena lunar", "A Baleia Lunar"},
++  {"The Moon", "La lune", "La luna", "A lua"},
++  {"The Lunarians", "Les Sélénites", "Los lunarios", "Os lunarianos"},
++  {"The Giant of Babil", "Le géant de Babil", "El gigante de Babil", "O gigante de Babil"},
++  {"The Final Battle", "Le combat final", "El combate final", "A batalha final"},
++  {"The Maenads", "Les Ménades", "Las Ménades", "As Mênades"},
++  {"Battle with the Maenads", "Combat contre les Ménades", "Combate contra las Ménades", "Batalha contra as Mênades"},
++  {"The Last Dungeon", "Le dernier donjon", "La última mazmorra", "A última masmorra"},
++  {"Last Boss 1", "Dernier boss 1", "Último jefe 1", "Último chefe 1"},
++  {"Last Boss 2", "Dernier boss 2", "Último jefe 2", "Último chefe 2"},
++  {"Last Boss 3", "Dernier boss 3", "Último jefe 3", "Último chefe 3"},
++  {"Last Boss 4", "Dernier boss 4", "Último jefe 4", "Último chefe 4"},
++  {"Ending 1", "Fin 1", "Final 1", "Final 1"},
++  {"Ending 2", "Fin 2", "Final 2", "Final 2"},
++  {"Ending 3", "Fin 3", "Final 3", "Final 3"},
++  {"Ending 4", "Fin 4", "Final 4", "Final 4"},
++  {"Rydia (short)", "Rydia (court)", "Rydia (corta)", "Rydia (curta)"},
++  {"Damcyan (short)", "Damcyan (court)", "Damcyan (corta)", "Damcyan (curta)"},
++  {"Sorrow (short)", "Chagrin (court)", "Tristeza (corta)", "Tristeza (curta)"},
++  {"Town (short)", "Ville (court)", "Ciudad (corta)", "Cidade (curta)"},
++  // --- Groups of mods: 130
++  {"Battle", "Combat", "Combate", "Batalha"},
++  {"Commands", "Commandes de combat", "Comandos", "Comandos"},
++  {"Menus and exploration", "Menus et exploration", "Menús y exploración", "Menus e exploração"},
++  {"Descriptions", "Descriptions", "Descripciones", "Descrições"},
++  // --- Mods: 174
++  {"ATB rebalance", "ATB rééquilibré", "ATB reequilibrado", "ATB reequilibrado"},
++  {"Time stops while you choose (CTB)", "Le temps s'arrête quand on choisit (CTB)", "El tiempo se para al elegir (CTB)", "O tempo para ao escolher (CTB)"},
++  {"Full EXP for everyone", "EXP complète pour tous", "EXP completa para todos", "EXP completa para todos"},
++  {"Piercing Sight works on bosses", "Vision perçante marche sur les boss", "Vista aguda afecta a los jefes", "Olhar penetrante afeta os chefes"},
++  {"Analyze works on bosses", "Examiner marche sur les boss", "Analizar funciona con los jefes", "Analisar funciona com os chefes"},
++  {"Stronger Bluff", "Bluffer plus fort", "Farol más fuerte", "Blefe mais forte"},
++  {"Pressure on one or all enemies", "Pression sur un ou tous les ennemis", "Presión a uno o a todos los enemigos", "Pressão em um ou em todos os inimigos"},
++  {"Illusions on one or all enemies", "Illusions sur un ou tous les ennemis", "Ilusiones a uno o a todos los enemigos", "Ilusões em um ou em todos os inimigos"},
++  {"Payback Wave works on bosses", "La revanche marche sur les boss", "Onda vengativa afecta a los jefes", "Onda de revanche afeta os chefes"},
++  {"Party setup with Minus", "Équipe avec Moins", "Formar grupo con Menos", "Formar grupo com Menos"},
++  {"Change the party for Challenge Dungeons", "Changer d'équipe aux donjons de défi", "Cambiar el grupo en mazmorras de desafío", "Trocar o grupo nas masmorras de desafio"},
++  {"Music in silent maps", "Musique dans les lieux silencieux", "Música en los mapas en silencio", "Música nos mapas em silêncio"},
++  {"Minimap and chest count", "Mini-carte et compte des coffres", "Minimapa y cuenta de cofres", "Minimapa e contagem de baús"},
++  {"Band descriptions", "Descriptions des Combos", "Descripciones de los Combos", "Descrições dos Combos"},
++  {"Command descriptions", "Descriptions des commandes", "Descripciones de los comandos", "Descrições dos comandos"},
++  {"Magic descriptions", "Descriptions des magies", "Descripciones de la magia", "Descrições da magia"},
++  // --- Notes of the mods: 247 x3
++  {" Needs a restart.", " Il faut relancer le jeu.", " Hay que reiniciar.", " É preciso reiniciar."},
++  {"Speed matters less: slow characters and monsters wait less for their turn, and very fast ones wait more. Bands charge by the same rule. Changes the game's balance.",
++   "La vitesse compte moins : les lents attendent moins leur tour, et les très rapides attendent plus. Les Combos suivent la même règle. Change l'équilibre du jeu.",
++   "La velocidad importa menos: los lentos esperan menos su turno, y los muy rápidos, más. Los Combos cargan con la misma regla. Cambia el equilibrio del juego.",
++   "A velocidade importa menos: os lentos esperam menos pelo turno, e os muito rápidos, mais. Os Combos carregam pela mesma regra. Muda o equilíbrio do jogo."},
++  {"The gauges of everyone, monsters too, wait while a character's command window is open, so the battle goes by turns. Changes the game's balance.",
++   "Les jauges de tous, monstres compris, attendent quand la fenêtre de commandes est ouverte : le combat va au tour par tour. Change l'équilibre du jeu.",
++   "Las barras de todos, también las de los monstruos, esperan mientras eliges un comando: el combate va por turnos. Cambia el equilibrio del juego.",
++   "As barras de todos, até as dos monstros, esperam enquanto você escolhe um comando: a batalha vai por turnos. Muda o equilíbrio do jogo."},
++  {"Each character still standing gets all the experience of the battle, instead of a share. Levels go up faster.",
++   "Chaque personnage encore debout reçoit toute l'expérience du combat, et non une part. Les niveaux montent plus vite.",
++   "Cada personaje que siga en pie recibe toda la experiencia del combate, en vez de una parte. Se sube de nivel más rápido.",
++   "Cada personagem ainda de pé recebe toda a experiência da batalha, em vez de uma parte. Os níveis sobem mais rápido."},
++  {"Both its Dispel and its elemental weakness can work on bosses, with the usual chances. The Dispel spell works on them too. Changes the game's balance.",
++   "Sa dissipation et sa faiblesse élémentaire peuvent marcher sur les boss, avec les chances habituelles. Le sort de dissipation aussi. Change l'équilibre du jeu.",
++   "Su Antimagia y su debilidad elemental pueden afectar a los jefes, con las probabilidades de siempre. El hechizo Antimagia también. Cambia el equilibrio del juego.",
++   "Seu Dissipar e sua fraqueza elemental podem afetar os chefes, com as chances de sempre. O feitiço Dissipar também. Muda o equilíbrio do jogo."},
++  {"Analyze, Libra and Bestiary show the HP and the weaknesses of bosses, instead of question marks. Changes the game's balance.",
++   "Examiner, le sort d'analyse et l'objet Bestiaire montrent les PV et les faiblesses des boss, et non des points d'interrogation. Change l'équilibre du jeu.",
++   "Analizar, Libra y el objeto Bestiario muestran los PV y las debilidades de los jefes, en vez de interrogaciones. Cambia el equilibrio del juego.",
++   "Analisar, Libra e o item Bestiário mostram os PV e as fraquezas dos chefes, em vez de interrogações. Muda o equilíbrio do jogo."},
++  {"It can lower the stats of bosses too, and your Intellect goes up by 12 to 16 instead of 6 at most. Changes the game's balance.",
++   "Peut aussi baisser les attributs des boss, et votre Intellect monte de 12 à 16 au lieu de 6 au plus. Change l'équilibre du jeu.",
++   "También puede bajar los atributos de los jefes, y tu Intelecto sube de 12 a 16 en vez de 6 como mucho. Cambia el equilibrio del juego.",
++   "Também pode baixar os atributos dos chefes, e seu Intelecto sobe de 12 a 16 em vez de 6 no máximo. Muda o equilíbrio do jogo."},
++  {"Keep moving the cursor past the enemies to choose all of them. Each one has its own chance. Changes the game's balance.",
++   "Déplacez le curseur au-delà des ennemis pour les choisir tous. Chacun a sa propre chance. Change l'équilibre du jeu.",
++   "Sigue moviendo el cursor más allá de los enemigos para elegirlos a todos. Cada uno tiene su probabilidad. Cambia el equilibrio del juego.",
++   "Continue movendo o cursor além dos inimigos para escolher todos. Cada um tem sua própria chance. Muda o equilíbrio do jogo."},
++  {"Keep moving the cursor past the enemies to choose all of them. Changes the game's balance.",
++   "Déplacez le curseur au-delà des ennemis pour les choisir tous. Change l'équilibre du jeu.",
++   "Sigue moviendo el cursor más allá de los enemigos para elegirlos a todos. Cambia el equilibrio del juego.",
++   "Continue movendo o cursor além dos inimigos para escolher todos. Muda o equilíbrio do jogo."},
++  {"The lower the HP of the caster, the higher its damage. Changes the game's balance.",
++   "Moins le lanceur a de PV, plus les dégâts sont élevés. Change l'équilibre du jeu.",
++   "Cuantos menos PV tenga quien la lanza, más daño hace. Cambia el equilibrio del juego.",
++   "Quanto menos PV tiver quem a lança, maior o dano. Muda o equilíbrio do jogo."},
++  {"Minus opens the party setup in towns and dungeons, but not on the world map, if someone else can join. Some scenes may expect a certain party.",
++   "Moins ouvre l'équipe en ville et dans les donjons, mais pas sur la carte du monde, si quelqu'un d'autre peut venir. Certaines scènes attendent une équipe précise.",
++   "Menos abre el grupo en ciudades y mazmorras, pero no en el mapa del mundo, si alguien más puede unirse. Algunas escenas pueden esperar un grupo concreto.",
++   "Menos abre o grupo em cidades e masmorras, mas não no mapa do mundo, se mais alguém puder entrar. Algumas cenas podem esperar um certo grupo."},
++  {"In each tale, Challengingway lets you choose the party before you go in, from those who play a part in it.",
++   "Dans chaque histoire, Challengingway vous laisse choisir l'équipe avant d'entrer, parmi ceux qui y jouent un rôle.",
++   "En cada historia, Challengingway te deja elegir el grupo antes de entrar, entre quienes participan en ella.",
++   "Em cada história, Challengingway deixa você escolher o grupo antes de entrar, entre os que participam dela."},
++  {"Some 77 maps (Damcyan in Edward's tale, many castles and towns of The Crystals) start with no music, and their events play it only for some story flags. They start with the track their own events use, or one that suits the place.",
++   "Quelque 77 lieux (Damcyan chez Edward, des châteaux et villes des cristaux) sont muets à l'arrivée. Ils ont la musique de leurs propres scènes, ou une qui leur va.",
++   "Unos 77 mapas (Damcyan en la historia de Edward, castillos y ciudades de Los cristales) empiezan sin música. Suena la de sus propias escenas, o una que les va bien.",
++   "Uns 77 mapas (Damcyan na história do Edward, castelos e cidades de Os cristais) começam sem música. Toca a das suas próprias cenas, ou uma que combina."},
++  {"A small map of the area at the top right while you explore towns and dungeons: walls, doors, save points, chests and where you are, with how many chests of the map are open (3/7). Large maps show the part around you.",
++   "Un petit plan en haut à droite dans les villes et les donjons : murs, portes, sauvegardes, coffres et vous, avec les coffres ouverts (3/7). Les grands lieux montrent ce qui vous entoure.",
++   "Un mapa pequeño arriba a la derecha en ciudades y mazmorras: paredes, puertas, guardado, cofres y tú, con los cofres abiertos (3/7). Si es grande, muestra lo que te rodea.",
++   "Um mapa pequeno no alto à direita em cidades e masmorras: paredes, portas, pontos de salvar, baús e você, com os baús abertos (3/7). Se é grande, mostra o que está em volta."},
++  {"The 83 Band descriptions say what each character does: damage, elements, spells and chances. Text only, the game plays the same.",
++   "Les 83 descriptions des Combos disent ce que fait chacun : dégâts, éléments, sorts et chances. Seulement si le jeu est en anglais.",
++   "Las 83 descripciones de los Combos dicen qué hace cada personaje: daño, elementos, hechizos y probabilidades. Solo con el juego en inglés.",
++   "As 83 descrições dos Combos dizem o que cada personagem faz: dano, elementos, feitiços e chances. Só com o jogo em inglês."},
++  {"43 command descriptions (Status menu, Abilities page) say what they really do. Text only, the game plays the same.",
++   "43 descriptions de commandes (menu État, page des aptitudes) disent ce qu'elles font vraiment. Seulement si le jeu est en anglais.",
++   "43 descripciones de comandos (menú Estado, página de habilidades) dicen qué hacen de verdad. Solo con el juego en inglés.",
++   "43 descrições de comandos (menu Estado, página de habilidades) dizem o que fazem de verdade. Só com o jogo em inglês."},
++  {"86 spells, summons and Ninjutsu (Magic menu) say their power, targets, chance and casting time. Text only, the game plays the same.",
++   "86 sorts, invocations et Ninjutsu (menu Magie) disent leur puissance, leurs cibles, leur chance et leur durée. Seulement si le jeu est en anglais.",
++   "86 hechizos, invocaciones y Ninjutsu (menú Magia) dicen su potencia, objetivos, probabilidad y tiempo. Solo con el juego en inglés.",
++   "86 feitiços, invocações e Ninjutsu (menu Magia) dizem seu poder, alvos, chance e tempo. Só com o jogo em inglês."},
++};
 diff --git a/recomp/runtime/options_win.c b/recomp/runtime/options_win.c
 new file mode 100644
 index 0000000..c392138
@@ -7343,7 +7946,7 @@ index 0000000..c392138
 +int options_menu(struct GLFWwindow *window, int fullscreen) { (void)window; return fullscreen; }
 +#endif
 diff --git a/recomp/runtime/pads.c b/recomp/runtime/pads.c
-index ed3e855..d519930 100644
+index ed3e855..90262f8 100644
 --- a/recomp/runtime/pads.c
 +++ b/recomp/runtime/pads.c
 @@ -12,12 +12,14 @@
@@ -7361,11 +7964,12 @@ index ed3e855..d519930 100644
  static const float TRIGGER_PRESSED = 0.5f, TURN_SPEED = 120;  // Degrees a second, for a virtual controller's turn.
  static const Uint64 PRESS_NS = 100000000;  // How long pad press holds a button, as the pipe's press does.
  
-@@ -243,6 +245,20 @@ static void show_outputs(Pad *pad, uint64_t now_ms) {
+@@ -243,6 +245,21 @@ static void show_outputs(Pad *pad, uint64_t now_ms) {
    }
  }
  
 +static SDL_GamepadType label_type;  // Player 1's controller's.
++static int is_nintendo(SDL_GamepadType type) { return type >= SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO && type <= SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR; }
 +
 +const char *pads_button_label(uint32_t button) {
 +  static const char *const xbox[] = {"B", "A", "Y", "X", "LB", "RB", "LT", "RT", "Menu", "View", "Guide", "Share", "Left stick", "Right stick"};
@@ -7374,7 +7978,7 @@ index ed3e855..d519930 100644
 +  static const char *const directions[] = {"D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right"};
 +  const char *const *names = xbox;
 +  if (label_type == SDL_GAMEPAD_TYPE_PS3 || label_type == SDL_GAMEPAD_TYPE_PS4 || label_type == SDL_GAMEPAD_TYPE_PS5) names = playstation;
-+  else if (label_type >= SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO && label_type <= SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR) names = nintendo;
++  else if (is_nintendo(label_type)) names = nintendo;
 +  for (int i = 0; i < 18; i++) if (button == 1u << i) return i < 14 ? names[i] : directions[i - 14];
 +  return "-";
 +}
@@ -7382,7 +7986,7 @@ index ed3e855..d519930 100644
  static void pass_to_player(Pad *pad, float seconds, uint64_t now_ms) {
    int player = pad->player;
    const PlayerSettings *settings = controllers_player(player);
-@@ -257,7 +273,17 @@ static void pass_to_player(Pad *pad, float seconds, uint64_t now_ms) {
+@@ -257,7 +274,18 @@ static void pass_to_player(Pad *pad, float seconds, uint64_t now_ms) {
    state.right[1] = axis(pad->gamepad, SDL_GAMEPAD_AXIS_RIGHTY, 1);
    uint32_t pressed = state.buttons & ~pad->last_buttons;
    pad->last_buttons = state.buttons;
@@ -7396,6 +8000,7 @@ index ed3e855..d519930 100644
 +    if (state.left[1] < -MENU_STICK) menu.buttons |= PAD_DOWN;
 +    if (state.left[1] > MENU_STICK) menu.buttons |= PAD_UP;
 +    label_type = SDL_GetGamepadType(pad->gamepad);
++    controllers_pad_letters(is_nintendo(label_type));
 +    window_pad_buttons(menu.buttons, pressed);
 +  }
    if (layout == PAD_AS_CLASSIC) input_classic_sticks(player, state.left, state.right);
@@ -9874,8 +10479,21 @@ index 0000000..2660df9
 +enum { TITLE_CALL_END, TITLE_CALL_VIEW, TITLE_CALL_RAMP, TITLE_CALL_RECTANGLE, TITLE_CALL_TEXT, TITLE_CALL_CENTERED, TITLE_CALL_HAND };
 +uint32_t title_menu_call(uint32_t context, uint32_t stack, uint32_t widest, uint32_t n);
 +uint32_t title_menu_foot(uint32_t bottom);  // Where the line of the copyright ends.
+diff --git a/recomp/runtime/wii_attachment.c b/recomp/runtime/wii_attachment.c
+index 271dd8e..9d2bc36 100644
+--- a/recomp/runtime/wii_attachment.c
++++ b/recomp/runtime/wii_attachment.c
+@@ -139,7 +139,7 @@ void attachment_nunchuk_state(uint8_t *to, uint32_t buttons, const float stick[2
+ void attachment_plain_state(int device, const PlayerState *player, uint8_t out[6]) {
+   Port *a = start(device);
+   if (a->kind == ATTACHMENT_NUNCHUK) attachment_nunchuk_state(out, player->buttons, player->nunchuk_stick, player->nunchuk_accel);
+-  else attachment_classic_state(out, player->buttons, player->sticks);
++  else attachment_classic_state(out, input_game_buttons(player->buttons), player->sticks);
+ }
+ 
+ void attachment_fill(int device, const PlayerState *player, uint8_t *out, uint32_t bytes) {
 diff --git a/recomp/runtime/window.c b/recomp/runtime/window.c
-index 0785f13..eabf7d7 100644
+index 0785f13..73837b5 100644
 --- a/recomp/runtime/window.c
 +++ b/recomp/runtime/window.c
 @@ -22,6 +22,8 @@
@@ -9886,6 +10504,15 @@ index 0785f13..eabf7d7 100644
 +#include "pad_map.h"
  
  enum { WINDOW_HEIGHT = 720, POWER_OFF_SECONDS = 5 };
+ 
+@@ -34,7 +36,7 @@ static int frame_width, frame_height;
+ static const uint32_t control_buttons[KEY_CONTROLS] = {
+   [KEY_UP] = BUTTON_UP, [KEY_DOWN] = BUTTON_DOWN, [KEY_LEFT] = BUTTON_LEFT, [KEY_RIGHT] = BUTTON_RIGHT,
+   [KEY_A] = BUTTON_A, [KEY_B] = BUTTON_B, [KEY_ONE] = BUTTON_ONE, [KEY_TWO] = BUTTON_TWO, [KEY_PLUS] = BUTTON_PLUS,
+-  [KEY_MINUS] = BUTTON_MINUS, [KEY_HOME] = BUTTON_HOME, [KEY_L] = BUTTON_CLASSIC_L, [KEY_R] = BUTTON_CLASSIC_R,
++  [KEY_MINUS] = BUTTON_MINUS, [KEY_HOME] = BUTTON_HOME, [KEY_L] = BUTTON_PREVIOUS, [KEY_R] = BUTTON_NEXT, [KEY_FLEE] = BUTTON_FLEE,
+   [KEY_ZL] = BUTTON_CLASSIC_ZL, [KEY_ZR] = BUTTON_CLASSIC_ZR, [KEY_C] = BUTTON_NUNCHUK_C, [KEY_Z] = BUTTON_NUNCHUK_Z,
+ };
  
 @@ -76,11 +78,79 @@ static void set_fullscreen(int on) {
    fullscreen = on;

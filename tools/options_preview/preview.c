@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "mods.h"
 #include "options.h"
 #include "input.h"
 #include "controllers.h"
@@ -28,7 +29,7 @@ const char*input_attachment_name(Attachment a){(void)a;return "";} int input_att
 void input_board_enable(int e){(void)e;} void input_connect(int p,int c){(void)p;(void)c;} void input_attach(int p,Attachment a){(void)p;(void)a;} void input_attach_motionplus(int p,int a){(void)p;(void)a;}
 void mods_play(int e){printf("sound %d\n",e);}
 static int track=3; void mods_music(int t){track=t==-2?3:t;printf("music %d\n",t);} int mods_music_playing(void){return track;}
-int mods_hidden_bands(void){return 1;} const char*mods_translation(void){return getenv("TRANSLATION");} static int often=1; int mods_encounters(void){return often;} void mods_choose_encounters(int h){often=h;}
+int mods_hidden_bands(void){return 1;} const char*mods_translation(void){const char*w=getenv("TRANSLATION");return w&&strcmp(w,"french")?w:0;} int mods_words(void){const char*w=getenv("TRANSLATION");return !w?WORDS_ENGLISH:!strcmp(w,"french")?WORDS_FRENCH:!strcmp(w,"spanish")?WORDS_SPANISH:WORDS_PORTUGUESE;} static int often=1; int mods_encounters(void){return often;} void mods_choose_encounters(int h){often=h;}
 void mods_set(const char*m,int o){printf("live %s %d\n",m,o);}
 int gx_scale_numerator=3, gx_scale_denominator=1; static int f=5,s=120,v=50;
 int gx_pixel_filter(void){return f;} void gx_choose_pixel_filter(int x){f=x;} int gx_saturation(void){return s;} void gx_choose_saturation(int x){s=x;}

@@ -1,0 +1,391 @@
+# What each Band really does, for the list of Bands in the options (F1), in French: see bands_catalog.txt, which has the same
+# in English. The names in brackets stay in English, as they say which Band it is. Five lines at most, or six if the commands
+# of its members are short. Save the file and start the game again.
+
+[Holy Blade]
+Cecil : attaque de lumière à 175 %.
+Rosa : magie de lumière à 88 %, avec son Intellect.
+Les deux font 1,5 fois les dégâts aux morts-vivants.
+
+[Vibra Edge]
+Biggs et Wedge : attaque à 75 % chacun, sur tous les ennemis.
+Ne rate jamais.
+
+[Cross Slash]
+L'inconnu : attaque à 163 %. Ne rate jamais, pleins dégâts à tout rang.
+Ceodore : attaque à 150 %.
+
+[Machine Break]
+Cecil : attaque à 175 %. Cid : attaque à 88 %.
+Ne rate jamais. 1,5 fois les dégâts aux machines.
+
+[Lightning Brain Buster]
+Luca : attaque à 188 %, de foudre et de projectile. Pleins dégâts à tout rang.
+Rydia : magie de foudre à 75 %, avec son Intellect.
+
+[Calca and Brina]
+L'un de ces effets, au hasard :
+20 % : coup des deux à 188 %, sans défense ni rangs.
+20 % : équipe soignée de 18 % des PV max, plus deux Soin².
+59 % : Feu², Foudre² ou Glace² sur tous, et coup à 50 % du même type.
+2 % : leurs PV en dégâts à tous les ennemis, et ils tombent.
+
+[Go! Calcabrina!]
+Luca : attaque à 175 %. Pleins dégâts à tout rang.
+Calca : magie à 125 % avec Intellect, et lance Feu².
+Brina : magie à 125 % avec Esprit, et lance Foudre².
+La magie est de feu et de foudre. Le tout sur tous les ennemis.
+
+[Twin Wing Frenzy]
+Yang et Ursula : attaque à 138 % chacun.
+Ne rate jamais. Pleins dégâts à tout rang.
+
+[Five Star Crimson Palm]
+Yang : attaque à 75 %. Ignore la défense.
+Ursula : attaque à 113 %. Ne rate jamais, ignore défense et rangs.
+Puis Lenteur dans 60 % des cas, et Mort dans 50 %, chacun à part.
+
+[A Little Black Magic]
+Leonora lance un sort au hasard sur tous les ennemis.
+Élément : feu, glace ou foudre, à chances égales.
+Force : 30 % un sort raté (Feu ?, Glace ? ou Foudre ?), 30 % simple (Feu), 30 % plus fort (Feu²), 10 % le meilleur (Feu³).
+
+[Particle Bomb]
+Palom lance Fission G, avec son Intellect.
+Leonora lance Fission F, avec son Esprit.
+Dégâts sans élément.
+
+[Blazing Moon Ring]
+Edge : magie de feu à 125 %, avec son Intellect.
+Gekkou : attaque à 150 %, de feu et de projectile. Pleins dégâts à tout rang.
+
+[Frozen Moon Dance]
+Izayoi : magie de glace à 138 %, avec son Intellect.
+Edge : attaque de glace à 144 %. Pleins dégâts à tout rang.
+
+[Gale Twin Break]
+Edge, puis Zangetsu, frappent deux fois chacun :
+D'abord, un ennemi au hasard à 81 %. Pleins dégâts à tout rang.
+Puis, tous les ennemis à 13 %.
+
+[Wild Moon]
+Edge et Tsukinowa : attaque à 69 % chacun, sur tous les ennemis.
+Pleins dégâts à tout rang.
+
+[Phantom Lightflies]
+Gekkou et Izayoi soignent chacun toute l'équipe de 25 % des PV qu'ils ont eux-mêmes perdus. Plus ils sont blessés, plus ils soignent.
+Guérit Furie, Poison et Paralysie.
+
+[Gale Rush]
+Tsukinowa lance Célérité temporaire sur toute l'équipe : la moitié de l'effet de Célérité.
+
+[Wheel of Elements]
+Tous les quatre font la même chose à tous les ennemis :
+Magie à 138 %, avec leur Intellect. C'est feu, glace, foudre et projectile à la fois : être faible à un seul suffit.
+Plus des dégâts égaux à 10 % des PV qui leur restent.
+
+[Ultimate Art: Advent of Phoenix]
+Tous les cinq font la même chose à tous les ennemis :
+Magie de feu à 125 %, avec leur Intellect.
+Plus des dégâts égaux aux PV perdus : plus ils sont blessés, plus c'est fort.
+Jusqu'à 99 999.
+
+[Feast of the Land]
+Soigne toute l'équipe de 22,5 fois le niveau d'Edward.
+Guérit toutes les altérations, sauf KO, Pierre et pierre graduelle.
+
+[Twincast #20]
+L'un de ces effets sur tous les ennemis, au hasard :
+50 % : Pyro. 50 % : Aérolithe.
+Celui qui commence le Combo le lance, avec son propre Intellect.
+
+[Cross Slash Prime]
+Kaïn : attaque à 175 %. Ceodore : attaque à 163 %.
+Ne rate jamais. Pleins dégâts à tout rang.
+
+[X Chaser]
+Rosa : attaque de projectile à 200 %. Ne rate jamais, ignore défense et rangs. Dans 75 % des cas, elle lance aussi Mort.
+Cid : attaque à 50 %.
+
+[Saint Dive]
+Kaïn : attaque de lumière à 125 %. Ne rate jamais. Pleins dégâts à tout rang.
+Rosa : magie de lumière à 100 %, avec son Esprit.
+Les deux sur tous les ennemis, 1,5 fois les dégâts aux morts-vivants.
+
+[Divine Heal]
+Soigne toute l'équipe. Cela dépend de la lune :
+Nouvelle : Soin², Soin³ et Guérison.
+Croissante : Soin³ trois fois.
+Pleine : Soin³ deux fois, et Barrière deux fois.
+Décroissante : Soin³ deux fois, et Bouclier deux fois.
+
+[Rocket Launcher]
+Ceodore : attaque de feu à 175 %. Pleins dégâts à tout rang.
+Cid : attaque à 75 %.
+
+[Double Black Magic]
+Les deux lancent le même sort sur tous les ennemis, au hasard :
+30 % : Feu³. 30 % : Foudre³. 30 % : Glace³.
+10 % : Météore.
+
+[Broken Heart]
+Edge : attaque à 175 %. Rydia : attaque à 75 %.
+Les deux sur tous les ennemis. Pleins dégâts à tout rang.
+
+[Flare Tornado]
+Rydia, Luca et Edge lancent Feu³ chacun sur tous les ennemis, avec son propre Intellect.
+
+[Inferno]
+Rydia et Edge lancent Flambée chacun sur tous les ennemis, avec son propre Intellect. C'est du feu, et chaque ennemi subit tous les dégâts.
+
+[Thunder Wave]
+Ceodore : attaque à 100 %. Pleins dégâts à tout rang.
+Rydia : magie de foudre à 75 %, avec son Intellect.
+Les deux sur tous les ennemis, sans jamais rater.
+
+[Double Tomahawk]
+Cid : attaque à 163 %. Ne rate jamais. Pleins dégâts à tout rang.
+Luca : attaque à 150 %.
+
+[Frost Wave]
+Leonora lance Glace³, plus une magie de glace à 44 %.
+Izayoi utilise Hyouton, plus une magie de glace à 50 %.
+Le tout sur tous les ennemis, avec leur Intellect.
+
+[Mecha-kite]
+Zangetsu : attaque de projectile à 163 %. Ne rate jamais.
+Luca : attaque à 81 %.
+Les deux sur tous les ennemis. Pleins dégâts à tout rang.
+
+[Delta Evolution]
+Ceodore : attaque à 175 %.
+Luca et Ursula : attaque à 125 % chacun.
+Pleins dégâts à tout rang.
+
+[Pure White Magic]
+Soigne toute l'équipe : Soin Max de Rosa, et Soin³ de Porom et de Leonora.
+Puis Porom lance Guérison, Leurre, Bouclier, Barrière, Célérité et Lévitation sur tous.
+
+[Vibra Plus]
+Cecil et Ceodore frappent 9 fois chacun. Chaque fois, les deux frappent le même ennemi, au hasard.
+Les 8 premiers sont à 25 %, et le dernier à 75 %.
+Ne rate jamais.
+
+[Twin Rush]
+Ceodore : attaque à 163 %. Ne rate jamais. Pleins dégâts à tout rang.
+Ursula : attaque à 150 %.
+
+[Thunderstorm]
+Rydia lance Foudre² et Palom Glace² sur un ennemi au hasard, plus une magie à 6 % chacun qui ne rate jamais.
+Cela peut continuer, avec un nouvel ennemi, jusqu'à 4 fois :
+65 % pour une deuxième, puis 40 % pour une troisième et 20 % pour une quatrième.
+
+[Call Me Queen]
+Rydia, Leonora, Harley et Izayoi : attaque à 100 % chacun.
+Ne rate jamais. Pleins dégâts à tout rang.
+Puis Izayoi lance Porcelet, qui n'échoue que si l'ennemi y résiste.
+
+[Sword and Fist]
+Cecil et Yang : attaque à 175 % chacun.
+Ceodore et Ursula : attaque à 138 % chacun.
+Ne rate jamais. Pleins dégâts à tout rang. Jusqu'à 99 999.
+
+[Mystic Waltz]
+L'un de ces effets sur tous les ennemis, au hasard :
+50 % : Calca lance Confusion. Paralysie, Silence, Furie et Sommeil peuvent suivre, à 50 % chacun.
+50 % : chacun des trois fait des dégâts égaux aux PV qui lui restent, plus une attaque à 50 %.
+
+[Sky Grinder]
+Cecil et Kaïn : attaque à 163 % chacun.
+Ne rate jamais. Pleins dégâts à tout rang. Jusqu'à 99 999.
+
+[Double Pressure]
+Cecil lance Lenteur sur tous les ennemis. Il n'échoue que s'ils y résistent.
+Dans 30 % des cas, il lance aussi Paralysie.
+
+[Ultima Spark]
+Cecil lance Fission F deux fois, plus une magie à 100 %. Avec son Esprit.
+Golbez lance Fission, plus une magie à 100 %. Avec son Intellect.
+Le tout sur tous les ennemis, sans élément. Jusqu'à 99 999.
+
+[Blizzara Storm]
+Palom et Tsukinowa lancent chacun Glace², plus une magie de glace à 75 %.
+Le tout sur tous les ennemis, avec leur Intellect.
+
+[Iron Flash]
+Cecil : attaque à 125 %. Pleins dégâts à tout rang.
+Rydia : magie à 63 %, avec son Intellect, sans élément. Dans 40 % des cas, elle lance aussi Mort.
+Le tout sur tous les ennemis.
+
+[Mirage Dive]
+Kaïn : attaque de projectile à 188 %. Ne rate jamais. Pleins dégâts à tout rang.
+Edge : attaque à 163 %. Ne rate jamais, ignore défense et rangs.
+Puis Edge reçoit Leurre.
+
+[Holy Burst]
+Rosa lance Lumière, avec son Esprit.
+Rydia lance Fission, avec son Intellect.
+Les deux sur tous les ennemis.
+
+[Holy Ray]
+Rosa et Porom lancent Lumière chacun sur tous les ennemis, avec son propre Esprit.
+
+[Flame Zapper]
+Cecil : attaque de feu à 175 %.
+Palom : magie de feu à 88 %, avec son Intellect.
+Les deux font 1,5 fois les dégâts aux morts-vivants.
+
+[Aiming Trust]
+Kaïn et Cid : attaque à 125 % chacun.
+Ne rate jamais. Pleins dégâts à tout rang.
+Puis Cid lance toujours Mort, qui peut échouer.
+
+[Final Calcabrina]
+Luca et Cid : attaque à 175 % chacun. Pleins dégâts à tout rang.
+Calca : magie à 125 % avec Intellect, et lance Feu².
+Brina : magie à 125 % avec Esprit, et lance Foudre².
+La magie est de feu et de foudre. Le tout sur tous les ennemis.
+
+[Wild Whip]
+Rydia, Harley et Izayoi : attaque à 138 % chacun.
+Ne rate jamais. Pleins dégâts à tout rang.
+
+[Holy Cross]
+Cecil et Ceodore : attaque de lumière à 125 % chacun.
+Rosa : magie de lumière à 88 %, avec son Esprit.
+Le tout sur tous les ennemis, 1,5 fois les dégâts aux morts-vivants.
+
+[Effect Form]
+Rosa lance Soin Max, Bouclier, Barrière et Célérité sur les trois participants : Cecil, Rosa et Kaïn.
+
+[Palom in the Sky]
+Palom et Leonora lancent Foudre³ chacun, avec son Intellect.
+Luca : attaque à 150 %. Ne rate jamais. Pleins dégâts à tout rang.
+Le tout sur tous les ennemis. Puis Palom lance Soin Max sur lui-même.
+
+[Makeshift Cannon]
+Ceodore, Ursula et Luca : attaque à 175 % chacun. Pleins dégâts à tout rang.
+Palom : magie à 88 %, avec son Intellect.
+Porom : magie à 88 %, avec son Esprit.
+Le tout sur tous les ennemis, sans jamais rater. Jusqu'à 99 999.
+
+[Final Fantasy]
+Cecil, Kaïn et Edge : attaque à 150 % chacun. Ne rate jamais, ignore défense et rangs.
+Rydia lance Fission sur l'ennemi.
+Rosa lance Soin³, Bouclier et Barrière à toute l'équipe.
+Jusqu'à 99 999.
+
+[Ice Crush]
+Palom et Leonora lancent Glace³ chacun, avec son Intellect.
+Luca : attaque à 150 %. Ne rate jamais. Pleins dégâts à tout rang.
+Le tout sur tous les ennemis.
+Dans 50 % des cas, Palom perd la moitié des PV qui lui restent.
+
+[Oboro Strike]
+Edge et Yang : attaque à 150 % chacun.
+Ne rate jamais, ignore défense et rangs.
+
+[Twincast #61]
+L'un de ces effets sur tous les ennemis, au hasard, 25 % chacun :
+Les deux lancent Feu³.
+Les deux lancent Foudre³.
+Les deux lancent Glace³.
+Palom lance Fission, et Porom lance Lumière.
+
+[Infinity]
+Rosa, Porom et Leonora lancent Lumière chacun, avec son Esprit.
+Rydia et Palom lancent Fission chacun, avec son Intellect.
+Le tout sur tous les ennemis. Jusqu'à 99 999.
+
+[Tri-disaster]
+Rydia lance Foudre³, Palom lance Glace³ et Leonora lance Feu³.
+Le tout sur tous les ennemis, avec leur propre Intellect.
+
+[Mirage Song]
+Rydia lance Leurre à toute l'équipe.
+
+[Sprite Bred]
+Porom et Leonora lancent Lumière chacun sur le même ennemi, avec son propre Esprit.
+
+[Kings' Quad]
+Cecil et Yang : attaque à 163 % chacun. Pleins dégâts à tout rang.
+Edge : attaque à 150 %. Ignore la défense.
+Edward : des dégâts égaux à 50 % des PV qui lui restent. Puis il soigne toute l'équipe de 25 % de ces dégâts.
+Jusqu'à 99 999.
+
+[Explosive Kick]
+Yang : attaque à 175 %. Ne rate jamais. Pleins dégâts à tout rang.
+Gekkou : magie de feu à 88 %, avec son Intellect. 1,5 fois les dégâts aux morts-vivants.
+Les deux sur tous les ennemis.
+
+[Trinity Crusade]
+Cecil et Kaïn : attaque à 150 % chacun. Ne rate jamais, ignore défense et rangs.
+Rosa lance Lumière, avec son Esprit.
+Jusqu'à 99 999.
+
+[Break Breaker]
+Cecil : attaque à 75 %. Pleins dégâts à tout rang.
+Palom : magie à 100 %, avec son Intellect.
+Porom : magie à 100 %, avec son Esprit.
+Le tout sur tous les ennemis, sans jamais rater. Puis Porom essaie Pierre 3 fois, avec 50 % de chances de le lancer sur un ennemi au hasard.
+
+[Spiral Blow]
+Kaïn et Golbez : attaque à 163 % chacun.
+Ne rate jamais. Pleins dégâts à tout rang.
+
+[Twin Drive]
+Cecil et Yang : attaque à 144 % chacun.
+Ne rate jamais. Pleins dégâts à tout rang.
+
+[Sylph Protection]
+Yang reçoit Soin³ deux fois, Célérité, Bouclier et Barrière.
+C'est avec son propre Esprit, pas celui de Rydia.
+
+[Sword Dance]
+Cecil : attaque à 150 %. Ne rate jamais. Pleins dégâts à tout rang.
+Edward : magie à 150 %, avec son Esprit, sans élément.
+
+[Fist Dance]
+Yang : attaque à 150 %. Ne rate jamais. Pleins dégâts à tout rang.
+Edward : magie à 150 %, avec son Esprit, sans élément.
+
+[Healing Wind]
+Porom lance Soin Max deux fois, puis Guérison, sur toute l'équipe.
+
+[Advanced Blade]
+Cecil : attaque à 188 %. Ceodore : attaque à 175 %.
+Les deux ne ratent jamais. Pleins dégâts à tout rang.
+Golbez : magie à 150 %, avec son Intellect, sans élément.
+Jusqu'à 99 999.
+
+[Rapid Fire]
+Ceodore et Tsukinowa : attaque à 138 % chacun. Ne rate jamais. Pleins dégâts à tout rang.
+Palom : magie de feu à 150 %, avec son Intellect.
+
+[Petal Whirlwind]
+Porom lance Lumière à 75 % de ses dégâts, avec son Esprit.
+Ursula : attaque à 125 %. Ne rate jamais, ignore défense et rangs.
+Leonora lance Fission à 75 % de ses dégâts, avec son Intellect.
+Luca ne fait pas de dégâts, mais doit participer. Jusqu'à 99 999.
+
+[Vibra Prime]
+Cecil, Kaïn, Cid et Ceodore : attaque à 138 % chacun.
+Rosa : attaque à 88 %. Ignore la défense.
+Le tout sur tous les ennemis. Ne rate jamais. Pleins dégâts à tout rang.
+Jusqu'à 99 999.
+
+[Temptation]
+Rosa, Rydia, Izayoi et Harley font la même chose :
+Magie à 75 %, avec leur Intellect, sans élément.
+Plus des dégâts égaux à 20 % des PV qui leur restent.
+Puis Harley lance Confusion, qui n'échoue que si l'ennemi y résiste.
+
+[Weapon In Progress]
+L'un de ces effets, au hasard :
+50 % : à tous les ennemis, 1000 dégâts, une attaque à 88 % de Cid et de Luca, et 35 % des PV restants d'Edward et de Harley.
+50 % : soigne l'équipe de 200 PV, plus 50 % des PV restants d'Edward et de Harley.
+
+[Double Jump]
+Kaïn : attaque de projectile à 188 %.
+Ceodore : attaque de projectile à 175 %.
+Ne rate jamais, ignore défense et rangs. Jusqu'à 99 999.

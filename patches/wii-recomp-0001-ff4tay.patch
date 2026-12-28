@@ -8178,12 +8178,12 @@ index ed3e855..90262f8 100644
    if (layout == PAD_AS_REMOTE && (pressed & PAD_R)) input_shake(player);  // R, unused upright, waggles the remote.
 diff --git a/recomp/runtime/save_list.c b/recomp/runtime/save_list.c
 new file mode 100644
-index 0000000..ad8220b
+index 0000000..2f7073f
 --- /dev/null
 +++ b/recomp/runtime/save_list.c
-@@ -0,0 +1,109 @@
-+// Save Game only lists the saved games of the tale being played, and empty slots until there are three, so that no tale is saved
-+// over another by accident. The four parts of The Crystals count as one tale, and saving over another part says so.
+@@ -0,0 +1,112 @@
++// Save Game only lists the saved games of the tale being played, and the empty slots, so that no tale is saved over
++// another by accident. The four parts of The Crystals count as one tale, and saving over another part says so.
 +// Nothing is moved: the game goes on marking one of its 30 slots (menu + 0xC), and here the rows of the list lead to them. The
 +// first row seen (menu + 0x50) is a slot in the game and a row here. Load Game stays as it was, with all of them.
 +#include <stdio.h>
@@ -8197,9 +8197,9 @@ index 0000000..ad8220b
 +enum { SCREEN = 4, SAVING = 0xa, MARKED = 0xc, FIRST_ROW = 0x50, SEEN = 0x1270, SEEN_BYTES = 0x28, FACES = 0x17c4, FACES_BYTES = 0xf0, FACE_BYTES = 0x30 };  // In the menu.
 +enum { SLOTS = 30, ROWS = 4, PARTY = 5, FIRST_TEXTURE = 0xd8, NONE = -1 };
 +enum { TALE_OF_SLOT = 0x85b5c + 0x38, TALE_NOW = 0x802a967c, LANGUAGE_NOW = 0x802b0d40 - 0x76cb, FRENCH = 3 };  // The first, in the context of the game: a byte of system.bin for each slot.
-+enum { OF_EACH_TALE = 3, CRYSTALS = 9 };
++enum { CRYSTALS = 9 };
 +
-+static int rows[SLOTS], count, last_row;
++static int rows[SLOTS], count, last_row = NONE;
 +static int bank_slot[ROWS] = {NONE, NONE, NONE, NONE};  // There are textures for the faces of four slots: whose they are now,
 +static int to_load[ROWS];  // and how many of the five are still to be loaded.
 +
@@ -8215,13 +8215,12 @@ index 0000000..ad8220b
 +static void find_rows(uint32_t menu) {
 +  int now = story((int)rd32(TALE_NOW));
 +  count = 0;
-+  for (int i = 0; i < SLOTS; i++) if (used(menu, i) && story(tale_of(menu, i)) == now) rows[count++] = i;
-+  for (int i = 0; i < SLOTS && count < OF_EACH_TALE; i++) if (!used(menu, i)) rows[count++] = i;
++  for (int i = 0; i < SLOTS; i++) if (!used(menu, i) || story(tale_of(menu, i)) == now) rows[count++] = i;
 +  if (!count) for (; count < SLOTS; count++) rows[count] = count;  // Every slot is of another tale: as in the game, or there would be no way to save.
 +}
 +
 +void save_list_opened(void) {
-+  last_row = 0;
++  last_row = NONE;
 +  for (int i = 0; i < ROWS; i++) bank_slot[i] = NONE;
 +}
 +
@@ -8229,7 +8228,11 @@ index 0000000..ad8220b
 +  if (!active(menu)) return;
 +  find_rows(menu);
 +  int row = row_of((int)rd32(menu + MARKED)), first = (int)rd32(menu + FIRST_ROW);
-+  if (row < 0) row = last_row < count ? last_row : count - 1;  // The last one saved is of another tale, or this one has just been erased.
++  if (row < 0 && last_row == NONE) {  // The last one saved is of another tale: the first of this one, if there is any.
++    for (row = 0; row < count && !used(menu, rows[row]); row++) {}
++    if (row == count) row = 0;
++  }
++  if (row < 0) row = last_row < count ? last_row : count - 1;
 +  last_row = row;
 +  if (first > row) first = row;
 +  if (first < row - (ROWS - 1)) first = row - (ROWS - 1);
@@ -8293,11 +8296,11 @@ index 0000000..ad8220b
 +}
 diff --git a/recomp/runtime/save_list.h b/recomp/runtime/save_list.h
 new file mode 100644
-index 0000000..d16ec81
+index 0000000..6184394
 --- /dev/null
 +++ b/recomp/runtime/save_list.h
 @@ -0,0 +1,14 @@
-+// The list of Save Game shows only the tale being played, three slots for each. See save_list.c. menu = that of the game.
++// The list of Save Game shows only the tale being played and the empty slots. See save_list.c. menu = that of the game.
 +#pragma once
 +#include <stdint.h>
 +

@@ -11,15 +11,21 @@ what the last bosses of the Depths do. After Maelstrom, which leaves everyone al
 import struct
 import sys
 
-TURN, STAGE, SPEED, MAGIC, HP, HP_PERCENT, CHANCE = 0, 1, 0xc, 0xe, 0x10, 0x13, 0x21
-CONFUSE, PROTECT, SHELL, SLOW, HASTE, HOLY, CURAGA = 3, 5, 6, 7, 8, 11, 16
-FIRAGA, BLIZZAGA, THUNDAGA, BIO, TORNADO, QUAKE, DEATH, DRAIN, METEOR, FLARE = 31, 34, 37, 38, 39, 40, 43, 45, 47, 48
+TURN, STAGE, SPEED, MAGIC, SPIRIT, HP, HP_PERCENT, CHANCE = 0, 1, 0xc, 0xe, 0xf, 0x10, 0x13, 0x21
+CONFUSE, PROTECT, SHELL, SLOW, HASTE, HOLY, CURAJA, CURAGA = 3, 5, 6, 7, 8, 11, 17, 16
+WHITE = (CONFUSE, PROTECT, SHELL, SLOW, HASTE, HOLY, CURAJA, CURAGA)  # White magic is cast with Spirit, the rest with Intellect.
+FIRAGA, BLIZZAGA, THUNDAGA, BIO, TORNADO, QUAKE, DEATH, METEOR, FLARE, COMET = 31, 34, 37, 38, 39, 40, 43, 47, 48, 64
+# LASER does 5 % of the caster's own HP for each hit and ignores defense, and Thunderbolt half: from the Cloud of Darkness both do
+# 9999, and the user wants it so. Drain has so little power (20 for each hit) that magic defense stops it all: it isn't used.
 DOOM, MIND_BLAST, BAD_BREATH, FALL, BLACK_HOLE, MAELSTROM, CRUSH = 106, 109, 111, 123, 125, 128, 139
 THUNDERBOLT, LASER, EARTHQUAKE, THERMAL_RAYS, HELLFIRE, DIAMOND_DUST, TIDAL_WAVE = 152, 159, 161, 163, 242, 248, 270
 ATTACK = 0x800
 ONE, PARTY, ENEMIES, SELF, CHOSEN = 0, 0x10, 0x11, 0x20, 0x22
 PHYSICAL, MAGICAL, ANY_HIT, FALLS, KEEPS_TURN = 0x40, 0x41, 0x60, 0x66, 0x69
-FIRE, ICE, LIGHTNING, HOLY_ELEMENT, ABSORBS = 1, 2, 4, 0x10, 0x40  # As in the records.
+FIRE, ICE, LIGHTNING, HOLY_ELEMENT, WIND, ABSORBS = 1, 2, 4, 0x10, 0x20, 0x40  # As in the records. Wind is also that of arrows and what's thrown.
+# What a part of the statue isn't safe from, as bosses are from all of it (crystals_dungeon_open). Stop isn't a status: it has a bit no status uses.
+POISON, BLIND, SILENCE, PETRIFY, KO, BERSERK, STOP = 1, 2, 4, 0x340, 0x80, 0x400, 0x10000
+ELIXIR, MEGALIXIR, RAGNAROK, MURASAME, WYVERN_LANCE, FUMA_SHURIKEN = 211, 322, 63, 47, 39, 65
 DEMON = 4
 ALL_ELEMENTS = 0x3f
 FIRST_ENEMY = 577
@@ -38,10 +44,10 @@ def says(text):
 
 
 def cast(spell, target, magic=None):
-    return (b'' if magic is None else put(MAGIC, magic)) + bytes([0x26, target]) + b'\x10' + word(spell)
+    return (b'' if magic is None else put(SPIRIT if spell in WHITE else MAGIC, magic)) + bytes([0x26, target]) + b'\x10' + word(spell)
 
 
-def back(spell, magic): return put(MAGIC, magic) + b'\x27' + word(0x800) + cast(spell, CHOSEN)  # To whoever did it.
+def back(spell, magic): return put(SPIRIT if spell in WHITE else MAGIC, magic) + b'\x27' + word(0x800) + cast(spell, CHOSEN)  # To whoever did it.
 
 
 HIT_ONE = cast(ATTACK, ONE)
@@ -163,7 +169,7 @@ BOSSES = [
                            [cast(METEOR, PARTY, 25)],
                            [cast(FLARE, ONE, 45), HIT_ONE]),
                      [hit(PHYSICAL, maybe(25, HIT_ONE, END)), hit(MAGICAL, maybe(30, back(FIRAGA, 45), END))],
-                     changes=[cast(CURAGA, SELF, 60), cast(HASTE, SELF)])),
+                     changes=[cast(CURAJA, SELF, 60), cast(HASTE, SELF)])),
     dict(key='emperor', name='The Emperor', stand_in=(163, 78, 78), hp=150000, hits=13, attack=215, defense=14, magic_defense=150, speed=(50, 55), magic=50,
          race=0, resists=0, weak=0,
          script=boss('Emperor: Kneel! Heaven and Hell are mine.', 'Emperor: Insects! I conquered death itself!', 'Emperor: Impossible... I am the Emperor...',
@@ -171,14 +177,15 @@ BOSSES = [
                            [maybe(50, cast(CONFUSE, PARTY, 35), END), cast(SLOW, PARTY, 50)],
                            [HIT_ONE],
                            [cast(THUNDAGA, PARTY, 50)],
-                           [cast(DRAIN, ONE, 50)],
-                           [cast(METEOR, PARTY, 20)]),
-                     turns([cast(METEOR, PARTY, 28)],
-                           [cast(DRAIN, ONE, 60), HIT_ONE],
+                           [cast(BIO, ONE, 55)],
+                           [cast(COMET, PARTY, 200)]),
+                     turns([cast(COMET, PARTY, 230)],  # His Starfall.
+                           [cast(BIO, ONE, 60), HIT_ONE],
                            [maybe(50, cast(DEATH, ONE, 60), END), cast(FLARE, ONE, 50)],
                            [maybe(50, cast(CONFUSE, PARTY, 40), END), cast(BLIZZAGA, PARTY, 60)],
-                           [cast(HOLY, ONE, 45)]),
-                     [hit(MAGICAL, maybe(35, back(THUNDAGA, 45), END)), hit(PHYSICAL, maybe(20, cast(DRAIN, ONE, 45), END))])),
+                           [cast(HOLY, ONE, 45)],
+                           [cast(METEOR, PARTY, 28)]),
+                     [hit(MAGICAL, maybe(35, back(THUNDAGA, 45), END)), hit(PHYSICAL, maybe(20, cast(BIO, ONE, 45), END))])),
     dict(key='cloud_of_darkness', name='Cloud of Darkness', stand_in=(169, 50, 101), hp=120000, hits=12, attack=205, defense=10, magic_defense=160, speed=(48, 53), magic=60,
          race=0, resists=0, weak=HOLY_ELEMENT,
          script=boss('Cloud: We shall return all to the void.', 'Cloud: The light resists. We shall devour it.', 'Cloud: Light... within the darkness...',
@@ -194,97 +201,97 @@ BOSSES = [
                            [cast(FLARE, ONE, 50)]),
                      [hit(MAGICAL, maybe(30, back(LASER, 50), END))], takes_all=True)),
     dict(key='tentacle_1', name='Dark Tentacle', stand_in=(162, 103, 94), hp=66666, hits=9, attack=150, defense=4, magic_defense=250, speed=(44, 49), magic=40,
-         race=0, resists=0, weak=0, exp=20000,
-         script=companion(CLOUD, turns([HIT_ONE], [cast(BIO, ONE, 40)], [maybe(50, cast(SLOW, ONE, 50), END), HIT_ONE], [cast(DRAIN, ONE, 35)]),
+         race=0, resists=0, weak=0, exp=20000, floats=1,
+         script=companion(CLOUD, turns([HIT_ONE], [cast(BIO, ONE, 40)], [maybe(50, cast(SLOW, ONE, 50), END), HIT_ONE], [cast(BLIZZAGA, ONE, 35)]),
                           [hit(PHYSICAL, maybe(25, HIT_ONE, END))])),
     dict(key='tentacle_2', name='Void Tentacle', stand_in=(162, 103, 94), hp=66666, hits=9, attack=150, defense=200, magic_defense=30, speed=(42, 47), magic=40,
-         race=0, resists=0, weak=ALL_ELEMENTS, exp=20000,
+         race=0, resists=0, weak=ALL_ELEMENTS, exp=20000, floats=1,
          script=companion(CLOUD, turns([maybe(50, cast(CONFUSE, ONE, 45), END), HIT_ONE], [HIT_ONE], [cast(THUNDAGA, ONE, 45)], [cast(DEATH, ONE, 40)]),
                           [hit(MAGICAL, maybe(25, back(BIO, 35), END))])),
-    # Neo Exdeath is four: the demon above, the heart, the beasts at the left and the claws below. None of them uses Maelstrom, as the others act too.
-    dict(key='neo_exdeath_1', name='Neo Exdeath', stand_in=(174, 80, 115), hp=65000, hits=11, attack=180, defense=10, magic_defense=140, speed=(48, 53), magic=40,
+    # Neo Exdeath is four: the demon above (Top), the heart (Middle), the beasts at the left (Back) and the claws below (Front). None of them uses Maelstrom, as the others act too.
+    dict(key='neo_exdeath_1', level=67, steal=WYVERN_LANCE, name='Neo Exdeath', stand_in=(174, 80, 115), hp=55000, hits=11, attack=180, defense=10, magic_defense=140, speed=(48, 53), magic=40,
          race=DEMON, resists=0, weak=0, exp=40000,
          script=boss('Neo Exdeath: All memory and matter must go!', None, NEO_LAST_WORDS,
                      turns([cast(FLARE, ONE, 38)], [HIT_ONE], [cast(HOLY, ONE, 35)], [cast(METEOR, PARTY, 14)]),
                      turns([cast(METEOR, PARTY, 16)], [cast(FLARE, ONE, 42)], [cast(DOOM, ONE, 100)], [HIT_ONE]),
                      [hit(MAGICAL, maybe(20, back(HOLY, 30), END))], with_others=True)),
-    dict(key='neo_exdeath_2', name='Neo Exdeath', stand_in=(174, 80, 115), hp=58000, hits=12, attack=190, defense=16, magic_defense=90, speed=(42, 47), magic=40,
+    dict(key='neo_exdeath_2', level=83, steal=FUMA_SHURIKEN, name='Neo Exdeath', stand_in=(174, 80, 115), hp=55000, hits=12, attack=190, defense=16, magic_defense=90, speed=(42, 47), magic=40,
          race=DEMON, resists=0, weak=0, exp=40000,
          script=boss(None, None, NEO_LAST_WORDS,
                      turns([HIT_ONE], [cast(CRUSH, ONE, 70)], [cast(EARTHQUAKE, PARTY, 30)]),
                      turns([HIT_ONE], [cast(CRUSH, ONE, 90)], [cast(EARTHQUAKE, PARTY, 35)]),
                      [hit(PHYSICAL, maybe(25, HIT_ONE, END))], with_others=True)),
-    dict(key='neo_exdeath_3', name='Neo Exdeath', stand_in=(174, 80, 115), hp=52000, hits=9, attack=160, defense=8, magic_defense=160, speed=(45, 50), magic=40,
+    dict(key='neo_exdeath_3', level=86, steal=RAGNAROK, name='Neo Exdeath', stand_in=(174, 80, 115), hp=60000, hits=9, attack=160, defense=8, magic_defense=160, speed=(45, 50), magic=40,
          race=DEMON, resists=0, weak=0, exp=40000,
          script=boss(None, None, NEO_LAST_WORDS,
                      turns([cast(BAD_BREATH, ONE, 40)], [cast(BLIZZAGA, PARTY, 35)], [HIT_ONE], [cast(BIO, ONE, 45)]),
                      turns([cast(THUNDAGA, PARTY, 40)], [maybe(50, cast(CONFUSE, ONE, 50), END), HIT_ONE], [cast(BIO, ONE, 50)], [cast(BAD_BREATH, ONE, 50)]),
                      [hit(MAGICAL, maybe(20, back(BIO, 35), END))], with_others=True)),
-    dict(key='neo_exdeath_4', name='Neo Exdeath', stand_in=(174, 80, 115), hp=45000, hits=13, attack=200, defense=6, magic_defense=80, speed=(50, 55), magic=35,
+    dict(key='neo_exdeath_4', level=81, steal=MURASAME, name='Neo Exdeath', stand_in=(174, 80, 115), hp=50000, hits=13, attack=200, defense=6, magic_defense=80, speed=(50, 55), magic=35,
          race=DEMON, resists=0, weak=0, exp=40000,
          script=boss(None, None, NEO_LAST_WORDS,
-                     turns([HIT_ONE], [cast(DRAIN, ONE, 40)], [HIT_ONE]),
-                     turns([HIT_ONE], [HIT_ONE, maybe(40, HIT_ONE)], [cast(DRAIN, ONE, 50)]),
+                     turns([HIT_ONE], [cast(BIO, ONE, 40)], [HIT_ONE]),
+                     turns([HIT_ONE], [HIT_ONE, maybe(40, HIT_ONE)], [cast(BIO, ONE, 50)]),
                      [hit(PHYSICAL, maybe(30, HIT_ONE, END))], with_others=True)),
-    # The statue, from its foot to its top, and then Kefka: one battle. As the last of a tier falls the next comes. HP: 60000, 70000 and 80000 in all.
-    dict(key='long_arm', name='Long Arm', stand_in=(165, 80, 80), hp=22000, hits=12, attack=180, defense=14, magic_defense=70, speed=(42, 47), magic=30,
-         race=DEMON, resists=0, weak=HOLY_ELEMENT, exp=15000,
+    # The statue, from its foot to its top, and then Kefka: one battle. As the last of a tier falls the next comes. HP: 90000, 123000 and 49999 in all.
+    dict(key='long_arm', level=73, name='Long Arm', stand_in=(165, 80, 80), hp=33000, hits=12, attack=180, defense=14, magic_defense=70, speed=(42, 47), magic=30,
+         race=DEMON, resists=0, weak=WIND, exp=15000, open_to=BERSERK | KO | PETRIFY, steal=ELIXIR,
          script=boss(None, None, None,
                      turns([HIT_ONE], [HIT_ONE], [cast(QUAKE, PARTY, 35)]),
                      turns([HIT_ONE], [cast(CRUSH, ONE, 60)], [cast(QUAKE, PARTY, 40)]),
                      [hit(PHYSICAL, maybe(20, HIT_ONE, END))], **FOOT(LONG_ARM))),
-    dict(key='short_arm', name='Short Arm', stand_in=(162, 103, 94), hp=18000, hits=11, attack=165, defense=20, magic_defense=50, speed=(47, 52), magic=30,
-         race=DEMON, resists=0, weak=HOLY_ELEMENT, exp=10000,
+    dict(key='short_arm', level=73, name='Short Arm', stand_in=(162, 103, 94), hp=27000, hits=11, attack=165, defense=20, magic_defense=50, speed=(47, 52), magic=30,
+         race=DEMON, resists=0, weak=ICE, exp=10000, open_to=BERSERK | SILENCE, steal=ELIXIR,
          script=boss(None, None, None,
-                     turns([cast(PROTECT, SELF)], [HIT_ONE], [HIT_ONE], [cast(DRAIN, ONE, 30)]),
-                     turns([HIT_ONE], [cast(DRAIN, ONE, 40)]),
+                     turns([cast(PROTECT, SELF)], [HIT_ONE], [HIT_ONE], [cast(BIO, ONE, 30)]),
+                     turns([HIT_ONE], [cast(BIO, ONE, 40)]),
                      [hit(PHYSICAL, maybe(30, HIT_ONE, END))], **FOOT(SHORT_ARM))),
-    dict(key='visage', name='Visage', stand_in=(166, 80, 80), hp=20000, hits=9, attack=150, defense=8, magic_defense=130, speed=(44, 49), magic=35,
-         race=DEMON, resists=0, weak=HOLY_ELEMENT, exp=15000,
+    dict(key='visage', level=74, name='Visage', stand_in=(166, 80, 80), hp=30000, hits=9, attack=150, defense=8, magic_defense=130, speed=(44, 49), magic=35,
+         race=DEMON, resists=0, weak=FIRE, exp=15000, open_to=BLIND, steal=ELIXIR,
          script=boss(None, None, None,
                      turns([cast(SLOW, PARTY, 35)], [cast(FIRAGA, PARTY, 25)], [cast(BIO, ONE, 40)], [HIT_ONE]),
                      turns([cast(MIND_BLAST, ONE, 35)], [cast(FIRAGA, PARTY, 30)], [cast(BAD_BREATH, ONE, 40)]),
                      [hit(MAGICAL, maybe(20, back(BIO, 30), END))], **FOOT(VISAGE))),
-    dict(key='tiger', name='Tiger', stand_in=(165, 80, 80), hp=18000, hits=12, attack=185, defense=8, magic_defense=70, speed=(50, 55), magic=35,
-         race=0, resists=ABSORBS | FIRE, weak=ICE, exp=10000,
+    dict(key='tiger', level=70, name='Tiger', stand_in=(165, 80, 80), hp=30000, hits=12, attack=185, defense=8, magic_defense=70, speed=(50, 55), magic=35,
+         race=0, resists=ABSORBS | FIRE, weak=ICE, exp=10000, open_to=POISON, steal=ELIXIR,
          script=boss(None, None, None,
                      turns([HIT_ONE], [cast(FIRAGA, ONE, 40)], [HIT_ONE], [cast(HELLFIRE, PARTY, 25)]),
                      turns([HIT_ONE], [cast(HELLFIRE, PARTY, 30)]),
                      [hit(PHYSICAL, maybe(20, HIT_ONE, END))], **MIDDLE(TIGER))),
-    dict(key='magic', name='Magic', stand_in=(163, 78, 78), hp=22000, hits=7, attack=130, defense=6, magic_defense=170, speed=(46, 51), magic=40,
-         race=0, resists=0, weak=0, exp=15000,
+    dict(key='magic', level=72, name='Magic', stand_in=(163, 78, 78), hp=41000, hits=7, attack=130, defense=6, magic_defense=170, speed=(46, 51), magic=40,
+         race=0, resists=0, weak=0, exp=15000, open_to=SILENCE, steal=ELIXIR,
          script=boss(None, None, None,
                      turns([cast(SHELL, SELF)], [cast(BLIZZAGA, PARTY, 28)], [cast(THUNDAGA, PARTY, 28)], [cast(CONFUSE, ONE, 40)], [cast(FLARE, ONE, 30)]),
                      turns([cast(FLARE, ONE, 35)], [cast(BLIZZAGA, PARTY, 32)], [cast(THUNDAGA, PARTY, 32)]),
                      [hit(MAGICAL, maybe(30, back(THUNDAGA, 30), END))], **MIDDLE(MAGIC_GOD))),
-    dict(key='machine', name='Machine', stand_in=(169, 50, 101), hp=14000, hits=9, attack=150, defense=40, magic_defense=40, speed=(40, 45), magic=35,
-         race=0, resists=0, weak=LIGHTNING, exp=10000,
+    dict(key='machine', level=73, name='Machine', stand_in=(169, 50, 101), hp=24000, hits=9, attack=150, defense=40, magic_defense=40, speed=(40, 45), magic=35,
+         race=0, resists=0, weak=LIGHTNING, exp=10000, open_to=STOP | KO, steal=ELIXIR,
          script=boss(None, None, None,
-                     turns([cast(LASER, ONE, 35)], [HIT_ONE], [cast(THERMAL_RAYS, PARTY, 28)]),
-                     turns([cast(THERMAL_RAYS, PARTY, 32)], [cast(LASER, ONE, 40)]),
-                     [hit(MAGICAL, maybe(20, back(LASER, 30), END))], **MIDDLE(MACHINE))),
-    dict(key='power', name='Power', stand_in=(162, 103, 94), hp=16000, hits=13, attack=195, defense=16, magic_defense=40, speed=(44, 49), magic=20,
-         race=0, resists=0, weak=0, exp=15000,
+                     turns([cast(THUNDAGA, ONE, 30)], [HIT_ONE], [cast(THERMAL_RAYS, PARTY, 28)]),
+                     turns([cast(THERMAL_RAYS, PARTY, 32)], [cast(LASER, ONE, 25)]),
+                     [hit(MAGICAL, maybe(20, back(THUNDAGA, 25), END))], **MIDDLE(MACHINE))),
+    dict(key='power', level=73, name='Power', stand_in=(162, 103, 94), hp=28000, hits=13, attack=195, defense=16, magic_defense=40, speed=(44, 49), magic=20,
+         race=0, resists=0, weak=0, exp=15000, open_to=BERSERK | STOP, steal=ELIXIR,
          script=boss(None, None, None,
                      turns([HIT_ONE], [HIT_ONE], [HIT_ONE, HIT_ONE]),
                      turns([HIT_ONE, HIT_ONE], [cast(TORNADO, ONE, 60)], [HIT_ONE]),
                      [hit(PHYSICAL, maybe(30, HIT_ONE, END))], **MIDDLE(POWER))),
-    dict(key='rest', name='Rest', stand_in=(166, 80, 80), hp=45000, hits=11, attack=180, defense=8, magic_defense=110, speed=(47, 52), magic=45,
-         race=0, resists=0, weak=0, exp=25000,
+    dict(key='rest', level=71, name='Rest', stand_in=(166, 80, 80), hp=40000, hits=11, attack=180, defense=8, magic_defense=110, speed=(47, 52), magic=45,
+         race=0, resists=0, weak=0, exp=25000, floats=1, steal=RAGNAROK,
          script=boss(None, None, None,
                      turns([cast(SLOW, PARTY, 40)], [HIT_ONE], [cast(METEOR, PARTY, 16)], [cast(DOOM, ONE, 100)], [cast(MIND_BLAST, ONE, 40)]),
                      turns([cast(METEOR, PARTY, 20)], [cast(FLARE, ONE, 40)], [HIT_ONE], [cast(DEATH, ONE, 40)]),
                      [hit(MAGICAL, maybe(25, back(FLARE, 25), END))], **TOP(REST))),
     # She heals him while he's there, and then herself.
-    dict(key='lady', name='Lady', stand_in=(169, 50, 101), hp=35000, hits=7, attack=130, defense=10, magic_defense=160, speed=(50, 55), magic=45,
-         race=0, resists=ABSORBS | HOLY_ELEMENT, weak=0, exp=15000,
+    dict(key='lady', level=58, name='Lady', stand_in=(169, 50, 101), hp=9999, hits=7, attack=130, defense=10, magic_defense=160, speed=(50, 55), magic=45,
+         race=0, resists=ABSORBS | ALL_ELEMENTS, weak=0, exp=15000, floats=1, steal=RAGNAROK,
          script=boss(None, None, None,
                      turns([cast(SHELL, SELF), cast(PROTECT, SELF)], [cast(HOLY, ONE, 35)], [cast(HOLY, ONE, 35)],
-                           [unit(REST), When(0x37, b'\0', [put(MAGIC, 40), unit(REST) + cast(CURAGA, CHOSEN), END]), cast(CURAGA, SELF, 40)]),
+                           [unit(REST), When(0x37, b'\0', [put(SPIRIT, 40), unit(REST) + cast(CURAGA, CHOSEN), END]), cast(CURAGA, SELF, 40)]),
                      turns([cast(HOLY, ONE, 42)], [cast(CURAGA, SELF, 40)], [cast(HOLY, ONE, 42)], [cast(HOLY, ONE, 42)]),
                      [hit(MAGICAL, maybe(25, back(HOLY, 28), END))], **TOP(LADY))),
-    dict(key='kefka', name='Kefka', stand_in=(170, 85, 77), hp=62000, hits=14, attack=240, defense=12, magic_defense=150, speed=(54, 59), magic=55,
-         race=0, resists=0, weak=0,
+    dict(key='kefka', level=71, steal=MEGALIXIR, name='Kefka', stand_in=(170, 85, 77), hp=62000, hits=14, attack=240, defense=12, magic_defense=150, speed=(54, 59), magic=55,
+         race=0, resists=0, weak=0, floats=1,
          script=boss('Kefka: Hope? Dreams? How dreadfully dull!', 'Kefka: I will smash it all to smithereens!', 'Kefka: No fun... it was no fun at all...',
                      turns([HIT_ONE],
                            [maybe(33, cast(FIRAGA, PARTY, 60), END), maybe(50, cast(BLIZZAGA, PARTY, 60), END), cast(THUNDAGA, PARTY, 60)],
@@ -293,7 +300,7 @@ BOSSES = [
                            [cast(FLARE, ONE, 50)],
                            [cast(MIND_BLAST, ONE, 40)]),
                      turns([HIT_ONE, HIT_ONE],
-                           [cast(DIAMOND_DUST, PARTY, 90)],
+                           [cast(DIAMOND_DUST, PARTY, 200)],
                            [cast(MAELSTROM, PARTY)],
                            [cast(HOLY, ONE, 45)],
                            [cast(METEOR, PARTY, 28)],
@@ -307,7 +314,7 @@ WAITING = ['tiger', 'magic', 'machine', 'power']  # The last of their battle.
 # There is only room for eight: the last three take the place of one who fell, two tiers before (crystals_dungeon_place). They're the last of the
 # list, and each has the number of picture of one of the first three, as the game has only 16 free (184 - 199).
 COMES = {'rest': 'long_arm', 'lady': 'short_arm', 'kefka': 'visage'}
-LEVEL, EXP, GIL = 99, 150000, 50000  # EXP: of those that don't say.
+LEVEL, EXP, GIL = 99, 150000, 50000  # Level and EXP: of those that don't say. The chance to steal depends on the level.
 KEYS = [b['key'] for b in BOSSES]
 assert [KEYS[n] for n in (CLOUD, LONG_ARM, SHORT_ARM, VISAGE, TIGER, MAGIC_GOD, MACHINE, POWER, REST, LADY, KEFKA)] == ['cloud_of_darkness', *BATTLES[-1], *COMES]
 assert sorted([k for b in BATTLES for k in b] + [*COMES]) == sorted(KEYS) and KEYS[-3:] == [*COMES] and len(KEYS) <= 16 + len(COMES)
@@ -317,19 +324,19 @@ if __name__ == '__main__':
     for b in BOSSES:
         out += 'static const uint8_t %s_script[] = {\n' % b['key']
         out += ',\n'.join('  ' + ', '.join(map(str, b['script'][i:i + 32])) for i in range(0, len(b['script']), 32)) + '};\n'
-    out += 'enum { BOSS_LEVEL = %d, FIRST_ENEMY = %d };\n' % (LEVEL, FIRST_ENEMY)
+    out += 'enum { FIRST_ENEMY = %d, OPEN_TO_STOP = 0x%x };\n' % (FIRST_ENEMY, STOP)
     out += '''static const struct {
   const char *key, *name;
   int stand_in, width, height;  // The picture of the game it has without its own, and its size.
   uint32_t hp, exp, gil;
-  int hits, attack, defense, magic_defense, slowest, fastest, magic, race, resists, weak;
+  int level, hits, attack, defense, magic_defense, slowest, fastest, magic, race, resists, weak, steal, floats, open_to;  // Steal: 0 = as the one it's copied from. Open to: statuses, and OPEN_TO_STOP.
   const uint8_t *script;
   uint32_t script_bytes;
 } bosses[] = {
 '''
     for b in BOSSES:
         exp = b.get('exp', EXP)
-        numbers = [*b['stand_in'], b['hp'], exp, exp * GIL // EXP, b['hits'], b['attack'], b['defense'], b['magic_defense'], *b['speed'], b['magic'], b['race'], b['resists'], b['weak']]
+        numbers = [*b['stand_in'], b['hp'], exp, exp * GIL // EXP, b.get('level', LEVEL), b['hits'], b['attack'], b['defense'], b['magic_defense'], *b['speed'], b['magic'], b['race'], b['resists'], b['weak'], b.get('steal', 0), b.get('floats', 0), b.get('open_to', 0)]
         out += '  {"%s", "%s", %s, %s_script, sizeof %s_script},\n' % (b['key'], b['name'], ', '.join(map(str, numbers)), b['key'], b['key'])
         print(b['key'], len(b['script']), 'bytes')
     battles = [[[b['key'] for b in BOSSES].index(k) for k in one] for one in BATTLES]

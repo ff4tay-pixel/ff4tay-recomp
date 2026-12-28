@@ -24,8 +24,8 @@ HOOKS = {
     0x80066980: 'mods_sounds_played',
 }
 PATCHES = {  # Function: the line as translated, the line wanted, what it needs declared (and more lines, in threes).
-    0x80093088: ('cpu.r[5] = rd8((cpu.r[3] + 184));', 'cpu.r[5] = mods_spell_flags(rd8((cpu.r[3] + 184)), rd32(cpu.r[28] + 0x374));',
-                 'uint32_t mods_spell_flags(uint32_t, uint32_t);'),  # 0x8009313C: does the spell affect bosses?
+    0x80093088: ('cpu.r[5] = rd8((cpu.r[3] + 184));', 'cpu.r[5] = mods_spell_flags(rd8((cpu.r[3] + 184)), rd32(cpu.r[28] + 0x374)) | (crystals_dungeon_open_to_spell(cpu.r[29], cpu.r[3]) ? 0x80 : 0);',
+                 'uint32_t mods_spell_flags(uint32_t, uint32_t); int crystals_dungeon_open_to_spell(uint32_t, uint32_t);'),  # 0x8009313C: does the spell affect bosses?
     0x800A5DF4: ('cpu.r[0] = rd32((cpu.r[3] + 76));', 'cpu.r[0] = mods_sight_boss(rd32((cpu.r[3] + 76)));',
                  'uint32_t mods_sight_boss(uint32_t);'),  # 0x800A5F34: Piercing Sight, is the target a boss?
     0x80054564: ('cpu.r[4] = (uint32_t)(186);\ncpu.r[5] = (uint32_t)(0);', 'cpu.r[4] = (uint32_t)(186);\ncpu.r[5] = mods_quicksave_left();',
@@ -33,6 +33,11 @@ PATCHES = {  # Function: the line as translated, the line wanted, what it needs 
     0x8009CD64: ('cpu.r[0] = rd32((cpu.r[6] + 76));', 'cpu.r[0] = mods_scan_boss(rd32((cpu.r[6] + 76)));',
                  'uint32_t mods_scan_boss(uint32_t);'),  # 0x8009CE70: Libra and Bestiary, show ????/???? instead of the HP?
 }
+# The bosses of the Challenge Dungeon of The Crystals: 0x800924B8, does the attack give its statuses (+0x5C) to a boss?
+PATCHES[0x8009210C] = ('cpu.r[0] = rd32((cpu.r[29] + 76));', 'cpu.r[0] = crystals_dungeon_open(cpu.r[29], rd32(cpu.r[28] + 0x5c)) ? 0 : rd32((cpu.r[29] + 76));',
+                       'int crystals_dungeon_open(uint32_t, uint32_t);')
+# 0x8008D0C4: an enemy is made, and it has been said whether it floats.
+PATCHES[0x8008CB78] = ('L_8008d0c4:;', 'L_8008d0c4:; crystals_dungeon_floats(cpu.r[26]);', 'void crystals_dungeon_floats(uint32_t);')
 # 0x80031674: each frame of the main loop (0x80031658) moves the mode the game is in (map, battle, menus) and draws it.
 # Not while the options are open; the sounds and the rest of the frame go on.
 PATCHES[0x80031658] = ('cpu.lr = 0x80031678u; f_80031944();', 'cpu.lr = 0x80031678u; if (mods_frame_moves()) f_80031944();', 'uint32_t mods_frame_moves(void);')
@@ -94,6 +99,8 @@ for register, gauge in ((27, 852), (27, 844), (5, 844)):
 ATTACK = 'mods_auto_target(cpu.r[%d]); cpu.r[3] = cpu.r[26], cpu.r[4] = cpu.r[%d], cpu.r[5] = 0; cpu.lr = 0x%08xu; f_8008f548();'
 DECLARED = 'uint32_t mods_auto(void); void mods_auto_target(uint32_t); void f_8008f548(void);'
 CALL, OPENS = 'cpu.lr = 0x8007d38cu; f_8007c488();', 'cpu.lr = 0x8007d11cu; f_8007e2d4();'
+# 0x8007CE34: those who were hit are about to react, unless they have some status.
+PATCHES[0x8007CD10] += ('cpu.r[3] = rd32((cpu.r[30] + 152));', 'crystals_dungeon_spent(cpu.r[30]); cpu.r[3] = rd32((cpu.r[30] + 152));', 'void crystals_dungeon_spent(uint32_t);')
 PATCHES[0x8007CD10] += (CALL, CALL + ' if (!cpu.r[3] && mods_auto()) { ' + ATTACK % (27, 27, 0x8007D38C) + ' cpu.r[3] = 1; }', DECLARED,
                         OPENS, 'if (mods_auto()) { ' + ATTACK % (4, 4, 0x8007D11C) + ' } else { ' + OPENS + ' }', DECLARED)
 # 0x800792A8: a step of the battle, which is drawn later (0x80079388). If a window of commands is open, 0x8007E460 (context, 0) closes it.

@@ -75,7 +75,7 @@ index 0000000..9b3e997
 +};
 diff --git a/recomp/runtime/atmosphere.c b/recomp/runtime/atmosphere.c
 new file mode 100644
-index 0000000..b20a40d
+index 0000000..9420e1c
 --- /dev/null
 +++ b/recomp/runtime/atmosphere.c
 @@ -0,0 +1,195 @@
@@ -276,7 +276,7 @@ index 0000000..b20a40d
 +}
 diff --git a/recomp/runtime/atmosphere.h b/recomp/runtime/atmosphere.h
 new file mode 100644
-index 0000000..96319de
+index 0000000..9c88662
 --- /dev/null
 +++ b/recomp/runtime/atmosphere.h
 @@ -0,0 +1,20 @@
@@ -3828,7 +3828,7 @@ index bee31cc..9ef3c22 100644
    if (reg == BP_MASK) {
      gx.bp[BP_MASK] = data;
 diff --git a/recomp/runtime/gx_tev.c b/recomp/runtime/gx_tev.c
-index e6cdd1b..582e7ba 100644
+index e6cdd1b..b4cea8f 100644
 --- a/recomp/runtime/gx_tev.c
 +++ b/recomp/runtime/gx_tev.c
 @@ -3,8 +3,12 @@
@@ -8393,7 +8393,7 @@ index 0000000..d6541be
 +int options_menu(struct GLFWwindow *window, int fullscreen) { (void)window; return fullscreen; }
 +#endif
 diff --git a/recomp/runtime/pads.c b/recomp/runtime/pads.c
-index ed3e855..90262f8 100644
+index ed3e855..19da209 100644
 --- a/recomp/runtime/pads.c
 +++ b/recomp/runtime/pads.c
 @@ -12,12 +12,14 @@
@@ -8411,7 +8411,18 @@ index ed3e855..90262f8 100644
  static const float TRIGGER_PRESSED = 0.5f, TURN_SPEED = 120;  // Degrees a second, for a virtual controller's turn.
  static const Uint64 PRESS_NS = 100000000;  // How long pad press holds a button, as the pipe's press does.
  
-@@ -243,6 +245,21 @@ static void show_outputs(Pad *pad, uint64_t now_ms) {
+@@ -168,7 +170,10 @@ static void pad_removed(SDL_JoystickID id) {
+   pad_count--;
+   if (player < 0) return;
+   // The player's remote lets go of everything, and leaves unless a keyboard or mouse keeps it.
++  static const float middle[2];
+   input_pad_buttons(player, 0);
++  input_classic_sticks(player, middle, middle);
++  input_nunchuk_stick(player, 0, 0);
+   if (!(controllers_player(player)->sources & (SOURCE_KEYBOARD | SOURCE_MOUSE))) input_connect(player, 0);
+   fprintf(stderr, "controllers: player %d's %s disconnected\n", player + 1, pad->name);
+ }
+@@ -243,6 +248,21 @@ static void show_outputs(Pad *pad, uint64_t now_ms) {
    }
  }
  
@@ -8433,7 +8444,7 @@ index ed3e855..90262f8 100644
  static void pass_to_player(Pad *pad, float seconds, uint64_t now_ms) {
    int player = pad->player;
    const PlayerSettings *settings = controllers_player(player);
-@@ -257,7 +274,18 @@ static void pass_to_player(Pad *pad, float seconds, uint64_t now_ms) {
+@@ -257,7 +277,18 @@ static void pass_to_player(Pad *pad, float seconds, uint64_t now_ms) {
    state.right[1] = axis(pad->gamepad, SDL_GAMEPAD_AXIS_RIGHTY, 1);
    uint32_t pressed = state.buttons & ~pad->last_buttons;
    pad->last_buttons = state.buttons;
@@ -11065,15 +11076,52 @@ index 0000000..2660df9
 +uint32_t title_menu_call(uint32_t context, uint32_t stack, uint32_t widest, uint32_t n);
 +uint32_t title_menu_foot(uint32_t bottom);  // Where the line of the copyright ends.
 diff --git a/recomp/runtime/wii_attachment.c b/recomp/runtime/wii_attachment.c
-index 271dd8e..9d2bc36 100644
+index 271dd8e..98e5db6 100644
 --- a/recomp/runtime/wii_attachment.c
 +++ b/recomp/runtime/wii_attachment.c
-@@ -139,7 +139,7 @@ void attachment_nunchuk_state(uint8_t *to, uint32_t buttons, const float stick[2
+@@ -17,11 +17,13 @@ enum {
+   STICK_LEFT_RANGE = 63, STICK_RIGHT_RANGE = 31, CLASSIC_BYTES = 6, NUNCHUK_BYTES = 6,
+   NUNCHUK_ZERO_G = 0x80 << 2, NUNCHUK_ONE_G = 0xb3 << 2, NUNCHUK_STICK_CENTRE = 0x80, NUNCHUK_STICK_REACH = 0x60,
+   NUNCHUK_Z_UP = 1, NUNCHUK_C_UP = 2,
++  AT_REST_REPORTS = 60,  // 0.3 seconds, at 200 a second.
+ };
+ 
+ typedef struct {
+   uint8_t registers[REGISTERS];
+   int started, keyed;
++  int reports;  // Since it was plugged in, or since the game set it up.
+   Attachment kind;
+   uint8_t key_add[8], key_exclusive[8];  // Made from the key the game wrote.
+ } Port;
+@@ -89,6 +91,7 @@ void attachment_write(int device, uint32_t address, const uint8_t *data, uint32_
+     uint32_t at = (address + i) % REGISTERS;
+     a->registers[at] = data[i];
+     if (at == ENABLE) a->keyed = 0;
++    if (at == ENABLE || at == KEY_LAST) a->reports = 0;
+     if (at == KEY_LAST) {
+       if (!attachment_key_tables(a->registers + KEY_FIRST, a->key_add, a->key_exclusive)) {
+         fprintf(stderr, "attachment: the game's key isn't one the Wii makes, so fallback tables are used\n");
+@@ -136,10 +139,21 @@ void attachment_nunchuk_state(uint8_t *to, uint32_t buttons, const float stick[2
+   to[5] = last;
+ }
+ 
++// The Wii's library takes the first sticks and triggers it reads, after connecting, as those at rest, and takes them away from all that come
++// later. A remote it hung up on, as nothing was pressed for minutes, is woken by a press, and with an arrow key, which moves the stick
++// too, the stick then leaned the other way for good once let go. So at first they are given at rest; the buttons aren't held back.
  void attachment_plain_state(int device, const PlayerState *player, uint8_t out[6]) {
++  static const float middle[4];
    Port *a = start(device);
-   if (a->kind == ATTACHMENT_NUNCHUK) attachment_nunchuk_state(out, player->buttons, player->nunchuk_stick, player->nunchuk_accel);
+-  if (a->kind == ATTACHMENT_NUNCHUK) attachment_nunchuk_state(out, player->buttons, player->nunchuk_stick, player->nunchuk_accel);
 -  else attachment_classic_state(out, player->buttons, player->sticks);
-+  else attachment_classic_state(out, input_game_buttons(player->buttons), player->sticks);
++  int at_rest = a->reports < AT_REST_REPORTS;
++  if (at_rest) a->reports++;
++  if (a->kind == ATTACHMENT_NUNCHUK) {
++    attachment_nunchuk_state(out, player->buttons, at_rest ? middle : player->nunchuk_stick, player->nunchuk_accel);
++    return;
++  }
++  uint32_t buttons = input_game_buttons(player->buttons);
++  if (at_rest) buttons &= ~(uint32_t)(BUTTON_CLASSIC_L | BUTTON_CLASSIC_R);
++  attachment_classic_state(out, buttons, at_rest ? middle : player->sticks);
  }
  
  void attachment_fill(int device, const PlayerState *player, uint8_t *out, uint32_t bytes) {

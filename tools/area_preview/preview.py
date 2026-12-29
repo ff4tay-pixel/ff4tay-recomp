@@ -1,9 +1,9 @@
-"""What surrounds the bosses of the Challenge Dungeon of The Crystals (Atmosphere, in battle), without opening the game.
+"""What surrounds the bosses of the Challenge Dungeon of The Crystals (Atmosphere, in battle) and what is over the world maps, without opening the game.
 
 Usage:  python -I tools/area_preview/preview.py <folder for the pictures>
 
 A picture for each battle, 16:9, in columns: without anything, soft, strong, and strong with the boss about to fall. Below, the same
-some seconds later. The shader is the engine's own (add_areas in gx_tev.c), also checked with glslc as the engine compiles it.
+some seconds later. For each world map, two places: without anything, soft and strong. The shader is the engine's own (add_areas in gx_tev.c), also checked with glslc as the engine compiles it.
 The background and the bosses come from the player's own files, so the pictures aren't to be published.
 """
 import os
@@ -25,10 +25,12 @@ BOSSES = os.path.join(BESIDE, 'FF4-The-After-Years', 'mods', 'bosses')
 BACKGROUND, FLOOR = 0x2a, 151  # That of these battles, and the line where the windows begin.
 W, H, WIDE, HIGH = 432, 240, 854, 480
 AREAS = ('', 'area_cave', 'area_forest', 'area_mountain', 'area_machine', 'area_crystal', 'area_altar',
-         'area_chaos', 'area_emperor', 'area_darkness', 'area_void', 'area_statue', 'area_kefka')
+         'area_chaos', 'area_emperor', 'area_darkness', 'area_void', 'area_statue', 'area_kefka',
+         'area_surface', 'area_moon', 'area_underworld')
 SCENES = (('chaos', 7, 0, ['chaos']), ('emperor', 8, 0, ['emperor']), ('cloud', 9, 0, ['tentacle_1', 'cloud_of_darkness', 'tentacle_2']),
           ('exdeath', 10, 0, ['neo_exdeath_%d' % i for i in (1, 2, 3, 4)]), ('statue_1', 11, 0, ['long_arm', 'short_arm', 'visage']),
           ('statue_2', 11, 1, ['tiger', 'magic', 'machine', 'power']), ('statue_3', 11, 2, ['rest', 'lady']), ('kefka', 12, 0, ['kefka']))
+WORLDS = (('surface', 13, 'earth', ((90, 60), (125, 75))), ('underworld', 15, 'under', ((40, 40), (80, 90))), ('moon', 14, 'luna', ((10, 10), (30, 30))))
 LOOKS = ((0, 0), (0, 0.55), (0, 1), (0.9, 1))  # Anger and strength, as in atmosphere.c.
 
 
@@ -60,16 +62,34 @@ def indexed(tpl):
     return w, h, tiles(tpl, w, h, at), colors
 
 
-def background(number):
+def in_archive(folder):
+    """Name -> bytes, of the files of a folder of res.bin."""
     d, blocks, files = bestiary_lists.archive('res.bin'), {}, {}
     index = portraits.lz(d, struct.unpack('>I', d[12:16])[0])
     for i in range(struct.unpack('<I', index[:4])[0]):
         name, length, block, _, at, size = struct.unpack('<6I', index[4 + 24 * i:28 + 24 * i])
         path = index[name:name + length].decode('latin1')
-        if path.startswith('btl/bg/'):
+        if path.startswith(folder):
             if block not in blocks:
                 blocks[block] = portraits.lz(d, block)
-            files[path[7:]] = blocks[block][at:at + size]
+            files[path[len(folder):]] = blocks[block][at:at + size]
+    return files
+
+
+def world(files, name, left, top):
+    """The ground of a world map from a tile, as the game draws it on foot, without who is on it."""
+    cells, (w, h, pixels, colors) = files['map/%s.bin' % name], indexed(files['bmp/%s_M.gif' % name])
+    wide, high = struct.unpack('<HH', bytes((cells[1], cells[0], cells[3], cells[2])))
+    out = bytearray()
+    for y in range(H):
+        for x in range(W):
+            tile = cells[4 + (top + y // 16) % high * wide + (left + x // 16) % wide]
+            out += bytes(colors[pixels[(tile // 16 * 18 + 1 + y % 16) * w + tile % 16 * 18 + 1 + x % 16]] or (0, 0, 0))
+    return bytes(out)
+
+
+def background(number):
+    files = in_archive('btl/bg/')
     file, palette = files['bgtbl.bin'][2 + 2 * number:4 + 2 * number]
     data = files['bg_%d' % file]
     first = struct.unpack('>I', data[:4])[0]
@@ -121,15 +141,23 @@ def main(folder):
         for t, time in enumerate((7.3, 12.9)):
             for n, (anger, strong) in enumerate(LOOKS):
                 lines.append('%s_%d%d %s %d %g %g %g %g' % (name, t, n, picture.replace('\\', '/'), area, anger, tier, strong, time))
+    files = in_archive('wld/')
+    for name, area, file, places in WORLDS:
+        for t, (left, top) in enumerate(places):
+            picture = os.path.join(work, '%s_%d.in' % (name, t))
+            with open(picture, 'wb') as f:
+                f.write(world(files, file, left, top))
+            for n, strong in enumerate((0, 0.55, 1)):
+                lines.append('%s_%d%d %s %d %d %d %g %g' % (name, t, n, picture.replace('\\', '/'), area, left * 16, top * 16, strong, 7.3 + 5 * t))
     subprocess.run([program, paths['gl'], work, str(WIDE), str(HIGH)], input='\n'.join(lines), text=True, check=True)
     seen = HIGH * FLOOR // H
-    for name, *_ in SCENES:
+    for name, looks, seen in [(s[0], len(LOOKS), seen) for s in SCENES] + [(w[0], 3, HIGH) for w in WORLDS]:
         rows = []
         for t in range(2):
-            parts = [open(os.path.join(work, '%s_%d%d.rgb' % (name, t, n)), 'rb').read() for n in range(len(LOOKS))]
+            parts = [open(os.path.join(work, '%s_%d%d.rgb' % (name, t, n)), 'rb').read() for n in range(looks)]
             for y in range(seen):
                 rows.append(b''.join(p[y * WIDE * 3:(y + 1) * WIDE * 3] for p in parts))
-        portraits.write_png(os.path.join(folder, name + '.png'), WIDE * len(LOOKS), 2 * seen, b''.join(rows))
+        portraits.write_png(os.path.join(folder, name + '.png'), WIDE * looks, 2 * seen, b''.join(rows))
     print(folder)
 
 

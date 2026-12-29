@@ -17,9 +17,7 @@ HOOKS = {
     0x8007A920: 'mods_commands_loaded',  # Loads the command definitions: r3 = battle context, records at +0x2B8, count at +0x2B4.
     0x8003E484: 'mods_spells_loaded',  # Loads the spell records: r3 = context of the game, records at +0x1D5E0, count at +0x1D5E4.
     0x8003DB40: 'mods_monsters_loaded',  # Loads ene/monster.dat and the names: r3 = context of the game, records at +0x1D5D8, count at +0x1D5DC.
-    0x8003BEF4: 'mods_characters_loaded',  # Loads start.dat and maginit.dat: r3 = context of the game, records at +0x1844.
     0x80038964: 'skill_tree_new_game',  # Sets all of the game back, for a new one and before one is read: r3 = context of the game.
-    0x80054A74: 'mods_game_loaded',  # Reads a saved game: r3 = what loads it, with the context of the game at +0.
     # Plays the sounds the game has asked for, from its main loop: r3 = the sounds, with the effect asked for at +4.
     0x80066980: 'mods_sounds_played',
 }
@@ -193,37 +191,12 @@ CALL = 'cpu.lr = 0x8001be48u; f_800bcf40();'
 PATCHES[0x8001BE28] = (CALL, CALL + ' mods_warning(cpu.r[13]);', 'void mods_warning(uint32_t);')
 PATCHES[0x80031DEC] = ('cpu.r[0] = (uint32_t)(1);\nwr32((cpu.r[3] + 1256), cpu.r[0]);', 'cpu.r[0] = mods_first_step(cpu.r[3]);\nwr32((cpu.r[3] + 1256), cpu.r[0]);',
                        'uint32_t mods_first_step(uint32_t);')
-# Party setup. 0x8001F50C: on a map, is the button of the menu pressed? If not, Minus opens it too, at the party setup: the game
-# lists who can join (0x800397CC), as its events do. 0x8001F550: the menu opens, at a screen.
-CALL, MENU = 'cpu.lr = 0x8001f510u; f_80045bb8();', 'cpu.lr = 0x8001f554u; f_8004c2d4();'
-PATCHES[0x8001F240] = (
-    CALL, CALL + ''' if (!cpu.r[3] && cpu.r[27] && mods_party_asked()) {
-  cpu.r[3] = rd32(cpu.r[28]);
-  f_800397cc();
-  uint32_t opens = mods_party_opens(cpu.r[28], cpu.r[3]);
-  for (uint32_t n = 0, person; opens && n < rd32(cpu.r[28] + 0x368); n++) {
-    if (!(person = mods_party_condition(cpu.r[28], n))) continue;
-    cpu.r[3] = cpu.r[28], cpu.r[4] = (uint32_t)(int8_t)rd8(person + 7), cpu.r[5] = person, cpu.r[6] = 8, cpu.r[7] = (uint32_t)(int8_t)rd8(person);
-    f_80030120();
-    mods_party_before(n, cpu.r[3]);
-  }
-  cpu.r[3] = opens;
- }''', '''uint32_t mods_party_asked(void); uint32_t mods_party_opens(uint32_t, uint32_t); void f_80030120(void);
-uint32_t mods_party_condition(uint32_t, uint32_t); void mods_party_before(uint32_t, uint32_t);''',
-    # As the party setup closes, the game goes through the people of the map (r30) and shows those whose condition is met
-    # (r3), or who have none. 0x8001F7F4: leave this one as it is?
-    'L_8001f7f4:;', 'L_8001f7f4:; if (mods_party_same(cpu.r[28], cpu.r[30], cpu.r[3])) goto L_8001f9b8;', 'uint32_t mods_party_same(uint32_t, uint32_t, uint32_t);',
-    MENU, 'cpu.r[4] = mods_party_screen(); ' + MENU, 'uint32_t mods_party_screen(void);')
-# 0x800523C8 and 0x800524B0: in the party setup, does this character have to stay?
-PATCHES[0x80052340] = ()
-FLAGS = 'rd8((cpu.r[4] + 6784))'
-for after in ('800523e8', '800524d0'):
-    rest = ';\ncpu.r[0] = rotl(cpu.r[0], 0) & 0x80u;cpu.cr[0] = cr_compare((int32_t)cpu.r[0], 0);\n if (cr_bit(2)) { goto L_%s; }' % after
-    PATCHES[0x80052340] += ('cpu.r[0] = ' + FLAGS + rest, 'cpu.r[0] = mods_party_stays(%s, rd32(cpu.r[27]), cpu.r[26])' % FLAGS + rest,
-                            'uint32_t mods_party_stays(uint32_t, uint32_t, uint32_t);')
+# As the party setup closes, the game goes through the people of the map (r30) and shows those whose condition is met, or who
+# have none. 0x8001F7F4: leave this one as it is?
+PATCHES[0x8001F240] = ('L_8001f7f4:;', 'L_8001f7f4:; if (mods_party_same(cpu.r[28], cpu.r[30])) goto L_8001f9b8;', 'uint32_t mods_party_same(uint32_t, uint32_t);')
 # 0x80052750: in the party setup, is the button of the status pressed (0x00200000, only the Wii Remote's B gives it)?
 CALL = 'cpu.lr = 0x80052754u; f_80045bb8();'
-PATCHES[0x80052340] += (CALL, CALL + ' if (!cpu.r[3]) cpu.r[3] = mods_party_status();', 'uint32_t mods_party_status(void);')
+PATCHES[0x80052340] = (CALL, CALL + ' if (!cpu.r[3]) cpu.r[3] = mods_party_status();', 'uint32_t mods_party_status(void);')
 # 0x80030A6C: the end of the function that says if a condition of a map is met (r30): r25 = kind, r29 = value, r31 = what's wanted.
 # The translator makes a function of each kind: these are the one of flags (1) and the one of jobs (8).
 for function in (0x800302B8, 0x8003079C):

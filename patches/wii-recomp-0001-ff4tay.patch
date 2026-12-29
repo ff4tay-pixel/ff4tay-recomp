@@ -75,14 +75,15 @@ index 0000000..9b3e997
 +};
 diff --git a/recomp/runtime/atmosphere.c b/recomp/runtime/atmosphere.c
 new file mode 100644
-index 0000000..a53e25a
+index 0000000..b20a40d
 --- /dev/null
 +++ b/recomp/runtime/atmosphere.c
-@@ -0,0 +1,154 @@
+@@ -0,0 +1,195 @@
 +// Light and weather over the maps (atmosphere in settings.ini, Atmosphere in F1): in caves a light around the party with the rest in the
 +// dark; in forests, sun through the trees and leaves that fall; in mountains, the shadows of clouds, and mist in the wind;
 +// among machines (the Tower of Babil, the Lunar Whale), currents and sparks; on crystal and glass, sparkles; and on Mysidia's altar, which has no
 +// roof, the sun.
++// On the world maps, the shadows of clouds and glints on the sea; lava that glows and embers; and starlight on the moon.
 +// In battle, only those with the bosses of the Challenge Dungeon of The Crystals have something, each its own. It gets stronger as they lose HP.
 +// The game's thread says what there is and where (atmosphere_frame), and the shader that enlarges the game's small picture
 +// draws it (add_stage in gx_tev.c), so menus and texts stay as they are.
@@ -93,6 +94,11 @@ index 0000000..a53e25a
 +//   the objects from +0x504, 0x70 bytes each: +0 its kind (0x7D = the player, -1 = none), +4 its picture (-1 = none), +0x68 bit 0 = seen
 +//   (what 0x8002EC78 looks at to draw them), and where the game drew each (0x8002EEF0, 0x8002EF48): +0x1354 / +0x1358, 0xA4 bytes each, the
 +//   middle of its feet, in pixels of the picture. The camera stops at the edges of some maps, and then the player isn't in the middle.
++// And of the world's context (the game + 0x6A880): +0xE80 what it's doing (1 = the map is drawn), +0xE90 which world (0 = the surface,
++//   1 = the moon, 2 = the Underworld), +0xF60 / +0xF62 its width and height in tiles, +0xEA4 who the party is (on foot, a ship...), in the
++//   objects from +0x122C, 0x60 bytes each: +0x14 / +0x18 how many pixels the ground is moved while going from a tile to the next,
++//   +0x153C / +0x1540 the tile in the middle, and +0x1544 how high the ship is: with 0 the ground is seen flat (0x8006F1A8), and if not,
++//   leaning (0x8006FACC), where nothing is drawn. The game + 0x6FC68 and + 0x6FC74 move the ground too.
 +#include <math.h>
 +#include <pthread.h>
 +#include <stdatomic.h>
@@ -110,8 +116,13 @@ index 0000000..a53e25a
 +enum { OBJECT_PICTURE = 4, OBJECT_FLAGS = 0x68, SEEN = 1, DRAWN_X = 0x1354, DRAWN_Y = 0x1358, DRAWN_BYTES = 0xa4 };
 +enum { PICTURE_WIDTH = 432, PICTURE_HEIGHT = 240, WAIST = 12 };
 +enum { MAP_FLAGS = 0x2b0, FOLLOWS = 0x10, CAMERA_X = 0x2790, CAMERA_Y = 0x2794, STEP_X = 0x2798, STEP_Y = 0x279c, SCROLL_X = 0x27a0, SCROLL_Y = 0x27a8 };
++enum { WORLD_MODE = 2, WORLD = 0x6a880, WORLD_STATE = 0xe80, WORLD_WALKING = 1, WHICH_WORLD = 0xe90, WORLDS = 3, WORLD_SIZE = 0xf60, WORLD_PARTY = 0xea4 };
++enum { WORLD_OBJECT = 0x122c, WORLD_OBJECT_BYTES = 0x60, WORLD_OBJECTS = 5, MOVED_X = 0x14, MOVED_Y = 0x18, MIDDLE_X = 0x153c, MIDDLE_Y = 0x1540, HEIGHT_NOW = 0x1544 };
++enum { SHAKE_X = 0x6fc68, SHAKE_Y = 0x6fc74 };
 +static const struct { float dark, reach, weather; } looks[] = {{0, 210, 0}, {0.62f, 210, 0.55f}, {0.9f, 165, 1}};
 +static const float FADE = 1.0f / 20;  // Of the darkness, in a frame.
++static const float FIELD_RISE = 1.0f / 30;  // On the other maps, as it comes in.
++static const float WORLD_RISE = 1.0f / 75;  // On the world maps it comes in slowly: at once, it was seen to pop.
 +static const float RISE = 1.0f / 90, CALM = 1.0f / 240;  // Around a boss: as it comes or goes, and as it gets angry.
 +
 +static atomic_int chosen = -1;  // Until it's read from WII_RECOMP_ATMOSPHERE.
@@ -163,6 +174,27 @@ index 0000000..a53e25a
 +  } else *x = (float)(int32_t)rd32(field + SCROLL_X), *y = (float)(int32_t)rd32(field + SCROLL_Y);
 +}
 +
++// The way from one place to another of a world that has no edges, by the shortest side.
++static float world_step(float from, float to, float size) {
++  float step = to - from;
++  return size > 0 ? step - size * floorf(step / size + 0.5f) : step;
++}
++
++// The same for a world map, as the game works it out (0x8006F27C-0x8006F2F0). Past its edge the tiles start again, and there the place goes on
++// growing (or shrinking), so that the clouds don't jump. Returns 0 if the ground isn't drawn flat now.
++static int world_corner_at(uint32_t game, int came, float *x, float *y) {
++  static float last_x, last_y;
++  uint32_t world = game + WORLD, party = rd32(world + WORLD_PARTY);
++  if (party >= WORLD_OBJECTS || rd32(world + HEIGHT_NOW)) return 0;
++  uint32_t object = world + WORLD_OBJECT + party * WORLD_OBJECT_BYTES, size = rd32(world + WORLD_SIZE);
++  float now_x = (float)(((int32_t)rd32(world + MIDDLE_X) - PICTURE_WIDTH / 32) * 16 - (int32_t)rd32(object + MOVED_X) - (int32_t)rd32(game + SHAKE_X));
++  float now_y = (float)(((int32_t)rd32(world + MIDDLE_Y) - 7) * 16 - (int32_t)rd32(object + MOVED_Y) - (int32_t)rd32(game + SHAKE_Y));
++  if (came) *x = now_x, *y = now_y;
++  else *x += world_step(last_x, now_x, (float)(size >> 16) * 16), *y += world_step(last_y, now_y, (float)(size & 0xffff) * 16);
++  last_x = now_x, last_y = now_y;
++  return 1;
++}
++
 +// Around the bosses. One gives way to another only once it's gone, and their time runs faster as they get angry.
 +static void battle_frame(uint32_t game, int how, int came) {
 +  static int area;
@@ -188,33 +220,42 @@ index 0000000..a53e25a
 +
 +void atmosphere_frame(uint32_t game) {
 +  static float x, y, left, top, amount, reach;
-+  static int was_field, last_how, area;
++  static int was_field, was_world, last_how, area;
 +  static unsigned frames;
-+  static uint32_t last_map;
 +  uint32_t mode = rd32(game + GAME_MODE), field = game + FIELD;
 +  int how = atmosphere(), on_field = mode == FIELD_MODE;
++  uint32_t which = rd32(game + WORLD + WHICH_WORLD);
++  int on_world = mode == WORLD_MODE && rd32(game + WORLD + WORLD_STATE) == WORLD_WALKING && which < WORLDS;
 +  float wanted = 0;
 +  static int was_battle;
 +  int in_battle = mode == IN_BATTLE;
 +  if (in_battle) {
 +    battle_frame(game, how, !was_battle);
-+    was_battle = 1, was_field = 0, amount = 0, last_how = how;
++    was_battle = 1, was_field = 0, was_world = 0, amount = 0, last_how = how;
 +    return;
 +  }
 +  was_battle = 0;
 +  if (mode == FADING_MODE) wanted = amount;  // As it was, until the battle.
 +  else if (on_field) {
++    int before = area;
 +    area = area_of(field);
++    if (!was_field || area != before) amount = 0;  // From one floor of a cave to the next it stays dark.
 +    if (area == AREA_CAVE) { if (player_at(field, &x, &y)) wanted = looks[how].dark; }  // In a scene without the player, all of it is seen.
 +    else if (area != AREA_PLAIN) wanted = looks[how].weather, corner_at(field, &left, &top);
 +  }
-+  uint32_t map = on_field ? rd32(field + MAP) : last_map;
-+  // Coming into a map, or back to it, it's there from the first frame, and going out it's gone at once. A change in the options too, as
++  else if (on_world) {
++    static uint32_t last_which;
++    area = AREA_SURFACE + (int)which;
++    if (world_corner_at(game, !was_world || which != last_which, &left, &top)) wanted = looks[how].weather;
++    if (!was_world || which != last_which) amount = 0;
++    last_which = which;
++  }
++  // Coming into a map, or back to it, it comes in little by little, and going out it's gone at once. A change in the options is seen at once too, as
 +  // the game waits while they are open.
 +  if (how != last_how) reach = looks[how].reach;
-+  if (how != last_how || (on_field && !was_field) || map != last_map || (!on_field && mode != FADING_MODE)) amount = wanted;
-+  else amount += fminf(FADE, fmaxf(-FADE, wanted - amount));
-+  was_field = on_field, last_map = map, last_how = how;
++  if (how != last_how || (!on_field && !on_world && mode != FADING_MODE)) amount = wanted;
++  else amount += fminf(on_world ? WORLD_RISE : on_field ? FIELD_RISE : FADE, fmaxf(-FADE, wanted - amount));
++  was_field = on_field, was_world = on_world, last_how = how;
 +  frames++;
 +  // The flame: slow waves that don't repeat together.
 +  float t = (float)(frames % 216000) / 60, flame = 1 + 0.012f * sinf(t * 7.1f) + 0.010f * sinf(t * 11.7f + 1) + 0.014f * sinf(t * 2.3f + 2);
@@ -235,12 +276,13 @@ index 0000000..a53e25a
 +}
 diff --git a/recomp/runtime/atmosphere.h b/recomp/runtime/atmosphere.h
 new file mode 100644
-index 0000000..d05c4cd
+index 0000000..96319de
 --- /dev/null
 +++ b/recomp/runtime/atmosphere.h
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,20 @@
 +// Light and weather over the maps: a light around the party in caves, sun through the trees in forests, wind and mist in
-+// mountains, electricity among machines, sparkles on crystal, and the sun on Mysidia's altar.
++// mountains, electricity among machines, sparkles on crystal, and the sun on Mysidia's altar. On the world maps, the shadows of
++// clouds and a sea that glitters, lava that glows, and the cold light of the moon.
 +// And in battle, what surrounds the bosses of the Challenge Dungeon of The Crystals. See atmosphere.c.
 +#pragma once
 +#include <stdint.h>
@@ -252,7 +294,8 @@ index 0000000..d05c4cd
 +void atmosphere_frame(uint32_t game);
 +// For the thread that draws: what the map is, or AREA_PLAIN if there's nothing to draw now.
 +enum { AREA_PLAIN, AREA_CAVE, AREA_FOREST, AREA_MOUNTAIN, AREA_MACHINE, AREA_CRYSTAL, AREA_ALTAR,
-+       AREA_CHAOS, AREA_EMPEROR, AREA_CLOUD, AREA_VOID, AREA_STATUE, AREA_KEFKA };  // The second line, in battle.
++       AREA_CHAOS, AREA_EMPEROR, AREA_CLOUD, AREA_VOID, AREA_STATUE, AREA_KEFKA,  // This line, in battle.
++       AREA_SURFACE, AREA_MOON, AREA_UNDERWORLD };  // The three world maps, on foot, in the game's order.
 +// In a cave, where the light is, in pixels of the game's small picture, how dark the rest is (0 to 1) and how far the light
 +// reaches. Elsewhere, the pixel of the map at the picture's top left, how strong it is (0 to 1), and the time in seconds.
 +// In battle, how angry the boss is (0 to 1) and the tier of the statue (0 to 2) in the place of that pixel.
@@ -3785,7 +3828,7 @@ index bee31cc..9ef3c22 100644
    if (reg == BP_MASK) {
      gx.bp[BP_MASK] = data;
 diff --git a/recomp/runtime/gx_tev.c b/recomp/runtime/gx_tev.c
-index e6cdd1b..74285eb 100644
+index e6cdd1b..582e7ba 100644
 --- a/recomp/runtime/gx_tev.c
 +++ b/recomp/runtime/gx_tev.c
 @@ -3,8 +3,12 @@
@@ -3894,7 +3937,7 @@ index e6cdd1b..74285eb 100644
      if (key->biased_maps & (1u << s->map)) gx_text_add(text, ", map_bias[%d].%c", s->map / BIASES_PER_VALUE, "xyzw"[s->map % BIASES_PER_VALUE]);
      gx_text_add(text, ").");
      add_swizzle(text, s->texture_swap);
-@@ -569,6 +620,18 @@ static void add_stage(ShaderText *text, const TevKey *key, int index) {
+@@ -569,6 +620,19 @@ static void add_stage(ShaderText *text, const TevKey *key, int index) {
      // it notes the second as needing more of them.
      gx_text_add(text, "    vec4 T = vec4(%s);\n", key->no_coordinates ? "0.0" : "1.0");
    }
@@ -3906,14 +3949,15 @@ index e6cdd1b..74285eb 100644
 +  }
 +  if (s->area) {
 +    static const char *const functions[] = {"", "area_cave", "area_forest", "area_mountain", "area_machine", "area_crystal", "area_altar",
-+                                            "area_chaos", "area_emperor", "area_darkness", "area_void", "area_statue", "area_kefka"};
++                                            "area_chaos", "area_emperor", "area_darkness", "area_void", "area_statue", "area_kefka",
++                                            "area_surface", "area_moon", "area_underworld"};
 +    gx_text_add(text, "    if (fwidth(at.y) * map_size[%d].y * %d.0 / %d.0 < 0.9) T.rgb = clamp(%s(T.rgb, at * map_size[%d].xy), 0.0, 1.0);\n",
 +                s->map, gx_scale_numerator, gx_scale_denominator, functions[s->area], s->map);
 +  }
    if (key->depth_mode && key->depth_mode != DEPTH_FROZEN && index == key->stages - 1) gx_text_add(text, "    depth_texture = T;\n");
    if (s->reads_raster && s->raster == RASTER_NONE) gx_text_add(text, "    vec4 C = vec4(0.0);\n");
    else if (s->reads_raster && s->raster == RASTER_BUMP) gx_text_add(text, "    vec4 C = vec4(float(bump_alpha) / 255.0);\n");
-@@ -669,6 +732,399 @@ static void add_fog(ShaderText *text, const TevKey *key) {
+@@ -669,6 +733,459 @@ static void add_fog(ShaderText *text, const TevKey *key) {
      "  result.rgb = vec3(fogged) / 255.0;\n");
  }
  
@@ -4086,6 +4130,66 @@ index e6cdd1b..74285eb 100644
 +      "    float who = area_random(box + seed);\n"
 +      "    vec2 d = q - box * cell - floor(cell * (0.1 + 0.8 * vec2(area_random(box + seed + 3.7), area_random(box + seed + 9.1))));\n"
 +      "    if (who > 0.35 && d.x == 0.0 && d.y == 0.0) color += vec3(0.75, 0.66, 0.40) * (0.5 + 0.5 * sin(time * 1.7 + who * 40.0)) * pool * area.z * inside;\n"
++      "  }\n"
++      "  return color;\n}\n");
++  }
++  // The world maps. Shadows of clouds with sun between them, and glints on the sea, which is told by its blue.
++  if (used & (1u << AREA_SURFACE)) {
++    gx_text_add(text,
++      "vec3 area_surface(vec3 color, vec2 p) {\n"
++      "  vec2 ground = p + area.xy;\n"
++      "  float inside = area_ground(color), time = area.w;\n"
++      "  float sea = smoothstep(0.25, 0.45, color.b - color.r) * smoothstep(0.05, 0.20, color.b - color.g);\n"
++      "  float shade = smoothstep(0.50, 0.68, area_cloud(ground / 150.0 - vec2(time * 0.075, time * 0.030)));\n"
++      "  color *= mix(vec3(1.0), mix(vec3(1.07, 1.04, 0.97), vec3(0.56, 0.62, 0.78), shade), area.z);\n"
++      "  float swell = area_noise(vec2(ground.x / 60.0 + time * 0.25, ground.y / 22.0 - time * 0.35));\n"
++      "  color += vec3(0.10, 0.16, 0.14) * smoothstep(0.55, 0.90, swell) * sea * (1.0 - shade) * area.z;\n"
++      "  vec2 q = floor(ground), box = floor(q / 22.0);\n"
++      "  float turn = time / (1.5 + 1.5 * area_random(box)) + area_random(box + 5.3), beat = floor(turn), who = area_random(box + beat * 2.3);\n"
++      "  vec2 d = abs(q - box * 22.0 - 4.0 - floor(14.0 * vec2(area_random(box + beat + 3.7), area_random(box + beat + 9.1))));\n"
++      "  float glow = sin(3.14159 * min(1.0, fract(turn) * 2.0)), most = who > 0.85 ? 3.0 : 1.5;\n"
++      "  float star = who > 0.55 && d.y <= 1.0 && d.x * d.y == 0.0 ? max(0.0, 1.0 - max(d.x, d.y * 1.6) / (most + 0.5)) : 0.0;\n"
++      "  return color + vec3(0.95, 0.97, 0.85) * star * glow * sea * (1.0 - 0.8 * shade) * min(1.0, 0.25 + area.z) * inside;\n}\n");
++  }
++  // Lava that glows in slow waves, smoke over the dark ground, and embers.
++  if (used & (1u << AREA_UNDERWORLD)) {
++    gx_text_add(text,
++      "vec3 area_underworld(vec3 color, vec2 p) {\n"
++      "  vec2 ground = p + area.xy;\n"
++      "  float inside = area_ground(color), time = area.w;\n"
++      "  float lava = smoothstep(0.70, 0.95, color.r) * smoothstep(0.20, 0.45, color.r - color.b);\n"
++      "  float wave = area_cloud(ground / 70.0 + vec2(0.5 * sin(time * 0.21), -time * 0.10));\n"
++      "  float hot = smoothstep(0.32, 0.68, wave);\n"
++      "  color *= mix(vec3(1.0), mix(mix(vec3(0.72, 0.62, 0.66), vec3(1.0, 0.80, 0.74), hot), mix(vec3(0.84, 0.50, 0.32), vec3(1.05, 0.98, 0.85), hot), lava), area.z);\n"
++      "  float smoke = smoothstep(0.46, 0.80, area_cloud(ground / 120.0 + vec2(time * 0.05, time * 0.09) + 17.0));\n"
++      "  color = mix(color, vec3(0.20, 0.09, 0.09), 0.42 * smoke * (1.0 - 0.85 * lava) * area.z * inside);\n"
++      "  for (int layer = 0; layer < 3; layer++) {\n"
++      "    float seed = float(layer) * 37.0, cell = 38.0 + 13.0 * float(layer);\n"
++      "    vec2 q = floor(ground + vec2(6.0 * sin(time * (0.9 + 0.3 * float(layer)) + seed), time * (11.0 + 7.0 * float(layer)))), box = floor(q / cell);\n"
++      "    float who = area_random(box + seed);\n"
++      "    vec2 d = q - box * cell - floor(cell * (0.1 + 0.8 * vec2(area_random(box + seed + 3.7), area_random(box + seed + 9.1))));\n"
++      "    float size = layer == 2 ? 1.0 : 0.0;\n"
++      "    if (who > 0.40 && d.x >= 0.0 && d.x <= size && d.y >= 0.0 && d.y <= size)\n"
++      "      color = mix(color, mix(vec3(1.0, 0.45, 0.10), vec3(1.0, 0.95, 0.65), lava), (0.55 + 0.45 * sin(time * 4.0 + who * 50.0)) * min(1.0, 0.3 + area.z) * inside);\n"
++      "  }\n"
++      "  return color;\n}\n");
++  }
++  // Colder and darker, with a pale light that crosses it slowly, and dust that shines like stars.
++  if (used & (1u << AREA_MOON)) {
++    gx_text_add(text,
++      "vec3 area_moon(vec3 color, vec2 p) {\n"
++      "  vec2 ground = p + area.xy;\n"
++      "  float inside = area_ground(color), time = area.w;\n"
++      "  float light = smoothstep(0.36, 0.70, area_cloud(ground / 170.0 + vec2(time * 0.035, -time * 0.020)));\n"
++      "  color *= mix(vec3(1.0), mix(vec3(0.52, 0.58, 0.82), vec3(1.06, 1.10, 1.20), light), area.z);\n"
++      "  for (int layer = 0; layer < 2; layer++) {\n"
++      "    float seed = float(layer) * 41.0, cell = layer == 0 ? 31.0 : 47.0;\n"
++      "    vec2 q = floor(ground + vec2(time * 2.0, -time * 1.2) * (1.0 + float(layer))), box = floor(q / cell);\n"
++      "    float who = area_random(box + seed);\n"
++      "    vec2 d = abs(q - box * cell - floor(cell * (0.15 + 0.7 * vec2(area_random(box + seed + 3.7), area_random(box + seed + 9.1)))));\n"
++      "    float glow = pow(0.5 + 0.5 * sin(time * (0.8 + who) + who * 50.0), 3.0), most = who > 0.80 ? 2.0 : 0.0;\n"
++      "    float star = who > 0.40 && d.x * d.y == 0.0 ? max(0.0, 1.0 - (d.x + d.y) / (most + 0.5)) : 0.0;\n"
++      "    color += mix(vec3(0.65, 0.80, 1.0), vec3(1.0, 0.95, 0.85), fract(who * 17.0)) * star * glow * min(1.0, 0.3 + area.z) * inside;\n"
 +      "  }\n"
 +      "  return color;\n}\n");
 +  }
@@ -4313,7 +4417,7 @@ index e6cdd1b..74285eb 100644
  // Writes the shader for one set of color stages. Anything the stages can be set to
  // has a line here, so there is no general shader to fall back on.
  void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text) {
-@@ -681,7 +1137,7 @@ void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text)
+@@ -681,7 +1198,7 @@ void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text)
      "GX_BLOCK(%d) uniform PixelValues {\n"
      "  vec4 reg[4]; vec4 konst[4]; vec4 alpha_settings;\n"
      "  vec4 indirect_row_s[%d]; vec4 indirect_row_t[%d]; vec4 map_size[%d]; vec4 map_bias[%d];\n"
@@ -4322,7 +4426,7 @@ index e6cdd1b..74285eb 100644
      CONSTANTS_PIXEL, TEV_INDIRECT_MATRICES, TEV_INDIRECT_MATRICES, MAX_TEXTURE_MAPS, MAX_TEXTURE_MAPS / BIASES_PER_VALUE);
    for (int i = 0; i < MAX_TEXTURE_MAPS; i++) {
      if (maps & (1u << i)) gx_text_add(text, "GX_MAP(%d) uniform sampler2D map%d;\n", i, i);
-@@ -699,6 +1155,8 @@ void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text)
+@@ -699,6 +1216,8 @@ void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text)
    } else {
      gx_text_add(text, "vec4 blend_alpha;\n");
    }
@@ -5126,10 +5230,10 @@ index 0000000..0a5e588
 +uint32_t minimap_fill(uint32_t color);
 diff --git a/recomp/runtime/mods.c b/recomp/runtime/mods.c
 new file mode 100644
-index 0000000..5059c92
+index 0000000..f0ca34d
 --- /dev/null
 +++ b/recomp/runtime/mods.c
-@@ -0,0 +1,1301 @@
+@@ -0,0 +1,1200 @@
 +// Changes to one game, Final Fantasy IV: The After Years, made as it runs: new texts from the files in the folder
 +// WII_RECOMP_MODS. WII_RECOMP_MODS_ON lists those to use, with commas (bands,commands); without it, all of them.
 +// The translated game calls in here from the functions ff4tay-recomp's apply_hooks.py hooks.
@@ -5626,17 +5730,12 @@ index 0000000..5059c92
 +  atomic_store(&music_on, (int)rd32(sounds + MUSIC_ON));
 +}
 +
-+// Party setup with Minus, in towns and dungeons. The game has the screen for its events, which make the list of those who
-+// can join and open it. This opens it the same way, where the game would open its menu, so never in the middle of an event.
-+// The button is read as the controller gives it, as the game sees Minus, ZL, ZR and the right stick of a Classic
-+// Controller as one. A press waits a few frames for the step being taken to end.
++// Minus, as the controller gives it: the game sees Minus, ZL, ZR and the right stick of a Classic Controller as one.
 +enum { REMOTE = 0x801fb498, REMOTE_KIND = 0x5c, CLASSIC = 2, CLASSIC_BUTTONS = 0x60, MINUS = 0x1000, PRESS_FRAMES = 12 };
-+enum { MAIN_MENU = 0, PARTY_SETUP = 14, REFUSED = 0x7d, NOBODY = 0xffffffff };
-+enum { MAP = 0x6c994, EVENT = 0x2c4, EVENT_LINE = 0x2c8, EVENT_AFTER = 0x2bc, LINE_AFTER = 0x2c0 };  // The last four, in the map.
-+enum { CAN_JOIN = 0x1b3c8, CHARACTERS = 40, LIST = 0x57c, STAYS = 0x80 };  // In the context of the game.
++enum { REFUSED = 0x7d, CHARACTERS = 40 };
 +static void see_bands(void);
-+static int party_press, party_opens;
-+static enum { NO_TALK, ON_FALCON, AT_CHALLENGE } talk_map;  // Whether someone on this map opens the party setup (see below).
++static int party_press;
++static int on_falcon;  // Whether the crew of this map open the party setup (see below).
 +
 +static void party_button(void) {  // Once a frame.
 +  static int before;
@@ -5645,12 +5744,6 @@ index 0000000..5059c92
 +  if (held && !before) party_press = PRESS_FRAMES;
 +  else if (party_press) party_press--;
 +  before = held;
-+}
-+
-+uint32_t mods_party_asked(void) {
-+  if (!party_press || !getenv("WII_RECOMP_MODS") || !is_on("party_setup")) return 0;
-+  party_press = 0;
-+  return 1;
 +}
 +
 +// In the party setup, the game shows the status of a character with the Wii Remote's B, which no button of a Classic
@@ -5726,45 +5819,13 @@ index 0000000..5059c92
 +  return to;
 +}
 +
-+// The list ends with "remove", which is nobody. With only that there's no one to bring in, so the screen stays closed.
-+uint32_t mods_party_opens(uint32_t map, uint32_t listed) {
-+  if ((int32_t)listed <= 0 || rd32(rd32(map) + LIST) == NOBODY) { mods_play(REFUSED); return 0; }
-+  wr32(map + EVENT_AFTER, NOBODY);  // Closing it goes on with this event: none, instead of the last one that used it.
-+  wr32(map + LINE_AFTER, rd32(map + EVENT_LINE));
-+  party_opens = 1;
-+  return 1;
-+}
-+
-+// When the screen closes, the game decides again who is seen on the map, and those without a condition always are. That
-+// brings back people that events had hidden. So here only those whose condition gives something else than before the
-+// screen opened change, as it can look at the party; the rest stay as they were.
-+enum { PEOPLE = 0x368, PEOPLE_LIST = 0x36c, PERSON_KIND = 5, PERSON_CONDITION = 6, MOST_PEOPLE = 256 };
-+static uint8_t met_before[MOST_PEOPLE];
-+
-+uint32_t mods_party_condition(uint32_t map, uint32_t n) {  // The record of a person with a condition, or 0.
-+  if (n >= MOST_PEOPLE || n >= rd32(map + PEOPLE)) return 0;
++// When the party setup closes, the game decides again who is seen on the map, and those without a condition always are. On
++// the Falcon that would bring back people that events had hidden, so they stay as they were.
++enum { PEOPLE = 0x368, PEOPLE_LIST = 0x36c, PERSON_KIND = 5, PERSON_CONDITION = 6 };
++uint32_t mods_party_same(uint32_t map, uint32_t n) {
++  if (!on_falcon || n >= rd32(map + PEOPLE)) return 0;
 +  uint32_t person = rd32(rd32(map + PEOPLE_LIST) + 4 * n);
-+  return !rd8(person + PERSON_KIND) && rd8(person + PERSON_CONDITION) ? person : 0;
-+}
-+
-+void mods_party_before(uint32_t n, uint32_t met) { met_before[n] = met != 0; }
-+
-+uint32_t mods_party_same(uint32_t map, uint32_t n, uint32_t met) {
-+  if (rd32(map + EVENT_AFTER) != NOBODY) return talk_map == AT_CHALLENGE || (talk_map == ON_FALCON && !mods_party_condition(map, n));  // An event opened the screen.
-+  return !mods_party_condition(map, n) || met_before[n] == (met != 0);
-+}
-+
-+uint32_t mods_party_screen(void) {
-+  int screen = party_opens ? PARTY_SETUP : MAIN_MENU;
-+  party_opens = 0;
-+  return (uint32_t)screen;
-+}
-+
-+// The game marks those who can't leave the party. Here that's also anyone missing from the list of who can join, as
-+// once out there would be no way to bring them back.
-+uint32_t mods_party_stays(uint32_t flags, uint32_t context, uint32_t character) {
-+  if (character >= CHARACTERS || rd32(context + MAP + EVENT_AFTER) != NOBODY) return flags;
-+  return rd8(context + CAN_JOIN + character / 8) >> character % 8 & 1 ? flags : flags | STAYS;
++  return rd8(person + PERSON_KIND) || !rd8(person + PERSON_CONDITION);
 +}
 +
 +// The game's context is where the sound manager is, less its offset in it.
@@ -5927,36 +5988,25 @@ index 0000000..5059c92
 +// People who open the party setup once they've spoken, as the crew of the Lunar Whale do in Part 2 of The Crystals: the lines
 +// added to what they say list who can join, go dark, open the screen and come back. Each map is known by its bytes.
 +// On the Falcon, in Part 1, its crew wait on the deck (1502) and in the cabin (1550), and the lines go at the end.
-+// In each tale, Challengingway offers the Challenge Dungeon: they go where the answer is yes, before he sends the party there.
 +// A line of an event is its number, the size of the rest and the rest. Those that go to another line are fixed.
 +enum { MAP_SHEET_2 = 0x22, MAP_WIDTH = 0x25, MAP_HEIGHT = 0x26, MAP_FLAGS = 0x34, EVENT_LINES = 0x22 };
 +enum { LISTS = 0x14, JOINS = 0x15, CHOICE = 0x3b, IF = 0x3d, GO_TO = 0x3f, GO_TO_ANY = 0x40, END = 0x57 };
 +enum { HARLEY = 16, HARLEY_ABOARD = 0xe3, IF_FLAG = 1, IF_JOB = 8, IS_SET = 0x80, PARTY = 0x1b2ec, PARTY_BYTES = 0x30, PARTY_SIZE = 5 };
-+enum { MOST_LISTED = 10, MOST_SPEAKERS = 5, NO_MORE = 0xff, AT_END = -1, NOWHERE = -2 };
++enum { MOST_LISTED = 10, MOST_SPEAKERS = 5, NO_MORE = 0xff };
 +typedef struct {
 +  uint32_t bytes, print;
 +  uint8_t speakers[MOST_SPEAKERS + 1], listed[MOST_LISTED], if_there[MOST_LISTED];  // Ids, up to NO_MORE. If there: job 0 says someone isn't.
-+  int falcon;
 +} Talk;
-+#define FALCON_PARTY {3, 14, 9, 30, NO_MORE}, {24, 25, 20, 19, 18, 21, NO_MORE}, 1
++#define FALCON_PARTY {3, 14, 9, 30, NO_MORE}, {24, 25, 20, 19, 18, 21, NO_MORE}
 +static const Talk talks[] = {
 +  {2966, 0xde69e256u, {4, 5, NO_MORE}, FALCON_PARTY},
-+  {3022, 0xd20db19au, {6, 7, 8, 9, 0x10, NO_MORE}, FALCON_PARTY},
-+  {779, 0xe1200f6du, {2, NO_MORE}, {12, 1, 32, 33, 0, 2, 4, 22, 23, NO_MORE}, {NO_MORE}, 0},  // Ceodore's: also the Hooded Man, the mages, Cecil, Rosa, Cid, Biggs, Wedge.
-+  {6935, 0x6bd53a1eu, {0x1e, NO_MORE}, {3, 14, NO_MORE}, {24, 25, NO_MORE}, 0},  // Rydia's: Luca, Calca, Brina.
-+  {1895, 0xa072f090u, {0x0c, NO_MORE}, {6, 13, 28, 29, 36, NO_MORE}, {NO_MORE}, 0},  // Yang's: Ursula and the three monks.
-+  {7128, 0x4d27c695u, {0x2c, NO_MORE}, {7, 15, NO_MORE}, {NO_MORE}, 0},  // Palom's: Leonora.
-+  {3597, 0x459ab371u, {0x15, NO_MORE}, {9, NO_MORE}, {18, 19, 20, 21, NO_MORE}, 0},  // Edge's: his four ninjas.
-+  {2094, 0x09cccbbcu, {0x15, NO_MORE}, {8, 7, 17, 32, 33, 27, 3, NO_MORE}, {NO_MORE}, 0},  // Porom's: Palom, Kain, the mages, the Elder, Rydia.
-+  {7837, 0xcf1cec9du, {0x32, NO_MORE}, {5, 16, 37, 38, 39, NO_MORE}, {NO_MORE}, 0},  // Edward's: Harley and the three guards.
-+  {3373, 0x94ef4db0u, {0x18, NO_MORE}, {12, 26, 2, 4, 5, 8, NO_MORE}, {NO_MORE}, 0},  // Kain's: Ceodore, Kain, Rosa, Cid, Edward, Porom. The mages have no spells or levels here.
-+  {2197, 0x58214f08u, {0x0f, NO_MORE}, {30, 10, NO_MORE}, {NO_MORE}, 0}};  // The Lunarians': Golbez and Fusoya.
++  {3022, 0xd20db19au, {6, 7, 8, 9, 0x10, NO_MORE}, FALCON_PARTY}};
 +static const uint8_t opens_setup[] = {0x32, 1, 5, 0x2a, 6, 0, 0, 0, 0, 0, 6, 0x16, 0, 0x2a, 6, 1, 0, 0, 0, 0, 6};
 +enum { OPENS_LINES = 4 };
 +
 +static const Talk *talk_of(uint32_t map, uint32_t bytes) {
 +  for (size_t i = 0; i < sizeof talks / sizeof *talks; i++) {
-+    if (talks[i].bytes == bytes && is_on(talks[i].falcon ? "falcon_party" : "challenge_party") && map_print(map, bytes) == talks[i].print) return &talks[i];
++    if (talks[i].bytes == bytes && is_on("falcon_party") && map_print(map, bytes) == talks[i].print) return &talks[i];
 +  }
 +  return 0;
 +}
@@ -5978,7 +6028,6 @@ index 0000000..5059c92
 +  put(to, out, list, 2u + list[1]), line++;
 +  for (const uint8_t *id = talk->if_there;; id++) {
 +    int harley = *id == NO_MORE;
-+    if (harley && !talk->falcon) break;
 +    const uint8_t who = harley ? HARLEY : *id, after = (uint8_t)(line + 2);
 +    const uint8_t lines[] = {IF, 6, harley ? IF_FLAG : IF_JOB, (uint8_t)((line + 2) >> 8), after, 0, harley ? HARLEY_ABOARD : who, (uint8_t)harley, JOINS, 2, who, 1};
 +    put(to, out, lines, sizeof lines), line += 2;
@@ -5990,51 +6039,38 @@ index 0000000..5059c92
 +
 +static uint32_t half(uint32_t at) { return rd8(at) << 8 | rd8(at + 1); }
 +
-+// Copies the map with those lines, and returns its bytes. The door of Ceodore's Challenge Dungeon also needs its change here.
++// Copies the map with those lines, and returns its bytes.
 +static uint32_t talk_change(const Talk *talk, uint32_t to, uint32_t map, uint32_t bytes) {
 +  uint32_t tiles = rd8(map + MAP_WIDTH) * rd8(map + MAP_HEIGHT), flags = rd8(map + MAP_FLAGS), layers = (flags & 1) + (flags >> 1 & 1);
 +  if (rd8(map + MAP_SHEET_2) != 0xff) layers = (flags & 3) == 3 ? 3 : 2;
 +  uint32_t from = MAP_TILES + tiles * (layers + 1 + (flags >> 3 & 1)), events = rd8(map + MAP_EVENTS), out = 0, nothing = 0;
 +  uint32_t more = put_setup(talk, 0, &nothing, 0);
-+  int speaks = bytes == ROOM_BYTES && is_on("ceodore_dungeon");
 +  from += 1 + 4 * rd8(map + from);
 +  if (to) for (uint32_t i = 0; i < from; i++) wr8(to + i, rd8(map + i));
 +  out = from;
 +  for (uint32_t e = 0; e < events && from + EVENT_BYTES <= bytes; e++) {
 +    uint32_t lines = half(map + from + EVENT_LINES), head = out, first = from + EVENT_BYTES, at = first, added = 0, last = 0;
-+    int speaker = has(talk->speakers, rd8(map + from)), where = talk->falcon ? AT_END : NOWHERE;
-+    for (uint32_t line = 0; speaker && line < lines; line++) {
-+      if (where == NOWHERE && rd8(map + at) == CHOICE) where = (int)half(map + at + 2);
-+      at += 2 + rd8(map + at + 1);
-+    }
-+    at = first;
++    int speaker = has(talk->speakers, rd8(map + from));
 +    if (to) for (uint32_t i = 0; i < EVENT_BYTES; i++) wr8(to + out + i, rd8(map + from + i));
 +    out += EVENT_BYTES;
 +    for (uint32_t line = 0; line < lines; line++) {
 +      uint32_t size = 2 + rd8(map + at + 1);
 +      last = rd8(map + at);
-+      if (speaker && (where == AT_END ? last == END : where == (int)line)) added += put_setup(talk, to, &out, line + added);
-+      uint32_t same = 0;
-+      while (same < sizeof if_flag && rd8(map + at + same) == if_flag[same]) same++;
-+      if (speaker && speaks && same == sizeof if_flag) {
-+        put(to, &out, always, sizeof always);  // To a line before any added.
-+        at += size;
-+        continue;
-+      }
++      if (speaker && last == END) added += put_setup(talk, to, &out, line + added);
 +      if (to) for (uint32_t i = 0; i < size; i++) wr8(to + out + i, rd8(map + at + i));
 +      uint32_t goes = last == IF || last == GO_TO ? 1 : last == CHOICE ? 2 : last == GO_TO_ANY ? rd8(map + at + 2) : 0;
 +      uint32_t place = last == IF || last == GO_TO_ANY ? 3 : 2;
 +      if (speaker && to) for (uint32_t g = 0; g < goes; g++, place += 2) {  // Each has moved by the lines added before it.
 +        uint32_t target = half(map + at + place), moved = target, look = first;
 +        for (uint32_t n = 0; n < target && n < lines; n++) {
-+          if (where == AT_END ? rd8(map + look) == END : where == (int)n) moved += more;
++          if (rd8(map + look) == END) moved += more;
 +          look += 2 + rd8(map + look + 1);
 +        }
 +        wr8(to + out + place, (uint8_t)(moved >> 8)), wr8(to + out + place + 1, (uint8_t)moved);
 +      }
 +      out += size, at += size;
 +    }
-+    if (speaker && where == AT_END && last != END) added += put_setup(talk, to, &out, lines + added);
++    if (speaker && last != END) added += put_setup(talk, to, &out, lines + added);
 +    if (to) wr8(to + head + EVENT_LINES, (uint8_t)((lines + added) >> 8)), wr8(to + head + EVENT_LINES + 1, (uint8_t)(lines + added));
 +    from = at;
 +  }
@@ -6045,7 +6081,7 @@ index 0000000..5059c92
 +// Whoever is in the party isn't also seen on the Falcon. The game asks if a condition is met; those of the crew are that
 +// they have a job or, for Harley, a flag. Asked the other way round, as the lines added do to list them, it isn't touched.
 +uint32_t mods_condition(uint32_t map, uint32_t kind, uint32_t value, uint32_t wanted, uint32_t met) {
-+  if (talk_map != ON_FALCON) return met;
++  if (!on_falcon) return met;
 +  int crew = kind == IF_JOB ? wanted != 0 : kind == IF_FLAG && value == HARLEY_ABOARD && (wanted & IS_SET);
 +  uint32_t who = kind == IF_JOB ? value & 0xff : HARLEY;
 +  for (uint32_t i = 0; crew && i < PARTY_SIZE; i++) if (rd32(rd32(map) + PARTY + i * PARTY_BYTES) == who) return 0;
@@ -6182,7 +6218,7 @@ index 0000000..5059c92
 +}
 +
 +uint32_t mods_map_bytes(uint32_t map, uint32_t bytes) {
-+  talk_map = NO_TALK, loading_print = 0;
++  on_falcon = 0, loading_print = 0;
 +  if (!map || !getenv("WII_RECOMP_MODS")) return 0;
 +  loading_print = map_print(map, bytes);
 +  uint32_t planet = crystals_return_map_bytes(map, bytes, loading_print);
@@ -6190,7 +6226,7 @@ index 0000000..5059c92
 +  uint32_t dungeon = mods_crystals_dungeon() ? crystals_dungeon_map_bytes(map, bytes) : 0;
 +  if (dungeon) return dungeon;
 +  const Talk *talk = talk_of(map, bytes);
-+  if (talk) { talk_map = talk->falcon ? ON_FALCON : AT_CHALLENGE; return talk_change(talk, 0, map, bytes); }
++  if (talk) { on_falcon = 1; return talk_change(talk, 0, map, bytes); }
 +  if (bytes == TALE_END_BYTES && loading_print == 0x83d7a5ceu) return bytes + TALE_END_LONGER;
 +  if (!is_on("ceodore_dungeon")) return 0;
 +  if (bytes == MIST_CAVE_BYTES && map_print(map, bytes) == 0xfa2cbcf7u) return bytes + sizeof door;
@@ -6201,10 +6237,10 @@ index 0000000..5059c92
 +void mods_map_change(uint32_t to, uint32_t map, uint32_t bytes) {
 +  if (crystals_return_map_write(to, map, bytes, loading_print)) return;
 +  if (mods_crystals_dungeon() && crystals_dungeon_map_write(to, map, bytes)) return;
-+  const Talk *talk = talk_map ? talk_of(map, bytes) : 0;
++  const Talk *talk = on_falcon ? talk_of(map, bytes) : 0;
 +  if (talk) {
 +    talk_change(talk, to, map, bytes);
-+    fprintf(stderr, "mods: %s: the party setup opens here\n", talk->falcon ? "falcon_party" : "challenge_party");
++    fprintf(stderr, "mods: falcon_party: the party setup opens here\n");
 +    return;
 +  }
 +  if (bytes == TALE_END_BYTES) {
@@ -6234,40 +6270,7 @@ index 0000000..5059c92
 +  }
 +}
 +
-+// Edward and Porom in Kain's Tale, where Challengingway lists them: their record stops them at the level they start at, 30
-+// and 20, though the level table goes on, so here they can reach that of Rosa and Cid. And as the tale has no harps, Edward
-+// has a Dark Harp. The level isn't in the saved games, but the equipment is, so the harp is also given when one is loaded,
-+// unless there is already one: to his hand, or to the bag if he holds something or is in the party.
-+enum { TITLE = 0x1634, RECORDS = 0x1844, RECORD_BYTES = 0x26c, HANDS = 0x34, MOST_LEVEL = 0x248, BAG = 0x1b3d0 };
-+enum { EDWARD = 5, POROM = 8, KAIN_LEVEL = 50, DARK_HARP = 423 };
-+
-+static int in_kains_tale(uint32_t context) {
-+  static const uint8_t title[] = {0x83, 0x4a, 0x83, 0x43, 0x83, 0x93, 0x95, 0xd2, 0};  // As its start.dat has it.
-+  for (uint32_t i = 0; i < sizeof title; i++) if (rd8(context + TITLE + i) != title[i]) return 0;
-+  return getenv("WII_RECOMP_MODS") && is_on("challenge_party");
-+}
-+
-+void mods_characters_loaded(uint32_t context) {
-+  if (!in_kains_tale(context)) return;
-+  wr32(context + RECORDS + EDWARD * RECORD_BYTES + MOST_LEVEL, KAIN_LEVEL);
-+  wr32(context + RECORDS + POROM * RECORD_BYTES + MOST_LEVEL, KAIN_LEVEL);
-+  wr32(context + RECORDS + EDWARD * RECORD_BYTES + HANDS, DARK_HARP);
-+}
-+
-+void mods_game_loaded(uint32_t loader) {
-+  uint32_t context = rd32(loader), hands = context + RECORDS + EDWARD * RECORD_BYTES + HANDS;
-+  if (!in_kains_tale(context)) return;
-+  int owned = rd32(context + BAG + 4 * DARK_HARP) != 0, free = !rd32(hands) && !rd32(hands + 4);
-+  for (uint32_t i = 0; i < CHARACTERS; i++) {
-+    uint32_t held = context + RECORDS + i * RECORD_BYTES + HANDS;
-+    if (rd32(held) == DARK_HARP || rd32(held + 4) == DARK_HARP) owned = 1;
-+  }
-+  for (uint32_t i = 0; i < PARTY_SIZE; i++) if (rd32(context + PARTY + i * PARTY_BYTES) == EDWARD) free = 0;
-+  if (owned) return;
-+  wr32(free ? hands : context + BAG + 4 * DARK_HARP, free ? DARK_HARP : 1);
-+  fprintf(stderr, "mods: challenge_party: a Dark Harp for Edward, %s\n", free ? "equipped" : "in the bag");
-+}
-+
++enum { RECORDS = 0x1844, RECORD_BYTES = 0x26c };
 +// Each character has 24 places for the Bands they know, with their numbers and then -1. The list of the options learns of them
 +// here, now and then, so it doesn't matter how: in battle, in the story or from a saved game. No one starts with any. While
 +// the records aren't filled yet they're all 0, and those are left for later.
@@ -6433,10 +6436,10 @@ index 0000000..5059c92
 +}
 diff --git a/recomp/runtime/mods.h b/recomp/runtime/mods.h
 new file mode 100644
-index 0000000..076552c
+index 0000000..d52a94c
 --- /dev/null
 +++ b/recomp/runtime/mods.h
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,69 @@
 +// Changes to the game as it runs. See mods.c.
 +#pragma once
 +#include <stddef.h>
@@ -6460,14 +6463,8 @@ index 0000000..076552c
 +void mods_music(int track);  // Plays it while the options are open, until MUSIC_OF_GAME brings back the game's. From any thread.
 +int mods_music_playing(void);  // The track that sounds now, or MUSIC_NONE. From any thread.
 +void mods_sounds_played(uint32_t sounds);  // After the game plays those it asked for.
-+uint32_t mods_party_asked(void);  // Whether the player asks for the party setup, on a map where the menu could open.
-+uint32_t mods_party_opens(uint32_t map, uint32_t listed);  // Gets it ready, once the game has listed who can join; 0 if no one can.
-+uint32_t mods_party_condition(uint32_t map, uint32_t n);  // A person of the map who is seen only on a condition, or 0.
-+void mods_party_before(uint32_t n, uint32_t met);  // Whether it was met as the party setup opened.
-+uint32_t mods_party_same(uint32_t map, uint32_t n, uint32_t met);  // Whether to leave that person as they are, once it closes.
++uint32_t mods_party_same(uint32_t map, uint32_t n);  // Whether to leave that person as they are, once it closes.
 +uint32_t mods_condition(uint32_t map, uint32_t kind, uint32_t value, uint32_t wanted, uint32_t met);  // Whether a condition of a map is met.
-+void mods_characters_loaded(uint32_t context);  // After the game fills the records of the characters with those of the tale.
-+void mods_game_loaded(uint32_t loader);  // After it fills them from a saved game.
 +void mods_monsters_loaded(uint32_t context);  // After it fills its records of enemies. Those of items come before.
 +enum { ENCOUNTERS_NONE, ENCOUNTERS_NORMAL, ENCOUNTERS_HIGH };
 +int mods_encounters(void);  // How often battles come up, chosen in the options.
@@ -6485,8 +6482,6 @@ index 0000000..076552c
 +void mods_monster_replaced(uint32_t fighter);  // One who is up is about to give its place to those in reserve.
 +int mods_picture_wanted(uint32_t name);  // For the bestiary: a picture to read, and the name of its file, or less than 0.
 +void mods_picture_read(int picture, uint32_t from, uint32_t size);  // Its file, as the game read it, or 0.
-+uint32_t mods_party_screen(void);  // The screen the menu opens at.
-+uint32_t mods_party_stays(uint32_t flags, uint32_t context, uint32_t character);  // The flags that say who can't leave (record+0x23C).
 +uint32_t mods_step(uint32_t speed);  // How fast the player's character takes a step: an index of the game's table.
 +uint32_t mods_turn_speed(uint32_t speed, uint32_t more);  // The speed that sets how long a turn takes to come.
 +uint32_t mods_gauge(uint32_t context, uint32_t more);  // How much a gauge of the battle fills in this step.
@@ -6572,10 +6567,10 @@ index 0000000..d51d851
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..94d64c4
+index 0000000..9936978
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,1303 @@
+@@ -0,0 +1,1283 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and Window Color.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -6600,8 +6595,8 @@ index 0000000..94d64c4
 +
 +// Measured in the pixels the game's menus are made of: 400 by 228 to the screen.
 +enum { ACROSS = 400, DOWN = 228, LEFT = 44, WIDTH = 312, UNDER = 6, ROW = 14, PADDING = 8, GAP = 2, LINE = 11 };
-+enum { DISPLAY, GAME, EXTRAS, LANGUAGE, FILTER, SATURATION, ATMOSPHERE, RESOLUTION, TEXT, VOLUME, FULL, ENCOUNTERS, MINIMAP, CONTROLS, BESTIARY, BANDS, MUSIC, MODS, RESTART, CLOSE, ITEMS };
-+enum { PAGE_OPTIONS, PAGE_GROUPS, PAGE_MODS, PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS, PAGE_TALES, PAGE_BESTIARY, PAGE_ENEMY, PAGE_BANDS, PAGE_BAND, PAGE_CATALOGS, PAGE_MUSIC, PAGE_DISPLAY, PAGE_GAME, PAGE_EXTRAS, PAGE_EFFECTS, PAGE_FORGET, PAGE_ERASE };  // Groups: the kinds of mods.
++enum { LANGUAGE, FILTER, SATURATION, ATMOSPHERE, RESOLUTION, TEXT, VOLUME, FULL, ENCOUNTERS, CONTROLS, BESTIARY, BANDS, MUSIC, RESTART, CLOSE, ITEMS };
++enum { PAGE_RESTART, PAGE_CLOSE, PAGE_CONTROLS, PAGE_TALES, PAGE_BESTIARY, PAGE_ENEMY, PAGE_BANDS, PAGE_BAND, PAGE_CATALOGS, PAGE_MUSIC, PAGE_DISPLAY, PAGE_QUALITY, PAGE_BATTLE, PAGE_MAPS, PAGE_EXTRAS, PAGE_SYSTEM, PAGE_EFFECTS, PAGE_FORGET, PAGE_ERASE };
 +enum { SOUND_MENU = 0, SOUND_REFUSED = 0x7d };  // The game's: the first as the hand moves, and to accept and go back.
 +enum { NO, YES, ANSWERS, ROWS_SEEN = 8, MOST_MODS = 64, MOD_NOTE_LINES = 3 };
 +enum { CELL = 24, CELLS = 21, SHEET = 512, LETTERS = 224, HAND = 36, STEP = 10, MOST_SATURATION = 200, MOST_VOLUME = 100 };
@@ -6637,15 +6632,16 @@ index 0000000..94d64c4
 +  {45, "Ending 4"}, {62, "Rydia (short)"}, {63, "Damcyan (short)"}, {64, "Sorrow (short)"}, {65, "Town (short)"}};
 +enum { TRACK_COUNT = sizeof tracks / sizeof *tracks };
 +
-+// The menus, and the rows of each. A new option goes in one of them.
-+static const int main_rows[] = {DISPLAY, VOLUME, LANGUAGE, CONTROLS, GAME, EXTRAS, RESTART, CLOSE};
++// The menus, side by side: L and R go from one to the next. A new option goes in the rows of one of them. After those come
++// the mods whose group, in the table of the launcher, is called as the menu.
 +static const int display_rows[] = {FILTER, RESOLUTION, SATURATION, ATMOSPHERE, TEXT, FULL};
-+static const int game_rows[] = {ENCOUNTERS, MINIMAP, MODS};
++static const int map_rows[] = {ENCOUNTERS};
 +static const int extras_rows[] = {BESTIARY, BANDS, MUSIC};
++static const int system_rows[] = {VOLUME, LANGUAGE, CONTROLS, RESTART, CLOSE};
 +typedef struct { int page; const char *title; const int *rows; int count; } Menu;
 +#define MENU(page, title, rows) {page, title, rows, sizeof rows / sizeof *rows}
-+static const Menu menus[] = {MENU(PAGE_OPTIONS, 0, main_rows), MENU(PAGE_DISPLAY, "Display", display_rows),
-+                             MENU(PAGE_GAME, "Game", game_rows), MENU(PAGE_EXTRAS, "Extras", extras_rows)};
++static const Menu menus[] = {MENU(PAGE_SYSTEM, "System", system_rows), MENU(PAGE_DISPLAY, "Display", display_rows), {PAGE_QUALITY, "Quality of Life", 0, 0}, {PAGE_BATTLE, "Battle", 0, 0},
++                             MENU(PAGE_MAPS, "Maps", map_rows), MENU(PAGE_EXTRAS, "Extras", extras_rows)};
 +enum { MENU_COUNT = sizeof menus / sizeof *menus };
 +
 +static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
@@ -6653,6 +6649,7 @@ index 0000000..94d64c4
 +static int hd_text = -1, started_hd_text;  // The larger letters, one of the folders of WII_RECOMP_TEXTURES.
 +static int language = -1, started_language;
 +static int tale, enemy, band;  // The ones shown. The enemy, of those beaten; the Band, its row.
++static int on_names;  // In a menu, the hand is over the rows, on the names of the menus: left and right go from one to the next, as L and R.
 +static int from_title;  // Opened by the game's title menu, so there are only the catalogs.
 +static int tree_band;  // The effects of a Band, opened by the game's menu of Bands: the game's number of it.
 +static int erase_slot, erase_answer = -1;  // The saved game the question is about, and the one to erase.
@@ -6661,10 +6658,10 @@ index 0000000..94d64c4
 +
 +// The mods, as the launcher lists them in WII_RECOMP_MODS_LIST: a line each, with | between
 +// its key in the .ini file, its name in mods.c, whether it's on, whether it can change while
-+// the game runs, its group, its label and what it does. Those of a group come together.
++// the game runs, its group, its label and what it does. The group is the menu it goes in.
 +typedef struct { const char *key, *mod, *group, *label, *note; int on, started_on, live; } Mod;
 +static Mod mods[MOST_MODS];
-+static int mod_count = -1, group;
++static int mod_count = -1;
 +static unsigned version = 1;  // Goes up with every change, so a picture is only made again after one.
 +static int drawable;  // The drawing thread has asked, so this backend can show it.
 +
@@ -6735,28 +6732,6 @@ index 0000000..94d64c4
 +  }
 +}
 +
-+// The mod of the minimap, which has a row of its own, or 0 if the game wasn't started with a list of mods. Called with the lock held.
-+static Mod *minimap_mod(void) {
-+  if (mod_count < 0) read_mods();
-+  for (int i = 0; i < mod_count; i++) if (!strcmp(mods[i].mod, "minimap")) return &mods[i];
-+  return 0;
-+}
-+
-+// The first mod of a group, counted from 0, or the count of mods if there's no such group.
-+static int group_start(int wanted) {
-+  int i = 0;
-+  for (int at = 0; i < mod_count; i++) {
-+    if (i && strcmp(mods[i].group, mods[i - 1].group)) at++;
-+    if (at == wanted) break;
-+  }
-+  return i;
-+}
-+static int group_count(void) {
-+  int count = 0;
-+  while (group_start(count) < mod_count) count++;
-+  return count;
-+}
-+
 +static int waits(const Mod *mod) { return !mod->live && mod->on != mod->started_on; }
 +static int scale_waits(void) { return scale * gx_scale_denominator != gx_scale_numerator; }
 +static int restart_needed(void) {
@@ -6793,7 +6768,7 @@ index 0000000..94d64c4
 +    started_language = language;
 +  }
 +  if (!scale) scale = gx_scale_denominator == 1 && gx_scale_numerator <= SCALE_COUNT ? gx_scale_numerator : SCALE_COUNT;
-+  shown = 1, from_title = 0, page = PAGE_OPTIONS, row = first_row = 0, version++;
++  shown = 1, from_title = 0, page = menus[0].page, row = first_row = on_names = 0, version++;
 +}
 +
 +void options_screen_open(int fullscreen) {
@@ -6889,9 +6864,27 @@ index 0000000..94d64c4
 +  for (int i = 0; i < MENU_COUNT; i++) if (menus[i].page == which) return &menus[i];
 +  return 0;
 +}
-+static int item_of_row(void) {  // The one under the hand, or -1 outside the menus.
++// The mods of a menu, counted from 0, or 0 after the last. One of a group without a menu goes with those of Quality of Life.
++static Mod *mod_of(int which, int wanted) {
++  for (int i = 0; i < mod_count; i++) {
++    int at = PAGE_QUALITY;
++    for (int m = 0; m < MENU_COUNT; m++) if (!strcmp(menus[m].title, mods[i].group)) at = menus[m].page;
++    if (at == which && !wanted--) return &mods[i];
++  }
++  return 0;
++}
++static int menu_rows(const Menu *menu) {
++  int count = menu->count;
++  while (mod_of(menu->page, count - menu->count)) count++;
++  return count;
++}
++static int item_of_row(void) {  // The one under the hand, or -1 if it's a mod or outside the menus.
 +  const Menu *menu = menu_of(page);
-+  return menu ? menu->rows[row] : -1;
++  return menu && !on_names && row < menu->count ? menu->rows[row] : -1;
++}
++static Mod *mod_of_row(void) {  // The same, for the mods.
++  const Menu *menu = menu_of(page);
++  return menu && !on_names && row >= menu->count ? mod_of(page, row - menu->count) : 0;
 +}
 +static void change(int way) {
 +  char word[16];
@@ -6907,8 +6900,8 @@ index 0000000..94d64c4
 +    return;
 +  }
 +  if (page == PAGE_BAND) { band = band_list_next(band, way); return; }
-+  if (page == PAGE_MODS) {
-+    Mod *mod = &mods[group_start(group) + row];
++  Mod *mod = mod_of_row();
++  if (mod) {
 +    mod->on = !mod->on;
 +    options_keep(mod->key, mod->on ? "yes" : "no");
 +    if (mod->live) mods_set(mod->mod, mod->on);
@@ -6945,12 +6938,6 @@ index 0000000..94d64c4
 +    const Choice *next = &encounters[(mods_encounters() + way + ENCOUNTER_COUNT) % ENCOUNTER_COUNT];
 +    mods_choose_encounters(next->value);
 +    options_keep("encounters", next->word);
-+  } else if (item == MINIMAP) {
-+    Mod *mod = minimap_mod();
-+    if (!mod) return;
-+    mod->on = !mod->on;
-+    options_keep(mod->key, mod->on ? "yes" : "no");
-+    if (mod->live) mods_set(mod->mod, mod->on);
 +  } else if (item == FULL) full = !full;
 +}
 +
@@ -6965,15 +6952,13 @@ index 0000000..94d64c4
 +  {KEY_L, "Previous", "In the menus, the previous character or page."},
 +  {KEY_R, "Next", "In the menus, the next character or page."},
 +  {KEY_PLUS, "Pause", "Pauses the battle."},
-+  {KEY_MINUS, "Auto battle", "On the map: Party Setup. In the saves: Erase."},
++  {KEY_MINUS, "Auto battle", "In battle, on and off. In the saves: Erase."},
 +};
 +enum { CONTROLS_BACK = sizeof controls / sizeof *controls, CONTROL_ROWS };
 +static KeyControl control_of(int at) { return controls[at].control; }
 +static int page_rows(void) {
++  if (menu_of(page)) return menu_rows(menu_of(page));
 +  switch (page) {
-+  case PAGE_OPTIONS: case PAGE_DISPLAY: case PAGE_GAME: case PAGE_EXTRAS: return menu_of(page)->count;
-+  case PAGE_GROUPS: return group_count();
-+  case PAGE_MODS: return group_start(group + 1) - group_start(group);
 +  case PAGE_CONTROLS: return CONTROL_ROWS;
 +  case PAGE_TALES: return bestiary_tales();
 +  case PAGE_BESTIARY: return bestiary_rows();
@@ -6986,17 +6971,24 @@ index 0000000..94d64c4
 +  }
 +}
 +static int forget_row;  // The effect that PAGE_FORGET asks about.
-+static void go_to(int new_page, int new_row) { page = new_page, row = new_row, first_row = 0; }
++static void go_to(int new_page, int new_row) { page = new_page, row = new_row, first_row = on_names = 0; }
 +
 +static int asks(void) { return page == PAGE_FORGET || page == PAGE_RESTART || page == PAGE_CLOSE || page == PAGE_ERASE; }
 +// Back to the menu that opens this one, with the hand where it was.
 +static void go_back(void) {
-+  int item = page == PAGE_DISPLAY ? DISPLAY : page == PAGE_GAME ? GAME : page == PAGE_EXTRAS ? EXTRAS : page == PAGE_GROUPS ? MODS :
-+             page == PAGE_CONTROLS ? CONTROLS : page == PAGE_TALES ? BESTIARY : page == PAGE_BANDS ? BANDS : page == PAGE_MUSIC ? MUSIC :
++  int item = page == PAGE_CONTROLS ? CONTROLS : page == PAGE_TALES ? BESTIARY : page == PAGE_BANDS ? BANDS : page == PAGE_MUSIC ? MUSIC :
 +             page == PAGE_RESTART ? RESTART : CLOSE;
 +  for (int m = 0; m < MENU_COUNT; m++)
 +    for (int i = 0; i < menus[m].count; i++)
 +      if (menus[m].rows[i] == item) { go_to(menus[m].page, i); return; }
++}
++
++// To the menu beside this one. One without rows, as those of the mods if the launcher gave none, is passed over.
++static void turn(int way) {
++  int at = (int)(menu_of(page) - menus), stays = on_names;
++  do at = (at + way + MENU_COUNT) % MENU_COUNT; while (!menu_rows(&menus[at]));
++  go_to(menus[at].page, 0);
++  on_names = stays;
 +}
 +
 +// What the A button has nothing to show for.
@@ -7004,7 +6996,7 @@ index 0000000..94d64c4
 +  BestiaryEnemy unused;
 +  Band unused_band;
 +  int item = item_of_row();
-+  if (item >= 0) return (item == MODS && !mod_count) || (item == BESTIARY && !bestiary_tales()) || (item == BANDS && !band_list_rows());
++  if (item >= 0) return (item == BESTIARY && !bestiary_tales()) || (item == BANDS && !band_list_rows());
 +  if (page == PAGE_CATALOGS) return row == CATALOG_BESTIARY ? !bestiary_tales() : row == CATALOG_BANDS && !band_list_rows();
 +  if (page == PAGE_BANDS) return !band_list_row(row, &unused_band);
 +  return page == PAGE_BESTIARY && !bestiary_row(row, &unused);
@@ -7024,11 +7016,7 @@ index 0000000..94d64c4
 +  if (page == PAGE_EFFECTS) { mods_play(skill_tree_effect_press(tree_band, row) ? SOUND_MENU : SOUND_REFUSED); return; }
 +  if (refused() || page == PAGE_ENEMY || page == PAGE_BAND) return;
 +  int item = item_of_row();
-+  if (item == DISPLAY) go_to(PAGE_DISPLAY, 0);
-+  else if (item == GAME) go_to(PAGE_GAME, 0);
-+  else if (item == EXTRAS) go_to(PAGE_EXTRAS, 0);
-+  else if (item == MODS) go_to(PAGE_GROUPS, 0);
-+  else if (item == BESTIARY) go_to(PAGE_TALES, bestiary_playing());
++  if (item == BESTIARY) go_to(PAGE_TALES, bestiary_playing());
 +  else if (page == PAGE_CATALOGS && row == CATALOG_BESTIARY) go_to(PAGE_TALES, bestiary_playing());
 +  else if (page == PAGE_CATALOGS && row == CATALOG_BANDS) go_to(PAGE_BANDS, 0);
 +  else if (item == BANDS) go_to(PAGE_BANDS, 0);
@@ -7037,7 +7025,6 @@ index 0000000..94d64c4
 +  else if (page == PAGE_MUSIC) mods_music(track_playing() == row ? MUSIC_NONE : tracks[row].number);
 +  else if (page == PAGE_TALES) tale = row, bestiary_show(tale), go_to(PAGE_BESTIARY, 0);
 +  else if (page == PAGE_BESTIARY) enemy = bestiary_first(row), go_to(PAGE_ENEMY, 0);
-+  else if (page == PAGE_GROUPS) group = row, go_to(PAGE_MODS, 0);
 +  else if (item == CONTROLS) go_to(PAGE_CONTROLS, 0), on_pad = 0;
 +  else if (page == PAGE_CONTROLS && row == CONTROLS_BACK) controllers_change_back();
 +  else if (page == PAGE_CONTROLS) waiting_for = on_pad ? OPTIONS_WAIT_PAD : OPTIONS_WAIT_KEY, waiting_until = 0;
@@ -7057,24 +7044,24 @@ index 0000000..94d64c4
 +  else change(1);
 +}
 +
-+static int adjusts(int item) { return item >= LANGUAGE && item <= MINIMAP; }  // Left and right change it.
++static int adjusts(void) { return mod_of_row() || (item_of_row() >= LANGUAGE && item_of_row() <= ENCOUNTERS); }  // Left and right change the row.
 +
 +int options_screen_press(uint32_t button, int fullscreen) {
 +  pthread_mutex_lock(&lock);
 +  if (shown) {
 +    full = fullscreen;
-+    int rows = page_rows(), across = (button & (BUTTON_LEFT | BUTTON_RIGHT)) && page != PAGE_GROUPS && page != PAGE_TALES && page != PAGE_CATALOGS && page != PAGE_EFFECTS;
++    int rows = page_rows(), across = (button & (BUTTON_LEFT | BUTTON_RIGHT)) && page != PAGE_TALES && page != PAGE_CATALOGS && page != PAGE_EFFECTS;
++    int turns = menu_of(page) && (button & (BUTTON_PREVIOUS | BUTTON_NEXT | (on_names ? BUTTON_LEFT | BUTTON_RIGHT : 0)));
 +    if ((button & BUTTON_A) && refused()) mods_play(SOUND_REFUSED);
 +    else if ((button & BUTTON_A) && page == PAGE_EFFECTS) {}  // It sounds by what it could do.
-+    else if ((button & (BUTTON_A | BUTTON_B | BUTTON_UP | BUTTON_DOWN)) || (across && !asks() && (!menu_of(page) || adjusts(item_of_row())))) mods_play(SOUND_MENU);
++    else if ((button & (BUTTON_A | BUTTON_B | BUTTON_UP | BUTTON_DOWN)) || turns || (across && !asks() && (!menu_of(page) || adjusts()))) mods_play(SOUND_MENU);
 +    if (button & BUTTON_B) {
-+      if (page == PAGE_OPTIONS || page == PAGE_CATALOGS || page == PAGE_EFFECTS || page == PAGE_ERASE) close_screen();
++      if (menu_of(page) || page == PAGE_CATALOGS || page == PAGE_EFFECTS || page == PAGE_ERASE) close_screen();
 +      else if (from_title && (page == PAGE_TALES || page == PAGE_BANDS || page == PAGE_MUSIC)) {
 +        if (page == PAGE_MUSIC) mods_music(MUSIC_OF_GAME);
 +        go_to(PAGE_CATALOGS, page == PAGE_BANDS ? CATALOG_BANDS : page == PAGE_MUSIC ? CATALOG_MUSIC : CATALOG_BESTIARY);
 +      }
 +      else if (page == PAGE_FORGET) go_to(PAGE_EFFECTS, forget_row);
-+      else if (page == PAGE_MODS) go_to(PAGE_GROUPS, group);
 +      else if (page == PAGE_BESTIARY) go_to(PAGE_TALES, tale);
 +      else if (page == PAGE_BAND) go_to(PAGE_BANDS, band);
 +      else if (page == PAGE_ENEMY) {
@@ -7085,7 +7072,10 @@ index 0000000..94d64c4
 +        if (page == PAGE_MUSIC) mods_music(MUSIC_OF_GAME);
 +        go_back();
 +      }
-+    } else if ((page == PAGE_ENEMY || page == PAGE_BAND) && (button & (BUTTON_UP | BUTTON_DOWN))) change(button & BUTTON_UP ? -1 : 1);
++    } else if (turns) turn(button & (BUTTON_PREVIOUS | BUTTON_LEFT) ? -1 : 1);
++    else if (on_names && menu_of(page) && (button & (BUTTON_UP | BUTTON_DOWN | BUTTON_A))) row = button & BUTTON_UP ? rows - 1 : 0, on_names = 0;
++    else if (menu_of(page) && (button & BUTTON_UP ? row == 0 : (button & BUTTON_DOWN) && row == rows - 1)) row = 0, on_names = 1;
++    else if ((page == PAGE_ENEMY || page == PAGE_BAND) && (button & (BUTTON_UP | BUTTON_DOWN))) change(button & BUTTON_UP ? -1 : 1);
 +    else if (button & BUTTON_UP) row = (row + rows - 1) % rows;
 +    else if (button & BUTTON_DOWN) row = (row + 1) % rows;
 +    else if (button & BUTTON_A) accept();
@@ -7361,13 +7351,15 @@ index 0000000..94d64c4
 +#define WHITE GRAY(0xff)
 +#define YELLOW 0xff00ffffu
 +#define OWNED 0xff80ff80u
-+enum { NAME_X = 28, VALUE_X = 120, BAR_X = 160, MOD_VALUE_X = 205, GROUP_VALUE_X = 160, MOD_WAITS_X = 235, OPENS_X = 292, NOTE_X = 10 };
++enum { NAME_X = 28, VALUE_X = 120, BAR_X = 160, MOD_VALUE_X = 205, GROUP_VALUE_X = 160, MOD_WAITS_X = 235, OPENS_X = 292, NOTE_X = 10, NAMES_X = 6 };  // The last leaves the hand room between the names.
 +
-+static int heads(void) { return asks() || page == PAGE_CONTROLS || page == PAGE_MODS || page == PAGE_TALES || page == PAGE_BESTIARY || page == PAGE_ENEMY || page == PAGE_BANDS || page == PAGE_BAND || page == PAGE_CATALOGS || page == PAGE_MUSIC || page == PAGE_GROUPS || page == PAGE_DISPLAY || page == PAGE_GAME || page == PAGE_EXTRAS || page == PAGE_EFFECTS; }  // A line over the rows: the question, or names.
++enum { HEADS = 1 };  // The line over the rows: the names of the menus, a title or a question.
 +enum { ENEMY_LINES = 11, BAND_LINES = 11, BAND_NOTE_LINES = 2 };
 +static int rows_seen(void) { return page == PAGE_ENEMY ? ENEMY_LINES : page == PAGE_BAND ? BAND_LINES : page_rows() < ROWS_SEEN ? page_rows() : ROWS_SEEN; }
-+static int rows_height(void) { return (rows_seen() + heads()) * ROW + 2 * PADDING; }
-+static int note_lines(void) { return page == PAGE_MODS ? MOD_NOTE_LINES : page == PAGE_BAND || page == PAGE_EFFECTS ? BAND_NOTE_LINES : 1; }
++// The menus are all as tall, so that their names stay in place.
++static int is_tall(void) { return menu_of(page) != 0; }
++static int rows_height(void) { return ((is_tall() ? ROWS_SEEN : rows_seen()) + HEADS) * ROW + 2 * PADDING; }
++static int note_lines(void) { return is_tall() ? MOD_NOTE_LINES : page == PAGE_BAND || page == PAGE_EFFECTS ? BAND_NOTE_LINES : 1; }
 +static int note_height(void) { return note_lines() * LINE + 13; }
 +
 +// Breaks the text at its spaces to fit the width, in at most this many lines.
@@ -7419,27 +7411,38 @@ index 0000000..94d64c4
 +  return row == CATALOG_BESTIARY ? "The enemies of each tale." : row == CATALOG_BANDS ? "The Bands your characters have learned." : "The music of the game.";
 +}
 +
-+static int mod_waits(void) {
-+  for (int m = 0; m < mod_count; m++) if (waits(&mods[m])) return 1;
-+  return 0;
++// The names of the menus, between the L and the R that go from one to the next.
++static float names_gap(void) {
++  float names = 0;
++  for (int m = 0; m < MENU_COUNT; m++) names += text_width(menus[m].title);
++  return (WIDTH - 2 * NAMES_X - text_width("L") - text_width("R") - names) / (MENU_COUNT + 1);
++}
++
++static void draw_names(Canvas *c) {
++  float gap = names_gap(), x = NAMES_X + text_width("L") + gap;
++  text_at(c, NAMES_X, PADDING + 2, "L", WHITE);
++  for (int m = 0; m < MENU_COUNT; m++) {
++    if (on_names && menus[m].page == page) hand_at(c, x - HAND * TEXEL + 1.5f, PADDING - 1);
++    text_at(c, x, PADDING + 2, menus[m].title, menus[m].page == page ? YELLOW : GRAY(0xb0));
++    x += text_width(menus[m].title) + gap;
++  }
++  text_at(c, WIDTH - NAMES_X - text_width("R"), PADDING + 2, "R", WHITE);
 +}
 +
 +static const char *draw_menu(Canvas *c) {
-+  static const char *const names[ITEMS] = {"Display", "Game", "Extras", "Language", "Filter", "Saturation", "Atmosphere", "Resolution", "High-Res Text", "Volume", "Full Screen", "Encounters", "Minimap", "Controls", "Bestiary", "Bands", "Music", "Mods", "Restart Game", "Close Game"};
++  static const char *const names[ITEMS] = {"Language", "Filter", "Saturation", "Atmosphere", "Resolution", "High-Res Text", "Volume", "Full Screen", "Encounters", "Controls", "Bestiary", "Bands", "Music", "Restart Game", "Close Game"};
 +  const Menu *menu = menu_of(page);
 +  char text[64];
-+  if (menu->title) text_at(c, NOTE_X, PADDING + 2, menu->title, YELLOW);
-+  for (int i = 0; i < menu->count; i++) {
++  draw_names(c);
++  for (int i = first_row; i < menu->count && i < first_row + rows_seen(); i++) {
 +    int item = menu->rows[i], later = 0, opens = 0;
-+    float y = (float)(PADDING + (i + heads()) * ROW) + 2;
++    float y = (float)(PADDING + (i - first_row + HEADS) * ROW) + 2, value_x = page == PAGE_MAPS ? MOD_VALUE_X : VALUE_X;  // In line with those of its mods.
 +    const char *value = text;
 +    uint32_t color = WHITE;
 +    *text = 0;
 +    text_at(c, NAME_X, y, names[item], WHITE);
 +    switch (item) {
-+    case DISPLAY: later = scale_waits() || hd_text != started_hd_text, opens = 1; break;
-+    case GAME: later = mod_waits(), opens = 1; break;
-+    case EXTRAS: case CONTROLS: opens = 1; break;
++    case CONTROLS: opens = 1; break;
 +    case LANGUAGE: value = languages[language].label, later = language != started_language; break;
 +    case FILTER: value = filters[filter_index()].label; break;
 +    case SATURATION: snprintf(text, sizeof text, "%d %%", gx_saturation()), bar_at(c, BAR_X, y + 3, (float)gx_saturation() / MOST_SATURATION); break;
@@ -7449,27 +7452,31 @@ index 0000000..94d64c4
 +    case VOLUME: snprintf(text, sizeof text, "%d %%", audio_volume()), bar_at(c, BAR_X, y + 3, (float)audio_volume() / MOST_VOLUME); break;
 +    case FULL: value = full ? "On" : "Off"; break;
 +    case ENCOUNTERS: value = encounters[mods_encounters()].label; break;
-+    case MINIMAP: value = !minimap_mod() ? "" : minimap_mod()->on ? "On" : "Off"; break;
 +    case BESTIARY: bestiary_count(text, sizeof text), opens = 1; break;
 +    case BANDS: band_count_text(text, sizeof text), opens = 1; break;
 +    case MUSIC: value = track_playing() < 0 ? "" : tracks[track_playing()].name, opens = 1; break;
-+    case MODS: {
-+      int on = 0;
-+      for (int m = 0; m < mod_count; m++) on += mods[m].on;
-+      snprintf(text, sizeof text, tr("%d of %d on"), on, mod_count);
-+      later = mod_waits(), opens = 1;
-+      break;
-+    }
 +    case RESTART: value = restart_needed() ? "To apply the changes" : "", color = YELLOW; break;
 +    }
-+    text_at(c, VALUE_X, y, value, color);
++    text_at(c, value_x, y, value, color);
 +    if (later) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
 +    if (opens) text_at(c, OPENS_X, y, ">", WHITE);
 +  }
++  for (int i = first_row; i < first_row + rows_seen(); i++) {
++    const Mod *one = i < menu->count ? 0 : mod_of(page, i - menu->count);
++    float y = (float)(PADDING + (i - first_row + HEADS) * ROW) + 2;
++    if (!one) continue;
++    text_at(c, NAME_X, y, one->label, WHITE);
++    text_at(c, MOD_VALUE_X, y, one->on ? "On" : "Off", WHITE);
++    if (waits(one)) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
++  }
++  const Mod *mod = mod_of_row();
++  if (mod) {
++    static char note[512];
++    snprintf(note, sizeof note, "%s%s", tr(mod->note), mod->live ? "" : tr(" Needs a restart."));
++    return note;
++  }
++  if (on_names) return "Left and right: another menu.";
 +  switch (item_of_row()) {
-+  case DISPLAY: return "The picture: filter, size and colors.";
-+  case GAME: return "Random battles, the minimap and the mods.";
-+  case EXTRAS: return "The bestiary, the Bands and the music.";
 +  case LANGUAGE: return language != started_language ? "Changes when you restart the game." : "The language of the game.";
 +  case FILTER: return filters[filter_index()].note;
 +  case SATURATION: return "Strength of the colors. 100 % is the original.";
@@ -7479,46 +7486,13 @@ index 0000000..94d64c4
 +  case VOLUME: return "Music and sound effects.";
 +  case FULL: return "F11 also changes it.";
 +  case ENCOUNTERS: return encounters[mods_encounters()].note;
-+  case MINIMAP: return minimap_mod() ? "A map of the area at the bottom left, and the chests." : "Only when the game is started from the launcher.";
 +  case CONTROLS: return "Change the keys and the controller's buttons.";
 +  case BESTIARY: return bestiary_tales() ? "The enemies of each tale." : "The game hasn't read its enemies yet.";
 +  case BANDS: return band_list_rows() ? "The Bands your characters have learned." : "The game hasn't read its Bands yet.";
 +  case MUSIC: return "Listen to the music of the game.";
-+  case MODS: return "Choose the changes to the game.";
 +  case CLOSE: return "Turns the game off.";
 +  default: return "Starts the game again, with the changes applied.";
 +  }
-+}
-+
-+static const char *draw_groups(Canvas *c) {
-+  for (int i = 0; i < rows_seen(); i++) {
-+    int from = group_start(first_row + i), to = group_start(first_row + i + 1), on = 0, waiting = 0;
-+    float y = (float)(PADDING + (i + 1) * ROW) + 2;
-+    char text[32];
-+    for (int m = from; m < to; m++) on += mods[m].on, waiting |= waits(&mods[m]);
-+    snprintf(text, sizeof text, tr("%d of %d on"), on, to - from);
-+    text_at(c, NAME_X, y, mods[from].group, WHITE);
-+    text_at(c, GROUP_VALUE_X, y, text, WHITE);
-+    if (waiting) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
-+    text_at(c, OPENS_X, y, ">", WHITE);
-+  }
-+  text_at(c, NOTE_X, PADDING + 2, "Mods", YELLOW);
-+  return "A: See them.";
-+}
-+
-+static const char *draw_mods(Canvas *c) {
-+  static char note[512];
-+  const Mod *of_group = &mods[group_start(group)];
-+  text_at(c, NOTE_X, PADDING + 2, of_group->group, YELLOW);
-+  for (int i = 0; i < rows_seen(); i++) {
-+    const Mod *mod = &of_group[first_row + i];
-+    float y = (float)(PADDING + (i + 1) * ROW) + 2;
-+    text_at(c, NAME_X, y, mod->label, WHITE);
-+    text_at(c, MOD_VALUE_X, y, mod->on ? "On" : "Off", WHITE);
-+    if (waits(mod)) text_at(c, MOD_WAITS_X, y, "Restart", YELLOW);
-+  }
-+  snprintf(note, sizeof note, "%s%s", tr(of_group[row].note), of_group[row].live ? "" : tr(" Needs a restart."));
-+  return note;
 +}
 +
 +enum { CONTROL_X = 14, KEY_X = 132, PAD_X = 222 };
@@ -7769,17 +7743,18 @@ index 0000000..94d64c4
 +}
 +
 +static void draw_all(Canvas *c) {
-+  const char *back = page == PAGE_OPTIONS || page == PAGE_CATALOGS || page == PAGE_EFFECTS || page == PAGE_ERASE ? "B: Close" : "B: Back";
++  const char *back = menu_of(page) || page == PAGE_CATALOGS || page == PAGE_EFFECTS || page == PAGE_ERASE ? "B: Close" : "B: Back";
 +  if (page == PAGE_EFFECTS || page == PAGE_FORGET) back = skill_tree_word(back);
 +  float under = (float)(rows_height() + GAP);
 +  window_at(c, 0, (float)rows_height());
 +  window_at(c, under, (float)note_height());
-+  const char *note = menu_of(page) ? draw_menu(c) : page == PAGE_GROUPS ? draw_groups(c) : page == PAGE_MODS ? draw_mods(c) : page == PAGE_CONTROLS ? draw_controls(c) : page == PAGE_TALES ? draw_tales(c) : page == PAGE_BESTIARY ? draw_bestiary(c) : page == PAGE_ENEMY ? draw_enemy(c) : page == PAGE_BANDS ? draw_bands(c) : page == PAGE_BAND ? draw_band(c) : page == PAGE_CATALOGS ? draw_catalogs(c) : page == PAGE_MUSIC ? draw_music(c) : page == PAGE_EFFECTS ? draw_effects(c) : draw_question(c);
++  const char *note = menu_of(page) ? draw_menu(c) : page == PAGE_CONTROLS ? draw_controls(c) : page == PAGE_TALES ? draw_tales(c) : page == PAGE_BESTIARY ? draw_bestiary(c) : page == PAGE_ENEMY ? draw_enemy(c) : page == PAGE_BANDS ? draw_bands(c) : page == PAGE_BAND ? draw_band(c) : page == PAGE_CATALOGS ? draw_catalogs(c) : page == PAGE_MUSIC ? draw_music(c) : page == PAGE_EFFECTS ? draw_effects(c) : draw_question(c);
 +  note_at(c, NOTE_X, under + 7, WIDTH - 2 * NOTE_X - 45, note_lines(), note, page == PAGE_BAND ? GRAY(0xc0) : WHITE);
 +  text_at(c, WIDTH - NOTE_X - text_width(back), under + (float)note_height() - 17, back, YELLOW);
 +  if (page == PAGE_ENEMY || page == PAGE_BAND) return;
++  if (menu_of(page) && on_names) return;  // The names have it.
 +  float hand_x = page != PAGE_CONTROLS ? 10 : on_pad && row != CONTROLS_BACK ? PAD_X - 18 : KEY_X - 18;
-+  hand_at(c, hand_x, (float)(PADDING + (row - first_row + heads()) * ROW) - 1);
++  hand_at(c, hand_x, (float)(PADDING + (row - first_row + HEADS) * ROW) - 1);
 +}
 +
 +// --- The card of a tale ---
@@ -7881,19 +7856,23 @@ index 0000000..94d64c4
 +}
 diff --git a/recomp/runtime/options_texts.h b/recomp/runtime/options_texts.h
 new file mode 100644
-index 0000000..fcfc210
+index 0000000..c97719f
 --- /dev/null
 +++ b/recomp/runtime/options_texts.h
-@@ -0,0 +1,413 @@
+@@ -0,0 +1,393 @@
 +// The words of the options (F1) in the other languages: English, French, Spanish and Portuguese, in UTF-8. Used by options_screen.c,
 +// which looks for the English one; what isn't here stays in English. The words of the game are those of its French and of the
 +// translations (Band = Combo, HP = PV, MP = PM). ff4tay-recomp/tools/options_texts.py says what is missing and what is too wide: the
 +// number in the title of each part is its room, in units of the window, and "x3" that it can take three lines.
 +static const char *const texts[][4] = {
-+  // --- Rows of the menus: 90
++  // --- The menus, side by side (the six of a language, 280 at most together): 70
 +  {"Display", "Affichage", "Pantalla", "Tela"},
-+  {"Game", "Jeu", "Juego", "Jogo"},
++  {"Quality of Life", "Confort", "Calidad de vida", "Qualidade de vida"},
++  {"Battle", "Combat", "Combate", "Batalha"},
++  {"Maps", "Cartes", "Mapas", "Mapas"},
 +  {"Extras", "Extras", "Extras", "Extras"},
++  {"System", "Système", "Sistema", "Sistema"},
++  // --- Rows of the menus: 90
 +  {"Language", "Langue", "Idioma", "Idioma"},
 +  {"Filter", "Filtre", "Filtro", "Filtro"},
 +  {"Saturation", "Saturation", "Saturación", "Saturação"},
@@ -7903,12 +7882,10 @@ index 0000000..fcfc210
 +  {"Volume", "Volume", "Volumen", "Volume"},
 +  {"Full Screen", "Plein écran", "Pantalla completa", "Tela cheia"},
 +  {"Encounters", "Rencontres", "Encuentros", "Encontros"},
-+  {"Minimap", "Mini-carte", "Minimapa", "Minimapa"},
 +  {"Controls", "Commandes", "Controles", "Controles"},
 +  {"Bestiary", "Bestiaire", "Bestiario", "Bestiário"},
 +  {"Bands", "Combos", "Combos", "Combos"},
 +  {"Music", "Musique", "Música", "Música"},
-+  {"Mods", "Mods", "Mods", "Mods"},
 +  {"Restart Game", "Relancer le jeu", "Reiniciar el juego", "Reiniciar o jogo"},
 +  {"Close Game", "Quitter le jeu", "Cerrar el juego", "Fechar o jogo"},
 +  // --- Marks at the right: 55
@@ -7932,7 +7909,6 @@ index 0000000..fcfc210
 +  {"High", "Élevé", "Alto", "Alto"},
 +  {"Soft", "Légère", "Suave", "Suave"},
 +  {"Strong", "Forte", "Intenso", "Intenso"},
-+  {"%d of %d on", "%d sur %d actifs", "%d de %d activos", "%d de %d ativos"},
 +  {"To apply the changes", "Applique les changements", "Para aplicar los cambios", "Para aplicar as mudanças"},
 +  {"%d of %d", "%d sur %d", "%d de %d", "%d de %d"},
 +  {"%d of %d beaten", "%d sur %d vaincus", "%d de %d vencidos", "%d de %d vencidos"},
@@ -7949,18 +7925,14 @@ index 0000000..fcfc210
 +  // --- Notes: 247
 +  {"It can't be recovered.", "Elle sera perdue pour toujours.", "No se podrá recuperar.", "Não poderá ser recuperado."},
 +  {"What you haven't saved will be lost.", "Ce qui n'est pas sauvegardé sera perdu.", "Se perderá lo que no hayas guardado.", "O que você não salvou será perdido."},
-+  {"The picture: filter, size and colors.", "L'image : filtre, taille et couleurs.", "La imagen: filtro, tamaño y colores.", "A imagem: filtro, tamanho e cores."},
-+  {"Random battles, the minimap and the mods.", "Combats aléatoires, mini-carte et mods.", "Combates al azar, minimapa y mods.", "Batalhas aleatórias, minimapa e mods."},
-+  {"The bestiary, the Bands and the music.", "Le bestiaire, les Combos et la musique.", "El bestiario, los Combos y la música.", "O bestiário, os Combos e a música."},
 +  {"Changes when you restart the game.", "Changera au prochain lancement du jeu.", "Cambiará al reiniciar el juego.", "Muda ao reiniciar o jogo."},
++  {"Left and right: another menu.", "Gauche et droite : un autre menu.", "Izquierda y derecha: otro menú.", "Esquerda e direita: outro menu."},
 +  {"The language of the game.", "La langue du jeu.", "El idioma del juego.", "O idioma do jogo."},
 +  {"Strength of the colors. 100 % is the original.", "Force des couleurs. 100 % : comme l'original.", "Fuerza de los colores. 100 % es el original.", "Força das cores. 100 % é o original."},
 +  {"Size of the picture.", "La taille de l'image.", "El tamaño de la imagen.", "O tamanho da imagem."},
 +  {"Redrawn, sharper letters.", "Des lettres redessinées, plus nettes.", "Letras redibujadas, más nítidas.", "Letras redesenhadas, mais nítidas."},
 +  {"Music and sound effects.", "La musique et les effets sonores.", "La música y los efectos de sonido.", "A música e os efeitos sonoros."},
 +  {"F11 also changes it.", "F11 le change aussi.", "También se cambia con F11.", "Também muda com F11."},
-+  {"A map of the area at the bottom left, and the chests.", "Un plan des lieux en bas à gauche, et les coffres.", "Un mapa de la zona abajo a la izquierda, y los cofres.", "Um mapa da área embaixo à esquerda, e os baús."},
-+  {"Only when the game is started from the launcher.", "Seulement si le jeu est ouvert par son lanceur.", "Solo si el juego se abre desde el lanzador.", "Só se o jogo for aberto pelo lançador."},
 +  {"Change the keys and the controller's buttons.", "Change les touches et les boutons de la manette.", "Cambia las teclas y los botones del mando.", "Muda as teclas e os botões do controle."},
 +  {"The enemies of each tale.", "Les ennemis de chaque histoire.", "Los enemigos de cada historia.", "Os inimigos de cada história."},
 +  {"The game hasn't read its enemies yet.", "Le jeu n'a pas encore lu ses ennemis.", "El juego aún no ha leído sus enemigos.", "O jogo ainda não leu seus inimigos."},
@@ -7968,10 +7940,8 @@ index 0000000..fcfc210
 +  {"The game hasn't read its Bands yet.", "Le jeu n'a pas encore lu ses Combos.", "El juego aún no ha leído sus Combos.", "O jogo ainda não leu seus Combos."},
 +  {"Listen to the music of the game.", "Écoutez la musique du jeu.", "Escucha la música del juego.", "Ouça a música do jogo."},
 +  {"The music of the game.", "La musique du jeu.", "La música del juego.", "A música do jogo."},
-+  {"Choose the changes to the game.", "Choisissez les changements du jeu.", "Elige los cambios del juego.", "Escolha as mudanças do jogo."},
 +  {"Turns the game off.", "Éteint le jeu.", "Apaga el juego.", "Desliga o jogo."},
 +  {"Starts the game again, with the changes applied.", "Relance le jeu avec les changements.", "Vuelve a abrir el juego con los cambios.", "Abre o jogo de novo com as mudanças."},
-+  {"A: See them.", "A : Les voir.", "A: Verlos.", "A: Vê-los."},
 +  {"Crisp, square pixels.", "Des pixels carrés et nets.", "Píxeles cuadrados y nítidos.", "Pixels quadrados e nítidos."},
 +  {"Square pixels with softened edges.", "Des pixels carrés aux bords adoucis.", "Píxeles cuadrados con los bordes suaves.", "Pixels quadrados com bordas suaves."},
 +  {"Softer than Smooth: the pixels still show.", "Plus léger que Lissé : les pixels se voient.", "Más ligero que Suavizado: se ven los píxeles.", "Mais leve que Suavizado: os pixels aparecem."},
@@ -7994,6 +7964,7 @@ index 0000000..fcfc210
 +  {"A: Play it. Left and right: a page.", "A : Écouter. Gauche et droite : une page.", "A: Escuchar. Izquierda y derecha: una página.", "A: Ouvir. Esquerda e direita: uma página."},
 +  {"Esc leaves it as it was.", "Échap : ne rien changer.", "Esc lo deja como estaba.", "Esc deixa como estava."},
 +  {"The keys and buttons of the beginning.", "Les touches et les boutons du début.", "Las teclas y los botones del principio.", "As teclas e os botões do início."},
++  {"In battle, on and off. In the saves: Erase.", "En combat, oui ou non. Sauvegardes : effacer.", "En combate, sí o no. En las partidas: borrar.", "Na batalha, sim ou não. Nos jogos salvos: apagar."},
 +  {"Moves up.", "Va vers le haut.", "Mueve hacia arriba.", "Move para cima."},
 +  {"Moves down.", "Va vers le bas.", "Mueve hacia abajo.", "Move para baixo."},
 +  {"Moves left.", "Va vers la gauche.", "Mueve a la izquierda.", "Move para a esquerda."},
@@ -8006,7 +7977,6 @@ index 0000000..fcfc210
 +  {"In the menus, the previous character or page.", "Dans les menus, personnage ou page d'avant.", "En los menús, el personaje o la página anterior.", "Nos menus, o personagem ou a página anterior."},
 +  {"In the menus, the next character or page.", "Dans les menus, personnage ou page d'après.", "En los menús, el personaje o la página siguiente.", "Nos menus, o personagem ou a página seguinte."},
 +  {"Pauses the battle.", "Met le combat en pause.", "Pausa el combate.", "Pausa a batalha."},
-+  {"On the map: Party Setup. In the saves: Erase.", "Sur la carte : équipe. Sauvegardes : effacer.", "En el mapa: formar grupo. En las partidas: borrar.", "No mapa: formar grupo. Nos jogos salvos: apagar."},
 +  // --- Controls, what each one does: 98
 +  {"Action", "Action", "Acción", "Ação"},
 +  {"Up", "Haut", "Arriba", "Cima"},
@@ -8204,11 +8174,6 @@ index 0000000..fcfc210
 +  {"Damcyan (short)", "Damcyan (court)", "Damcyan (corta)", "Damcyan (curta)"},
 +  {"Sorrow (short)", "Chagrin (court)", "Tristeza (corta)", "Tristeza (curta)"},
 +  {"Town (short)", "Ville (court)", "Ciudad (corta)", "Cidade (curta)"},
-+  // --- Groups of mods: 130
-+  {"Battle", "Combat", "Combate", "Batalha"},
-+  {"Commands", "Commandes de combat", "Comandos", "Comandos"},
-+  {"Menus and exploration", "Menus et exploration", "Menús y exploración", "Menus e exploração"},
-+  {"Descriptions", "Descriptions", "Descripciones", "Descrições"},
 +  // --- Mods: 174
 +  {"ATB rebalance", "ATB rééquilibré", "ATB reequilibrado", "ATB reequilibrado"},
 +  {"Time stops while you choose (CTB)", "Le temps s'arrête quand on choisit (CTB)", "El tiempo se para al elegir (CTB)", "O tempo para ao escolher (CTB)"},
@@ -8220,8 +8185,6 @@ index 0000000..fcfc210
 +  {"Pressure on one or all enemies", "Pression sur un ou tous les ennemis", "Presión a uno o a todos los enemigos", "Pressão em um ou em todos os inimigos"},
 +  {"Illusions on one or all enemies", "Illusions sur un ou tous les ennemis", "Ilusiones a uno o a todos los enemigos", "Ilusões em um ou em todos os inimigos"},
 +  {"Payback Wave works on bosses", "La revanche marche sur les boss", "Onda vengativa afecta a los jefes", "Onda de revanche afeta os chefes"},
-+  {"Party setup with Minus", "Équipe avec Moins", "Formar grupo con Menos", "Formar grupo com Menos"},
-+  {"Change the party for Challenge Dungeons", "Changer d'équipe aux donjons de défi", "Cambiar el grupo en mazmorras de desafío", "Trocar o grupo nas masmorras de desafio"},
 +  {"Music in silent maps", "Musique dans les lieux silencieux", "Música en los mapas en silencio", "Música nos mapas em silêncio"},
 +  {"Minimap and chest count", "Mini-carte et compte des coffres", "Minimapa y cuenta de cofres", "Minimapa e contagem de baús"},
 +  {"Band descriptions", "Descriptions des Combos", "Descripciones de los Combos", "Descrições dos Combos"},
@@ -8269,14 +8232,6 @@ index 0000000..fcfc210
 +   "Moins le lanceur a de PV, plus les dégâts sont élevés. Change l'équilibre du jeu.",
 +   "Cuantos menos PV tenga quien la lanza, más daño hace. Cambia el equilibrio del juego.",
 +   "Quanto menos PV tiver quem a lança, maior o dano. Muda o equilíbrio do jogo."},
-+  {"Minus opens the party setup in towns and dungeons, but not on the world map, if someone else can join. Some scenes may expect a certain party.",
-+   "Moins ouvre l'équipe en ville et dans les donjons, mais pas sur la carte du monde, si quelqu'un d'autre peut venir. Certaines scènes attendent une équipe précise.",
-+   "Menos abre el grupo en ciudades y mazmorras, pero no en el mapa del mundo, si alguien más puede unirse. Algunas escenas pueden esperar un grupo concreto.",
-+   "Menos abre o grupo em cidades e masmorras, mas não no mapa do mundo, se mais alguém puder entrar. Algumas cenas podem esperar um certo grupo."},
-+  {"In each tale, Challengingway lets you choose the party before you go in, from those who play a part in it.",
-+   "Dans chaque histoire, Challengingway vous laisse choisir l'équipe avant d'entrer, parmi ceux qui y jouent un rôle.",
-+   "En cada historia, Challengingway te deja elegir el grupo antes de entrar, entre quienes participan en ella.",
-+   "Em cada história, Challengingway deixa você escolher o grupo antes de entrar, entre os que participam dela."},
 +  {"Some 77 maps (Damcyan in Edward's tale, many castles and towns of The Crystals) start with no music, and their events play it only for some story flags. They start with the track their own events use, or one that suits the place.",
 +   "Quelque 77 lieux (Damcyan chez Edward, des châteaux et villes des cristaux) sont muets à l'arrivée. Ils ont la musique de leurs propres scènes, ou une qui leur va.",
 +   "Unos 77 mapas (Damcyan en la historia de Edward, castillos y ciudades de Los cristales) empiezan sin música. Suena la de sus propias escenas, o una que les va bien.",
@@ -11123,7 +11078,7 @@ index 271dd8e..9d2bc36 100644
  
  void attachment_fill(int device, const PlayerState *player, uint8_t *out, uint32_t bytes) {
 diff --git a/recomp/runtime/window.c b/recomp/runtime/window.c
-index 0785f13..73837b5 100644
+index 0785f13..a262b23 100644
 --- a/recomp/runtime/window.c
 +++ b/recomp/runtime/window.c
 @@ -22,6 +22,8 @@
@@ -11193,7 +11148,7 @@ index 0785f13..73837b5 100644
 +  for (int i = 0; i < count; i++) button |= control_buttons[controls[i]];
 +  if (!button) {  // Keys that the game doesn't use any more still work here.
 +    button = key == GLFW_KEY_UP ? BUTTON_UP : key == GLFW_KEY_DOWN ? BUTTON_DOWN : key == GLFW_KEY_LEFT ? BUTTON_LEFT
-+           : key == GLFW_KEY_RIGHT ? BUTTON_RIGHT : key == GLFW_KEY_ENTER ? BUTTON_A : key == GLFW_KEY_BACKSPACE ? BUTTON_B : 0;
++           : key == GLFW_KEY_RIGHT ? BUTTON_RIGHT : key == GLFW_KEY_PAGE_UP ? BUTTON_PREVIOUS : key == GLFW_KEY_PAGE_DOWN ? BUTTON_NEXT : key == GLFW_KEY_ENTER ? BUTTON_A : key == GLFW_KEY_BACKSPACE ? BUTTON_B : 0;
 +  }
 +  if (button) want_fullscreen(options_screen_press(button, fullscreen));
 +}

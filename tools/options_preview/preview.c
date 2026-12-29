@@ -45,7 +45,7 @@ int main(int c,char**a){(void)c;uint8_t*o=tga(a[1],512,4),*h=tga(a[2],2048,1),*m
  stand_in(a[6]);
  {const char*w=getenv("COLOR");if(w&&strlen(w)==3){int l[3]={w[0]-48,w[1]-48,w[2]-48};options_screen_colors(l,0);}}
  if(*a[4]=='T')printf("catalogs %d\n",options_screen_open_catalogs());else if(*a[4]=='G')options_screen_full(1),printf("game %d\n",options_screen_open_from_game());else if(*a[4]=='E')printf("erase %d\n",options_screen_open_erase(22));else if(*a[4]=='K')printf("tree %d\n",options_screen_open_tree(getenv("BAND")?atoi(getenv("BAND")):2));else options_screen_open(0);
- for(const char*k=a[4];*k;k++)if(*k=='T'||*k=='G'||*k=='K'||*k=='E')continue;else if(*k=='W')options_screen_key('W');else if(*k=='1')options_screen_key(290);else if(*k=='S')options_screen_pad(PAD_R);else options_screen_press(*k=='u'?BUTTON_UP:*k=='d'?BUTTON_DOWN:*k=='l'?BUTTON_LEFT:*k=='r'?BUTTON_RIGHT:*k=='a'?BUTTON_A:BUTTON_B,0);
+ for(const char*k=a[4];*k;k++)if(*k=='T'||*k=='G'||*k=='K'||*k=='E')continue;else if(*k=='W')options_screen_key('W');else if(*k=='1')options_screen_key(290);else if(*k=='S')options_screen_pad(PAD_R);else options_screen_press(*k=='u'?BUTTON_UP:*k=='d'?BUTTON_DOWN:*k=='l'?BUTTON_LEFT:*k=='r'?BUTTON_RIGHT:*k=='L'?BUTTON_PREVIOUS:*k=='R'?BUTTON_NEXT:*k=='a'?BUTTON_A:BUTTON_B,0);
  skill_tree_frame(0x1000);printf("gil %u\n",(unsigned)rd32(0x1000+0x1b2d0));
  printf("erase answer %d\n",options_screen_erase_answer());printf("shown %d restart %d\n",options_screen_shown(),options_screen_restart_wanted()*10+options_screen_exit_wanted());
  printf("waits %d\n",options_screen_waits_for());

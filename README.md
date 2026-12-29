@@ -46,8 +46,8 @@ And new things that the original doesn't have:
 | Bands gain levels and learn effects | Bestiary |
 | ![Options](docs/screenshots/features/f1.png) | ![Auto battle](docs/screenshots/features/auto.png) |
 | Options in the game (F1) | Auto battle with Minus |
-| ![Party setup with Minus](docs/screenshots/party_setup.png) | ![The launcher](docs/screenshots/launcher.png) |
-| Party setup with Minus | The launcher |
+| ![The launcher](docs/screenshots/launcher.png) | |
+| The launcher | |
 
 Pictures of the game © Square Enix.
 
@@ -55,11 +55,11 @@ Pictures of the game © Square Enix.
 
 It plays the whole game, the DLC tales included, with sound and saving, and adds:
 
-- **Options in the game (F1)**: resolution up to 4x, picture filters (sharp, smooth, scanlines, CRT...), sharper text,
+- **Options in the game (F1)**, in six menus side by side (L and R, or Page Up and Page Down): resolution up to 4x, picture filters (sharp, smooth, scanlines, CRT...), sharper text,
   volume, controls for keyboard and gamepads, random battles off / normal / high.
 - **Bestiary and Band list**: every enemy you have beaten and every Band you have learned, with what each one does.
 - **Effects for the Bands**: what each Band can use depends on who takes part in it. Each Band gains levels with the battles won, and learns an effect at each one.
-- **Atmosphere**: dark caves, sun in the forests, mist in the mountains, sparks among machines, sparkles on crystal, and fire, clouds or falling stars around the last bosses of the Challenge Dungeon of The Crystals (off, soft or strong).
+- **Atmosphere**: dark caves, sun in the forests, mist in the mountains, sparks among machines, sparkles on crystal, shadows of clouds and a glittering sea on the world map (glowing lava in the Underworld, starlight on the moon), and fire, clouds or falling stars around the last bosses of the Challenge Dungeon of The Crystals (off, soft or strong).
 - **Music player** with the game's 59 tracks.
 - **Built in**: faster walking, a Quicksave that stays after loading, party changes on the Falcon, status in the
   party setup, the two hidden Bands can be learned, auto battle with Minus, saved games can be erased with Minus, Save Game only
@@ -71,8 +71,7 @@ It plays the whole game, the DLC tales included, with sound and saving, and adds
 - **Equip screen**: Remove All, and Optimize asks what to look for: as in the game, a stat or Magic Defense.
 - **Optional mods** (on or off in the launcher or F1): an ATB rebalance, time stops while you choose (CTB), full EXP
   for everyone, Piercing Sight, Analyze, Bluff and Payback Wave work on bosses,
-  Pressure and Illusions on all enemies, party setup with Minus and before Challenge Dungeons,
-  a minimap with the chest count, the portrait of who is choosing beside the battle commands, music in silent maps, and descriptions that say what Bands, commands and spells really do.
+  Pressure and Illusions on all enemies, a minimap with the chest count, the portrait of who is choosing beside the battle commands, music in silent maps, and descriptions that say what Bands, commands and spells really do.
 - **Spanish and Portuguese (Brazil)** translations, downloaded when you choose the language
   ([ff4tay-translations](https://github.com/ff4tay-pixel/ff4tay-translations)).
 

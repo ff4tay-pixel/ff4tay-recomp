@@ -101,7 +101,7 @@ with open(os.path.join(out, 'README.txt'), 'w', encoding='utf-8-sig', newline='\
 To play: double click "FF4 The After Years.exe", choose the options and press Play.
 A shortcut with --play after the name goes straight to the game.
 While playing, F1 (or pressing the left stick of a controller) opens the options:
-up and down choose, left and right change, Enter (A) accepts, Backspace (B) closes. The game waits meanwhile.
+L and R (X and C, or Page Up and Page Down) go from one menu to the next, up and down choose, left and right change, Enter (A) accepts, Backspace (B) closes. The game waits meanwhile.
 The mods can be switched there too, and the language: English, French, Spanish or Portuguese (Brazil; in progress). The texts of the last two are in mods\\spanish and mods\\portuguese. What says "Restart" changes when the game is restarted.
 
 Keys: arrows = move, Enter = accept, Backspace = cancel (hold it on the map to run), 1 = menu, 2 = change character,

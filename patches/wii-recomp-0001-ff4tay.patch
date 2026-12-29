@@ -3785,7 +3785,7 @@ index bee31cc..9ef3c22 100644
    if (reg == BP_MASK) {
      gx.bp[BP_MASK] = data;
 diff --git a/recomp/runtime/gx_tev.c b/recomp/runtime/gx_tev.c
-index e6cdd1b..535697c 100644
+index e6cdd1b..74285eb 100644
 --- a/recomp/runtime/gx_tev.c
 +++ b/recomp/runtime/gx_tev.c
 @@ -3,8 +3,12 @@
@@ -3801,11 +3801,28 @@ index e6cdd1b..535697c 100644
  #include "debug.h"
  #include "gaps.h"
  #include "gx.h"
-@@ -308,6 +312,31 @@ static void read_coordinate_scale(TevValues *values, int coordinate) {
+@@ -28,6 +32,7 @@ enum {
+   LOGIC_CLEAR = 0, LOGIC_INVERT = 10, LOGIC_COPY_INVERTED = 12, LOGIC_SET = 15,
+   HELP_NONE = 0, HELP_ZERO = 1, HELP_ONE = 2, HELP_INVERT = 3,
+ };
++enum { FILTER_NONE, FILTER_SHARP, FILTER_SMOOTH, FILTER_LINES, FILTER_SOFT, FILTER_CRT, FILTER_LIGHT, FILTERS };  // See PIXEL_FILTERS.
+ enum {
+   COLOR_REGISTERS_END = 8, COLOR_TEXTURE = 8, COLOR_TEXTURE_ALPHA = 9, COLOR_RASTER = 10, COLOR_RASTER_ALPHA = 11,
+   COLOR_ONE = 12, COLOR_HALF = 13, COLOR_KONST = 14,
+@@ -308,6 +313,41 @@ static void read_coordinate_scale(TevValues *values, int coordinate) {
    values->map_size[coordinate][3] = (float)((gx.bp[BP_COORDINATE_SCALE + coordinate * 2 + 1] & COORDINATE_SCALE_MASK) + 1);
  }
  
 +static const int FILTERED_LINES = 264;  // At most these many lines make a picture a small one.
++
++// The faces of the characters, which the game draws over the menus from textures of their own: 56 x 64, with a palette of 256 colors.
++// They take the filters that only change how pixels meet, not the lines of a television, which the menu around them doesn't have.
++static int face_filter(int map, int filter) {
++  enum { FORMAT_SHIFT = 20, FORMAT_C8 = 9, FACE_SIZE = 55 | 63 << 10 };
++  if (filter != FILTER_SHARP && filter != FILTER_SOFT && filter != FILTER_SMOOTH && filter != FILTER_LIGHT) return FILTER_NONE;
++  uint32_t image = gx.bp[map < 4 ? BP_IMAGE_LOW + map : BP_IMAGE_HIGH + map - 4];
++  return (image & 0xfffff) == FACE_SIZE && ((image >> FORMAT_SHIFT) & 15) == FORMAT_C8 && !gx_copy_find(map) ? filter : FILTER_NONE;
++}
 +
 +// The chip scales a coordinate to texels by its own registers, whatever the map's size. The
 +// SDK keeps the two the same, but a game can set the scale itself (GXSetTexCoordScaleManually),
@@ -3819,6 +3836,7 @@ index e6cdd1b..535697c 100644
 +    const float *size = values->map_size[s->map], *scale = values->map_size[s->coordinate] + 2;
 +    s->rescaled = size[0] != scale[0] || size[1] != scale[1];
 +    int filter = gx_pixel_filter(), saturation = gx_saturation();
++    s->pixel_filter = (uint8_t)face_filter(s->map, filter);
 +    float light[4];
 +    int area = atmosphere_values(light);
 +    if (s->rescaled && (filter || saturation != 100 || area) && size[1] <= FILTERED_LINES && gx_copy_find(s->map) && !gx_copy_is_depth(s->map)) {
@@ -3833,7 +3851,7 @@ index e6cdd1b..535697c 100644
  // A stage can move its texture coordinate by amounts read from another texture
  // through a small matrix. The game's lighting tables are made this way: normals
  // come from a texture and the matrix holds the light.
-@@ -388,6 +417,7 @@ unsigned gx_tev_read(TevKey *key, TevValues *values) {
+@@ -388,6 +428,7 @@ unsigned gx_tev_read(TevKey *key, TevValues *values) {
    }
    key->wrap_output = !key->stage[last].color_clamp || !key->stage[last].alpha_clamp;
    read_indirect_values(key, values);
@@ -3841,7 +3859,7 @@ index e6cdd1b..535697c 100644
    read_colors(gx.tev_color, values->registers);
    read_colors(gx.tev_konst, values->constants);
    uint32_t test = gx.bp[BP_ALPHA_TEST];
-@@ -545,21 +575,31 @@ static void add_stage(ShaderText *text, const TevKey *key, int index) {
+@@ -545,21 +586,31 @@ static void add_stage(ShaderText *text, const TevKey *key, int index) {
    const TevStage *s = &key->stage[index];
    gx_text_add(text, "  {  // Stage %d.\n", index);
    if (s->indirect) add_indirect_coordinate(text, key, s);
@@ -3855,7 +3873,7 @@ index e6cdd1b..535697c 100644
      add_swizzle(text, s->texture_swap);
      gx_text_add(text, ";\n");
 +  } else if (s->texture_on && s->pixel_filter) {
-+    static const char *const functions[] = {"", "filter_sharp", "filter_smooth", "filter_lines", "filter_soft", "filter_crt"};
++    static const char *const functions[] = {"", "filter_sharp", "filter_smooth", "filter_lines", "filter_soft", "filter_crt", "filter_light"};
 +    gx_text_add(text, "    vec4 T = %s(map%d, map_size[%d].xy, at * map_size[%d].xy).", functions[s->pixel_filter], s->map, s->map, s->map);
 +    add_swizzle(text, s->texture_swap);
 +    gx_text_add(text, ";\n");
@@ -3876,7 +3894,7 @@ index e6cdd1b..535697c 100644
      if (key->biased_maps & (1u << s->map)) gx_text_add(text, ", map_bias[%d].%c", s->map / BIASES_PER_VALUE, "xyzw"[s->map % BIASES_PER_VALUE]);
      gx_text_add(text, ").");
      add_swizzle(text, s->texture_swap);
-@@ -569,6 +609,18 @@ static void add_stage(ShaderText *text, const TevKey *key, int index) {
+@@ -569,6 +620,18 @@ static void add_stage(ShaderText *text, const TevKey *key, int index) {
      // it notes the second as needing more of them.
      gx_text_add(text, "    vec4 T = vec4(%s);\n", key->no_coordinates ? "0.0" : "1.0");
    }
@@ -3895,7 +3913,7 @@ index e6cdd1b..535697c 100644
    if (key->depth_mode && key->depth_mode != DEPTH_FROZEN && index == key->stages - 1) gx_text_add(text, "    depth_texture = T;\n");
    if (s->reads_raster && s->raster == RASTER_NONE) gx_text_add(text, "    vec4 C = vec4(0.0);\n");
    else if (s->reads_raster && s->raster == RASTER_BUMP) gx_text_add(text, "    vec4 C = vec4(float(bump_alpha) / 255.0);\n");
-@@ -669,6 +721,398 @@ static void add_fog(ShaderText *text, const TevKey *key) {
+@@ -669,6 +732,399 @@ static void add_fog(ShaderText *text, const TevKey *key) {
      "  result.rgb = vec3(fogged) / 255.0;\n");
  }
  
@@ -3903,11 +3921,9 @@ index e6cdd1b..535697c 100644
 +// with its coordinates in texels. WII_RECOMP_FILTER says how such a picture is enlarged:
 +// its pixels kept square and sharp, their stairs smoothed into slopes (after Hyllian's xBR
 +// rules), with a television's lines, its pixels with softened edges, or as a picture tube
-+// shows it, with lines, colored stripes and a glow. Each one reads the picture in the Wii's own pixels,
++// shows it, with lines, colored stripes and a glow, or halfway between softened and smoothed. Each one reads the picture in the Wii's own pixels,
 +// whatever size the copy was kept at. Unset or "original", nothing changes.
-+enum { FILTER_NONE, FILTER_SHARP, FILTER_SMOOTH, FILTER_LINES, FILTER_SOFT, FILTER_CRT, FILTERS };
-+
-+static const char *const PIXEL_FILTERS[] = {"original", "sharp", "smooth", "lines", "soft", "crt"};
++static const char *const PIXEL_FILTERS[] = {"original", "sharp", "smooth", "lines", "soft", "crt", "light"};
 +static atomic_int filter_now = -1;  // Until it's read from WII_RECOMP_FILTER.
 +
 +void gx_choose_pixel_filter(int filter) { atomic_store(&filter_now, filter); }
@@ -3918,7 +3934,7 @@ index e6cdd1b..535697c 100644
 +  const char *name = getenv("WII_RECOMP_FILTER");
 +  filter = FILTER_NONE;
 +  for (int i = 0; name && i < FILTERS; i++) if (!strcmp(name, PIXEL_FILTERS[i])) filter = i;
-+  if (name && *name && strcmp(name, PIXEL_FILTERS[filter])) fprintf(stderr, "WII_RECOMP_FILTER=%s isn't original, sharp, smooth, lines, soft or crt, so pictures aren't filtered\n", name);
++  if (name && *name && strcmp(name, PIXEL_FILTERS[filter])) fprintf(stderr, "WII_RECOMP_FILTER=%s isn't original, sharp, smooth, lines, soft, crt or light, so pictures aren't filtered\n", name);
 +  gx_choose_pixel_filter(filter);
 +  return filter;
 +}
@@ -4224,7 +4240,7 @@ index e6cdd1b..535697c 100644
 +      "  return vec4(min(color.rgb * mix(0.62, 1.12, beam), vec3(1.0)), color.a);\n}\n");
 +  }
 +  // Like sharp, but two pixels blend over more than half of each, or one screen pixel if that's more.
-+  if (used & (1u << FILTER_SOFT | 1u << FILTER_CRT)) {
++  if (used & (1u << FILTER_SOFT | 1u << FILTER_CRT | 1u << FILTER_LIGHT)) {
 +    gx_text_add(text,
 +      "vec4 filter_soft(sampler2D map, vec2 size, vec2 p) {\n"
 +      "  vec2 width = clamp(fwidth(p), vec2(0.6), vec2(1.0)), corner = floor(p - 0.5) + 0.5;\n"
@@ -4256,7 +4272,7 @@ index e6cdd1b..535697c 100644
 +      "  return vec4(min(color.rgb * line * stripes * 1.08 + 0.14 * glow / total, vec3(1.0)), color.a);\n}\n",
 +      gx_scale_numerator, gx_scale_denominator);
 +  }
-+  if (!(used & (1u << FILTER_SMOOTH))) return;
++  if (!(used & (1u << FILTER_SMOOTH | 1u << FILTER_LIGHT))) return;
 +  gx_text_add(text,
 +    "float apart(vec4 a, vec4 b) {\n"
 +    "  vec3 d = a.rgb - b.rgb;\n"
@@ -4289,12 +4305,15 @@ index e6cdd1b..535697c 100644
 +    "  }\n"
 +    "#undef P\n"
 +    "  return color;\n}\n");
++  if (used & (1u << FILTER_LIGHT)) {
++    gx_text_add(text, "vec4 filter_light(sampler2D map, vec2 size, vec2 p) { return mix(filter_soft(map, size, p), filter_smooth(map, size, p), 0.5); }\n");
++  }
 +}
 +
  // Writes the shader for one set of color stages. Anything the stages can be set to
  // has a line here, so there is no general shader to fall back on.
  void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text) {
-@@ -681,7 +1125,7 @@ void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text)
+@@ -681,7 +1137,7 @@ void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text)
      "GX_BLOCK(%d) uniform PixelValues {\n"
      "  vec4 reg[4]; vec4 konst[4]; vec4 alpha_settings;\n"
      "  vec4 indirect_row_s[%d]; vec4 indirect_row_t[%d]; vec4 map_size[%d]; vec4 map_bias[%d];\n"
@@ -4303,7 +4322,7 @@ index e6cdd1b..535697c 100644
      CONSTANTS_PIXEL, TEV_INDIRECT_MATRICES, TEV_INDIRECT_MATRICES, MAX_TEXTURE_MAPS, MAX_TEXTURE_MAPS / BIASES_PER_VALUE);
    for (int i = 0; i < MAX_TEXTURE_MAPS; i++) {
      if (maps & (1u << i)) gx_text_add(text, "GX_MAP(%d) uniform sampler2D map%d;\n", i, i);
-@@ -699,6 +1143,8 @@ void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text)
+@@ -699,6 +1155,8 @@ void gx_tev_write_shader(const TevKey *key, int bounding_box, ShaderText *text)
    } else {
      gx_text_add(text, "vec4 blend_alpha;\n");
    }
@@ -6553,10 +6572,10 @@ index 0000000..d51d851
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..45cec4b
+index 0000000..8d67923
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
-@@ -0,0 +1,1302 @@
+@@ -0,0 +1,1303 @@
 +// The options over the game, in windows that look like its own: the same letters and the same
 +// hand, which are kept as the game itself draws them, and the same border and Window Color.
 +// The window's thread presses the buttons; the drawing thread asks for the picture as it
@@ -6591,6 +6610,7 @@ index 0000000..45cec4b
 +typedef struct { const char *word, *label, *note; int value; } Choice;
 +static const Choice filters[] = {
 +  {"sharp", "Sharp pixels", "Crisp, square pixels.", 1}, {"soft", "Soft pixels", "Square pixels with softened edges.", 4},
++  {"light", "Light smooth", "Softer than Smooth: the pixels still show.", 6},
 +  {"smooth", "Smooth", "Redrawn outlines, no jagged edges.", 2}, {"scanlines", "Scanlines", "Dark lines between the rows.", 3},
 +  {"crt", "CRT television", "An old TV: lines, color stripes and glow.", 5}, {"original", "Original", "Enlarged the way the Wii does it.", 0}};
 +static const Choice languages[] = {{"english", "English", "", 0}, {"french", "Fran\xe7" "ais", "", 0}, {"spanish", "Espa\xf1ol", "", 0}, {"portuguese", "Portugu\xeas", "", 0}};
@@ -7861,10 +7881,10 @@ index 0000000..45cec4b
 +}
 diff --git a/recomp/runtime/options_texts.h b/recomp/runtime/options_texts.h
 new file mode 100644
-index 0000000..c55b5cd
+index 0000000..9196559
 --- /dev/null
 +++ b/recomp/runtime/options_texts.h
-@@ -0,0 +1,411 @@
+@@ -0,0 +1,413 @@
 +// The words of the options (F1) in the other languages: English, French, Spanish and Portuguese, in UTF-8. Used by options_screen.c,
 +// which looks for the English one; what isn't here stays in English. The words of the game are those of its French and of the
 +// translations (Band = Combo, HP = PV, MP = PM). ff4tay-recomp/tools/options_texts.py says what is missing and what is too wide: the
@@ -7902,6 +7922,7 @@ index 0000000..c55b5cd
 +  {"Off", "Non", "No", "Não"},
 +  {"Sharp pixels", "Pixels nets", "Píxeles nítidos", "Pixels nítidos"},
 +  {"Soft pixels", "Pixels adoucis", "Píxeles suaves", "Pixels suaves"},
++  {"Light smooth", "Lissage léger", "Suavizado ligero", "Suavizado leve"},
 +  {"Smooth", "Lissé", "Suavizado", "Suavizado"},
 +  {"Scanlines", "Lignes de balayage", "Líneas de barrido", "Linhas de varredura"},
 +  {"CRT television", "Télévision cathodique", "Televisor de tubo", "Televisor de tubo"},
@@ -7953,6 +7974,7 @@ index 0000000..c55b5cd
 +  {"A: See them.", "A : Les voir.", "A: Verlos.", "A: Vê-los."},
 +  {"Crisp, square pixels.", "Des pixels carrés et nets.", "Píxeles cuadrados y nítidos.", "Pixels quadrados e nítidos."},
 +  {"Square pixels with softened edges.", "Des pixels carrés aux bords adoucis.", "Píxeles cuadrados con los bordes suaves.", "Pixels quadrados com bordas suaves."},
++  {"Softer than Smooth: the pixels still show.", "Plus léger que Lissé : les pixels se voient.", "Más ligero que Suavizado: se ven los píxeles.", "Mais leve que Suavizado: os pixels aparecem."},
 +  {"Redrawn outlines, no jagged edges.", "Contours redessinés, sans escaliers.", "Contornos redibujados, sin dientes de sierra.", "Contornos redesenhados, sem serrilhado."},
 +  {"Dark lines between the rows.", "Des lignes sombres entre les rangées.", "Líneas oscuras entre las filas.", "Linhas escuras entre as fileiras."},
 +  {"An old TV: lines, color stripes and glow.", "Une vieille télé : lignes, bandes et halo.", "Un televisor antiguo: líneas, franjas y brillo.", "Uma TV antiga: linhas, faixas e brilho."},
@@ -8278,7 +8300,7 @@ index 0000000..c55b5cd
 +};
 diff --git a/recomp/runtime/options_win.c b/recomp/runtime/options_win.c
 new file mode 100644
-index 0000000..c392138
+index 0000000..d6541be
 --- /dev/null
 +++ b/recomp/runtime/options_win.c
 @@ -0,0 +1,133 @@
@@ -8304,7 +8326,7 @@ index 0000000..c392138
 +static const int colors[] = {200, 180, 160, 150, 140, 130, 120, 110, 100, 90, 80, 60, 40, 20, 0};
 +enum { VOLUME_STEPS = sizeof volumes / sizeof *volumes, COLOR_STEPS = sizeof colors / sizeof *colors };
 +typedef struct { const wchar_t *word, *label; int value; } Choice;
-+static const Choice filters[] = {{L"sharp", L"&Sharp pixels", 1}, {L"soft", L"So&ft pixels", 4}, {L"smooth", L"S&mooth", 2},
++static const Choice filters[] = {{L"sharp", L"&Sharp pixels", 1}, {L"soft", L"So&ft pixels", 4}, {L"light", L"&Light smooth", 6}, {L"smooth", L"S&mooth", 2},
 +                                 {L"scanlines", L"S&canlines", 3}, {L"crt", L"CR&T television", 5}, {L"original", L"&Original", 0}};
 +enum { FILTER_COUNT = sizeof filters / sizeof *filters };
 +static const Choice scales[] = {{L"1", L"&1x  (640 × 456, Wii)", 1}, {L"2", L"&2x  (1280 × 912)", 2},

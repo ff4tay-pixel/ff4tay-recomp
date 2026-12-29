@@ -23,6 +23,7 @@ typedef struct { const wchar_t *word, *value, *label, *note; } Choice;
 static const Choice filters[] = {
   {L"sharp", L"sharp", L"Sharp pixels", L"Crisp, square pixels."},
   {L"soft", L"soft", L"Soft pixels", L"Square pixels with softened edges."},
+  {L"light", L"light", L"Light smooth", L"Softer than Smooth: the pixels still show."},
   {L"smooth", L"smooth", L"Smooth", L"Redrawn outlines, no jagged edges."},
   {L"scanlines", L"lines", L"Scanlines", L"Dark lines between the rows."},
   {L"crt", L"crt", L"CRT television", L"An old TV: lines, color stripes and glow."},

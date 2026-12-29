@@ -2471,10 +2471,10 @@ index 0000000..da90fd6
 +static const int place_of[COMERS] = {9, 10, 11};
 diff --git a/recomp/runtime/crystals_dungeon.c b/recomp/runtime/crystals_dungeon.c
 new file mode 100644
-index 0000000..c5bf158
+index 0000000..dbcf68b
 --- /dev/null
 +++ b/recomp/runtime/crystals_dungeon.c
-@@ -0,0 +1,487 @@
+@@ -0,0 +1,563 @@
 +// A Challenge Dungeon for The Crystals Part 3, which has none. Its data still has eight maps the makers tried things on, that
 +// no one can go to: tools/crystals_dungeon.py of ff4tay-recomp puts them right, joins them and adds the way in, on B29 of the
 +// Depths. Here are only its changes, so the maps are made from the player's own. It has three parts, each with
@@ -2770,7 +2770,9 @@ index 0000000..c5bf158
 +uint32_t crystals_dungeon_immune(uint32_t at, uint32_t statuses) { return boss_of(at) >= 0 && (int32_t)rd32(at + HP_LEFT) <= 0 ? 0 : statuses; }
 +
 +// As the game makes an enemy: those weak to wind float in its records, but here one doesn't, and others float without being weak.
++static uint32_t one_made;  // The last enemy the game has made: the battle is found by it.
 +void crystals_dungeon_floats(uint32_t at) {
++  one_made = at;
 +  int boss = boss_of(at);
 +  if (boss < 0) return;
 +  uint32_t status = rd32(at + STATUS);
@@ -2788,9 +2790,11 @@ index 0000000..c5bf158
 +
 +// Neo Exdeath and each tier of the statue are one figure in parts. A part that falls while another is up stays where it is, darkened, and they
 +// all vanish with the last one. The game can do the first: with STAYS (from its records) an enemy in KO isn't hidden and can't be chosen.
-+enum { STAYS = 0x508 };
++enum { PLACE = 4, STAYS = 0x508 };
 +static const struct { int first, last; } figures[] = {{5, 8}, {9, 11}, {12, 15}, {16, 17}};  // Neo Exdeath, and the foot, the middle and the top.
-+static int whole;
++enum { NEO, FOOT, MIDDLE, TOP };
++static int whole;  // The figure of whoever is vanishing + 1, or 0.
++static uint32_t released;  // By place in the battle.
 +
 +static int figure_of(uint32_t at) {
 +  int boss = boss_of(at);
@@ -2801,11 +2805,18 @@ index 0000000..c5bf158
 +int crystals_dungeon_in_parts(uint32_t at) { return figure_of(at) >= 0; }
 +int crystals_dungeon_darkened(uint32_t at) { return figure_of(at) >= 0 && rd32(at + STAYS) && rd32(at + STATUS) & KNOCKED_OUT; }
 +
-+// As the fall of one begins to be seen (0x800A98DC): 0 = as any other, 1 = it stays, 2 = it was the last one.
++// The foot and the middle of the statue don't fade: it's one figure of 440 pixels and each tier shows some of its rows, so it sinks until the
++// next is in sight. As the last one falls, 1 = it stays. 0 = as any other, 2 = it was the last one, 3 = the last one of a tier that sinks, 4 = one
++// of those who sink with it. It's called as the fall begins to be seen (0x800A98DC).
 +int crystals_dungeon_falls(uint32_t battle, uint32_t at) {
 +  int figure = figure_of(at);
-+  whole = figure >= 0;
++  uint32_t place = rd32(at + PLACE) % 32;
++  whole = figure + 1;
 +  if (!whole) return 0;
++  if (released >> place & 1) {
++    released &= ~(1u << place);
++    return 4;
++  }
 +  for (uint32_t i = FIRST_FOE; i <= LAST_FOE; i++) {
 +    uint32_t other = rd32(battle + COMBATANTS) + i * COMBATANT_BYTES;
 +    if (other == at || !rd32(other) || figure_of(other) != figure || rd32(other + STATUS) & KNOCKED_OUT) continue;
@@ -2813,7 +2824,8 @@ index 0000000..c5bf158
 +    return 1;
 +  }
 +  wr32(at + STAYS, 0);
-+  return 2;
++  released = 0;
++  return figure == FOOT || figure == MIDDLE ? 3 : 2;
 +}
 +
 +// Those who stayed, one each time, to vanish with this one. 0 = no more.
@@ -2822,14 +2834,78 @@ index 0000000..c5bf158
 +    uint32_t other = rd32(battle + COMBATANTS) + i * COMBATANT_BYTES;
 +    if (other == at || !rd32(other) || figure_of(other) != figure_of(at) || !crystals_dungeon_darkened(other)) continue;
 +    wr32(other + STAYS, 0);
++    if (figure_of(other) == FOOT || figure_of(other) == MIDDLE) released |= 1u << rd32(other + PLACE) % 32;
 +    return other;
 +  }
 +  return 0;
 +}
 +
 +// The game sinks a boss as it fades, for as long as it's high. The parts only fade, in the same time.
-+uint32_t crystals_dungeon_fade_time(uint32_t height) { return whole ? 100 : height; }
++static const struct { int time, x, y; } sinks[] = {{100, 0, 0}, {130, -36, 115}, {160, 9, 148}, {100, 0, 0}};  // How far: STATUE_PLACES of tools/boss_pictures.py.
++uint32_t crystals_dungeon_fade_time(uint32_t height) { return whole ? (uint32_t)sinks[whole - 1].time : height; }
 +uint32_t crystals_dungeon_fade_kind(uint32_t kind) { return whole ? 0 : kind; }
++int crystals_dungeon_sinks(void) { return whole - 1 == FOOT || whole - 1 == MIDDLE; }
++
++// How much a tier has sunk, from 0 to 1, by the time left to the action of its parts, or -1 if it's gone.
++enum { TURNS = 0x802b0d40 - 0x7ff0, ACTION = 0x414, ACTION_STEP = 0x418, ACTION_LEFT = 0x41c, VANISHES = 0x3e, SPRITE = 0x78, SPRITE_FLAGS = 0x80, UNSEEN = 0x20 };
++static int in_memory(uint32_t at) { return (at >= 0x80000000u && at < 0x81800000u) || (at >= 0x90000000u && at < 0x94000000u); }
++
++static uint32_t sprite_of(uint32_t at) {
++  uint32_t object = rd32(at + OBJECT);
++  return in_memory(object) ? rd32(object + SPRITE) : 0;
++}
++
++static float sunk(uint32_t list, int figure) {
++  float all = (float)(sinks[figure].time * (int32_t)rd32(TURNS)), most = -1;
++  int seen = 0;
++  for (uint32_t i = FIRST_FOE; i <= LAST_FOE; i++) {
++    uint32_t at = list + i * COMBATANT_BYTES;
++    if (!rd32(at) || figure_of(at) != figure) continue;
++    if (!(rd32(at + STATUS) & KNOCKED_OUT)) return 0;
++    uint32_t sprite = sprite_of(at);
++    if (!in_memory(sprite) || rd32(sprite + SPRITE_FLAGS) & UNSEEN) continue;
++    seen = 1;
++    if (!rd32(at + BUSY) || rd32(at + ACTION) != VANISHES) continue;
++    most = fmaxf(most, rd32(at + ACTION_STEP) ? (float)(int32_t)rd32(at + ACTION_LEFT) : all);
++  }
++  return !seen ? -1 : most < 0 || all <= 0 ? 0 : fminf(1, fmaxf(0, 1 - most / all));
++}
++
++// As a sprite is drawn (0x80077730): where from its place, how much of it is seen (0 - 255) and, by its top, how high. The next tier is over the
++// screen, but for the rows both have, from when it gets up until this one has sunk.
++static int moved_x, moved_y;
++uint32_t crystals_dungeon_sprite(uint32_t sprite, uint32_t seen) {
++  moved_x = moved_y = 0;
++  if (!in_memory(one_made)) return seen;
++  uint32_t list = one_made - rd32(one_made + PLACE) * COMBATANT_BYTES;
++  if (!in_memory(list) || !in_memory(list + (LAST_FOE + 1) * COMBATANT_BYTES)) return seen;
++  for (uint32_t i = FIRST_FOE; i <= LAST_FOE; i++) {
++    uint32_t at = list + i * COMBATANT_BYTES;
++    int figure = rd32(at) ? figure_of(at) : -1;
++    if (figure < FOOT || sprite_of(at) != sprite) continue;
++    float down = figure < TOP ? sunk(list, figure) : 0, before = figure > FOOT ? sunk(list, figure - 1) : -1;
++    if (before >= 0) {
++      float left = 1 - before * before * (3 - 2 * before);
++      moved_x = (int)lroundf(-left * (float)sinks[figure - 1].x), moved_y = (int)lroundf(-left * (float)sinks[figure - 1].y);
++    } else if (down > 0 || (rd32(at + BUSY) && rd32(at + ACTION) == VANISHES && figure < TOP)) {
++      down = fmaxf(0, down);
++      float eased = down * down * (3 - 2 * down);
++      moved_x = (int)lroundf(eased * (float)sinks[figure].x), moved_y = (int)lroundf(eased * (float)sinks[figure].y);
++      seen = (uint32_t)(255 * fminf(1, (1 - down) * 6));
++    }
++    break;
++  }
++  return seen;
++}
++uint32_t crystals_dungeon_sprite_x(void) { return (uint32_t)moved_x; }
++uint32_t crystals_dungeon_sprite_y(void) { return (uint32_t)moved_y; }
++
++// What sinks isn't seen past the rows that the windows of the battle hide.
++uint32_t crystals_dungeon_sprite_height(uint32_t top, uint32_t height) {
++  enum { MOST = 168 };
++  int left = MOST - (int32_t)top;
++  return moved_y <= 0 || (int32_t)height <= left ? height : left > 0 ? (uint32_t)left : 0;
++}
 +
 +// Each battle by its first boss, and the tiers of the statue. Those in reserve are in KO.
 +enum { HP_MOST = 0x8c };
@@ -2964,10 +3040,10 @@ index 0000000..c5bf158
 +}
 diff --git a/recomp/runtime/crystals_dungeon.h b/recomp/runtime/crystals_dungeon.h
 new file mode 100644
-index 0000000..9be635b
+index 0000000..86c0f67
 --- /dev/null
 +++ b/recomp/runtime/crystals_dungeon.h
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,36 @@
 +// The Challenge Dungeon of The Crystals Part 3 (mod crystals_dungeon). See crystals_dungeon.c.
 +#pragma once
 +#include <stdint.h>
@@ -2994,10 +3070,15 @@ index 0000000..9be635b
 +int crystals_dungeon_around(uint32_t battle, float *anger, float *tier);
 +int crystals_dungeon_in_parts(uint32_t combatant);  // Whether it's a part of a figure, whose parts vanish together.
 +int crystals_dungeon_darkened(uint32_t combatant);  // Whether it has fallen and is still seen.
-+int crystals_dungeon_falls(uint32_t battle, uint32_t combatant);  // 0 = as any other, 1 = it stays, 2 = the last one.
++int crystals_dungeon_falls(uint32_t battle, uint32_t combatant);  // 0 = as any other, 1 = it stays, 2 = the last one, 3 and 4 = the last one and the others of a tier that sinks.
 +uint32_t crystals_dungeon_remains(uint32_t battle, uint32_t combatant);  // The next who vanishes with it, or 0.
 +uint32_t crystals_dungeon_fade_time(uint32_t height);
 +uint32_t crystals_dungeon_fade_kind(uint32_t kind);
++int crystals_dungeon_sinks(void);  // Whether whoever is vanishing sinks with its tier.
++uint32_t crystals_dungeon_sprite(uint32_t sprite, uint32_t seen);  // As one is drawn: how much it is seen, and then where from its place and how high.
++uint32_t crystals_dungeon_sprite_x(void);
++uint32_t crystals_dungeon_sprite_y(void);
++uint32_t crystals_dungeon_sprite_height(uint32_t top, uint32_t height);
 +void crystals_dungeon_spent(uint32_t combatant);  // Before an enemy's reaction: with no HP, nothing keeps it from falling.
 diff --git a/recomp/runtime/crystals_dungeon_maps.h b/recomp/runtime/crystals_dungeon_maps.h
 new file mode 100644

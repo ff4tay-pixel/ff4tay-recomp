@@ -332,6 +332,11 @@ EVERYWHERE = (
  }
 L_800afa88:;''', 'uint32_t crystals_dungeon_place(uint32_t, uint32_t, uint32_t *); void crystals_dungeon_came(uint32_t);'),
 )
+# The statue sinks from a tier to the next. 0x80077730 draws a sprite (r3): x and y are at r1+0x30 and r1+0x2C, and r6 is how much it's seen.
+PATCHES[0x80077730] = ('L_80077878:;', '''L_80077878:; cpu.r[6] = crystals_dungeon_sprite(cpu.r[3], cpu.r[6]);
+wr32(cpu.r[1] + 0x30, rd32(cpu.r[1] + 0x30) + crystals_dungeon_sprite_x()), wr32(cpu.r[1] + 0x2c, rd32(cpu.r[1] + 0x2c) + crystals_dungeon_sprite_y());''',
+                       'uint32_t crystals_dungeon_sprite(uint32_t, uint32_t); uint32_t crystals_dungeon_sprite_x(void); uint32_t crystals_dungeon_sprite_y(void);',
+                       'L_80077978:;', 'L_80077978:; cpu.r[10] = crystals_dungeon_sprite_height(cpu.r[18], cpu.r[10]);', 'uint32_t crystals_dungeon_sprite_height(uint32_t, uint32_t);')
 # The parts of Neo Exdeath and of the statue vanish together (crystals_dungeon_falls). 0x8008EB44: how a fallen enemy vanishes; theirs is always
 # action 0x3E, that of the bosses (0x800A98DC). There, whoever isn't the last one gets dark (0x80065DD8, on the colors of its pictures) and the
 # action ends; the last one gives the same action to the others. 0x8008E29C: the colors of someone are set again.
@@ -346,10 +351,10 @@ EVERYWHERE += (
 }''', 'int crystals_dungeon_darkened(uint32_t); void f_80065668(void);'),
     ('L_800a9920:;\ncpu.r[3] = rd32((cpu.r[26] + 72));', '''L_800a9920:; {
   int falls = crystals_dungeon_falls(cpu.r[30], cpu.r[31]);
-  for (uint32_t n = 0, who = 1; falls == 2 && n < 13 && (who = crystals_dungeon_remains(cpu.r[30], cpu.r[31])); n++) {
+  for (uint32_t n = 0, who = 1; (falls == 2 || falls == 3) && n < 13 && (who = crystals_dungeon_remains(cpu.r[30], cpu.r[31])); n++) {
     cpu.r[3] = cpu.r[30], cpu.r[4] = who, cpu.r[5] = 0x3e, cpu.lr = 0x800a9920u; f_80096e54();
   }
-  for (uint32_t n = 0; falls == 1 && n < rd32(cpu.r[26] + 0x14); n++) {
+  for (uint32_t n = 0; (falls == 1 || falls == 3) && n < rd32(cpu.r[26] + 0x14); n++) {
     wr32(cpu.r[1] + 8, 0), wr32(cpu.r[1] + 12, 0);
     cpu.r[3] = rd32(cpu.r[30]) + 0x65c7c, cpu.r[4] = rd32(rd32(cpu.r[26] + 0x10) + 4 * n), cpu.r[5] = 1, cpu.r[6] = 0, cpu.r[7] = 0x90;
     cpu.r[8] = 0, cpu.r[9] = 0xffffffffu, cpu.r[10] = 20, cpu.lr = 0x800a9920u; f_80065dd8();
@@ -358,6 +363,7 @@ EVERYWHERE += (
 }
 cpu.r[3] = crystals_dungeon_fade_time(rd32((cpu.r[26] + 72)));''',
      'int crystals_dungeon_falls(uint32_t, uint32_t); uint32_t crystals_dungeon_remains(uint32_t, uint32_t); uint32_t crystals_dungeon_fade_time(uint32_t); void f_80096e54(void); void f_80065dd8(void);'),
+    ('L_800a9980:;\ncpu.r[0] = rd32((cpu.r[26] + 20));', 'L_800a9980:;\ncpu.r[0] = crystals_dungeon_sinks() ? 0 : rd32((cpu.r[26] + 20));', 'int crystals_dungeon_sinks(void);'),  # No red.
     (' if (1) { cpu.lr = 0x800a99acu; f_80077580(); }', ' if (1) { cpu.r[4] = crystals_dungeon_fade_kind(cpu.r[4]); cpu.lr = 0x800a99acu; f_80077580(); }', 'uint32_t crystals_dungeon_fade_kind(uint32_t);'),
     (' if (1) { cpu.lr = 0x800a99f4u; f_80066b88(); }', ' if (1) { cpu.lr = 0x800a99f4u; f_80066b88(); }\nL_800a99f4:;', ''),
 )

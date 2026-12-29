@@ -55,8 +55,6 @@ static const Mod mods[] = {
    L"The window of commands shows the portrait of the one whose turn it is, at the left of the commands.", .live = 1},
   {L"Quality of Life", L"mod_bands", L"bands", L"mods\\bands.txt", L"Band descriptions",
    L"The 83 Band descriptions say what each character does: damage, elements, spells and chances. Text only, the game plays the same."},
-  {L"Quality of Life", L"mod_commands", L"commands", L"mods\\commands.txt", L"Command descriptions",
-   L"43 command descriptions (Status menu, Abilities page) say what they really do. Text only, the game plays the same."},
   {L"Quality of Life", L"mod_spells", L"spells", L"mods\\spells.txt", L"Magic descriptions",
    L"86 spells, summons and Ninjutsu (Magic menu) say their power, targets, chance and casting time. Text only, the game plays the same."},
   {L"Battle", L"mod_atb", L"atb", 0, L"ATB rebalance",
@@ -858,7 +856,11 @@ static LRESULT CALLBACK on_mods_message(HWND window, UINT message, WPARAM first,
     if (LOWORD(first) == BOSS_PICTURES) add_pictures(window);
     if (LOWORD(first) == MOD_EDIT) {
       int chosen = ListView_GetNextItem(list, -1, LVNI_SELECTED);
-      if (chosen >= 0 && mods[chosen].file) ShellExecuteW(window, L"open", L"notepad.exe", mods[chosen].file, 0, SW_SHOWNORMAL);
+      if (chosen >= 0 && mods[chosen].file) {  // The one of the language in use, such as spells.french.txt, if there is one.
+        wchar_t own[MAX_PATH];
+        swprintf(own, MAX_PATH, L"%.*ls.%ls.txt", (int)wcslen(mods[chosen].file) - 4, mods[chosen].file, languages[read_language()].word);
+        ShellExecuteW(window, L"open", L"notepad.exe", GetFileAttributesW(own) != INVALID_FILE_ATTRIBUTES ? own : mods[chosen].file, 0, SW_SHOWNORMAL);
+      }
     }
     return 0;
   case WM_CLOSE: {  // The main window comes back first, so another program's doesn't get in front.

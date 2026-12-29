@@ -1,0 +1,430 @@
+# Magic descriptions in Portuguese: see spells.txt, which has the same in English and says how to edit it.
+# The names in brackets stay in English, as they say which spell it is. After the number, its name in Portuguese.
+
+# 1. Imobilizar
+[Hold]
+Paralisa um inimigo. Não em chefes.
+Prob. 85% + Espírito/2. Espera: 1/4 turno.
+
+# 2. Silêncio
+[Silence]
+Silencia um ou todos os inimigos. Não em chefes.
+Prob. 90% + Espírito/2. Espera: 1/2 turno.
+
+# 3. Confusão
+[Confuse]
+Confunde um inimigo. Não em chefes.
+Prob. 65% + Espírito/2. Espera: 1/4 turno.
+
+# 4. Imagem
+[Blink]
+Um aliado evita os 2 próximos ataques físicos.
+Instantâneo.
+
+# 5. Proteção
+[Protect]
+-11% de dano físico, até -33% com 4 usos.
+Um aliado ou todos. Instantâneo.
+
+# 6. Escudo
+[Shell]
+-11% de dano mágico, até -33% com 4 usos.
+Um aliado ou todos. Instantâneo.
+
+# 7. Lentidão
+[Slow]
+Turnos e feitiços demoram o dobro.
+Um ou todos os inimigos. Espera: 1/4 turno.
+
+# 8. Pressa
+[Haste]
+Turnos e feitiços carregam 50% mais rápido.
+Um aliado. Não acumula. Espera: 1/4 turno.
+
+# 9. Fúria
+[Berserk]
+Um aliado ataca sozinho: dano físico x1,5.
+Espera: 1/4 turno.
+
+# 10. Espelho
+[Reflect]
+Devolve quase toda magia. Não invocações, Ninjutsu,
+Meteoro, Tremor. Um aliado. Instantâneo.
+
+# 11. Sagrado
+[Holy]
+Dano de luz, poder 85. Um inimigo.
+Espera: 3/4 turno.
+
+# 12. Dissipar
+[Dispel]
+Tira Proteção, Escudo, Pressa, Lentidão, Imagem,
+Espelho, Fúria (não chefes). Espera: 1/4 turno.
+
+# 13. Libra
+[Libra]
+Mostra os PV de um inimigo e suas fraquezas.
+Em chefes só sai ????/????. Instantâneo.
+
+# 14. Cura
+[Cure]
+Cura PV, poder 4. Um aliado ou todos (dividido).
+Fere mortos-vivos. Espera: 1/4 turno.
+
+# 15. Cura+
+[Cura]
+Cura PV, poder 12. Um aliado ou todos (dividido).
+Fere mortos-vivos. Espera: 1/4 turno.
+
+# 16. Cura++
+[Curaga]
+Cura PV, poder 36. Um aliado ou todos (dividido).
+Fere mortos-vivos. Espera: 1/4 turno.
+
+# 17. Cura+++
+[Curaja]
+Cura PV, poder 72. Um aliado ou todos (dividido).
+Em combate, a um: 100%. Espera: 1/4 turno.
+
+# 18. Esuna
+[Esuna]
+Cura todos os estados de um aliado, menos KO,
+Levitar e Parar. Espera: 1/2 turno.
+
+# 19. Reviver
+[Raise]
+Revive um aliado.
+Instantâneo.
+
+# 20. Reviver+
+[Arise]
+Revive um aliado com todos os PV.
+Espera: 1/2 turno.
+
+# 21. Mini
+[Mini]
+Causa ou cura Mini. Um/todos. Não em chefes.
+Prob. 50% + Espírito/2. Espera: 1 turno.
+
+# 22. Teletransporte
+[Teleport]
+Sai da masmorra ou foge do combate.
+Instantâneo.
+
+# 23. Visão
+[Sight]
+Mostra o minimapa. Não serve em combate.
+
+# 24. Levitar
+[Float]
+Um ou todos levitam: Tremor e outros ataques
+de terra não acertam. Espera: 1/4 turno.
+
+# 25. Sapo
+[Toad]
+Causa ou cura Sapo. Um/todos. Não em chefes.
+Prob. 50% + Intelecto/2. Espera: 3/4 turno.
+
+# 26. Porco
+[Pig]
+Causa ou cura Porco. Um/todos. Não em chefes.
+10% + Intelecto/2. Espera: 1,5 turnos.
+
+# 27. Dobra
+[Warp]
+Volta um andar. Não serve em combate.
+
+# 28. Veneno
+[Poison]
+Envenena um ou todos os inimigos. Não em chefes.
+Espera: 1/4 turno.
+
+# 29. Fogo
+[Fire]
+Dano de fogo, poder 4.
+Um ou todos (dividido). Espera: 1/4 turno.
+
+# 30. Fogo+
+[Fira]
+Dano de fogo, poder 16.
+Um ou todos (dividido). Espera: 3/4 turno.
+
+# 31. Fogo++
+[Firaga]
+Dano de fogo, poder 64.
+Um ou todos (dividido). Espera: 1 turno.
+
+# 32. Gelo
+[Blizzard]
+Dano de gelo, poder 4.
+Um ou todos (dividido). Espera: 1/4 turno.
+
+# 33. Gelo+
+[Blizzara]
+Dano de gelo, poder 16.
+Um ou todos (dividido). Espera: 3/4 turno.
+
+# 34. Gelo++
+[Blizzaga]
+Dano de gelo, poder 64.
+Um ou todos (dividido). Espera: 1 turno.
+
+# 35. Raio
+[Thunder]
+Dano de raio, poder 4.
+Um ou todos (dividido). Espera: 1/4 turno.
+
+# 36. Raio+
+[Thundara]
+Dano de raio, poder 16.
+Um ou todos (dividido). Espera: 3/4 turno.
+
+# 37. Raio++
+[Thundaga]
+Dano de raio, poder 64.
+Um ou todos (dividido). Espera: 1 turno.
+
+# 38. Bio
+[Bio]
+Dano, poder 32, e depois 2 PV, 20 vezes.
+Um ou todos (dividido). Instantâneo.
+
+# 39. Tornado
+[Tornado #39]
+Deixa 10 PV ou menos a um inimigo. Não em chefes.
+Prob. 75% + Intelecto/2. Espera: 1/2 turno.
+
+# 40. Tremor
+[Quake]
+Dano a todos, poder 50, sem dividir.
+Não acerta quem levita. Espera: 1/2 turno.
+
+# 41. Sono
+[Sleep]
+Adormece um ou todos os inimigos. Não em chefes.
+Prob. 50% + Intelecto/2. Espera: 3/4 turno.
+
+# 42. Pedra
+[Break]
+Petrifica um ou todos os inimigos. Não em chefes.
+Prob. 30% + Intelecto/2. Espera: 1/2 turno.
+
+# 43. Morte
+[Death]
+Mata um inimigo. Não em chefes.
+Prob. 60% + Intelecto/2. Espera: 1,25 turnos.
+
+# 44. Parar
+[Stop]
+Para o tempo de um inimigo. Não em chefes.
+Prob. 80% + Intelecto/2. Espera: 1/2 turno.
+
+# 45. Drenar
+[Drain #45]
+Rouba PV de um inimigo, poder 5.
+Mortos-vivos: o inverso. Espera: 3/4 turno.
+
+# 46. Osmose
+[Osmose #46]
+Rouba PM de um inimigo, poder 4.
+Espera: 1,25 turnos.
+
+# 47. Meteoro
+[Meteor #47]
+Dano a todos, poder 150, sem dividir.
+Ignora Espelho. Espera: 2,5 turnos.
+
+# 48. Clarão
+[Flare #48]
+Dano a um inimigo, poder 100.
+Sem elemento. Espera: 1/2 turno.
+
+# 49. Goblin
+[Goblin]
+Soco goblin: dano a um inimigo, poder 2.
+Instantâneo.
+
+# 50. Bomba
+[Bomb]
+Autodestruição: dano de fogo a um inimigo,
+poder 40. Instantâneo.
+
+# 51. Cocatriz
+[Cockatrice]
+Bico petrificante: petrifica um inimigo.
+Não em chefes. Espera: 1/2 turno.
+
+# 52. Devora-mentes
+[Mindflayer]
+Explosão mental: dano a um inimigo, poder 24,
+e Paralisia. Não em chefes. Instantâneo.
+
+# 53. Chocobo
+[Chocobo]
+Chute chocobo: dano a um inimigo, poder 10.
+Espera: 3/4 turno.
+
+# 54. Shiva
+[Shiva]
+Pó de diamante: dano de gelo a todos,
+poder 20, sem dividir. Espera: 1 turno.
+
+# 55. Ramuh
+[Ramuh]
+Raio do juízo: dano de raio a todos,
+poder 20, sem dividir. Espera: 1 turno.
+
+# 56. Ifrit
+[Ifrit]
+Fogo infernal: dano de fogo a todos,
+poder 20, sem dividir. Espera: 1 turno.
+
+# 57. Titan
+[Titan]
+Fúria de Gaia: dano a todos, poder 40, sem dividir.
+Não acerta quem levita. Espera: 1 turno.
+
+# 58. Dragão
+[Dragon]
+Sopro radiante: dano de luz a todos,
+poder 30, sem dividir. Espera: 1 turno.
+
+# 59. Sílfide
+[Sylph]
+Vento sussurrante: dano a um, poder 30, que
+cura o grupo (dividido). Espera: 1/4 turno.
+
+# 60. Odin
+[Odin]
+Zantetsuken: mata todos (não chefes). Prob. 32%,
+ou até 80% por nível. Espera: 1/2 turno.
+
+# 61. Leviathan
+[Leviathan]
+Maremoto: dano a todos, poder 90, sem dividir.
+Sem elemento. Espera: 3/4 turno.
+
+# 62. Asura
+[Asura]
+Graça de Asura, para todo o grupo. Um ao acaso:
+cura 40, Proteção, Reviver. Espera: 1/4 turno.
+
+# 63. Bahamut
+[Bahamut]
+Megaclarão: dano a todos, poder 120, sem dividir.
+Sem elemento. Espera: 1,25 turnos.
+
+# 64. Cometa
+[Comet]
+Dano a todos, poder 20, sem dividir.
+Instantâneo.
+
+# 65. Explosão ígnea
+[Fireburst]
+Dano a todos, poder 30, sem dividir.
+Instantâneo.
+
+# 66. Labareda
+[Blast]
+Dano de fogo a todos, poder 48, sem dividir.
+Espera: 1/2 turno.
+
+# 67. Geada
+[Frost]
+Dano de gelo a todos, poder 48, sem dividir.
+Espera: 1/2 turno.
+
+# 68. Relâmpago
+[Blitz]
+Dano de raio a todos, poder 48, sem dividir.
+Espera: 1/2 turno.
+
+# 69. Fumaça
+[Smoke]
+Foge do combate.
+Instantâneo.
+
+# 70. Prende-sombras
+[Shadowbind]
+Paralisa um inimigo. Não em chefes.
+Prob. 75% + Intelecto/2. Instantâneo.
+
+# 71. Miragem
+[Mirage]
+Você evita os 2 próximos ataques físicos.
+Instantâneo.
+
+# 220. Fogo?
+[Fire?]
+Dano de fogo, poder 2.
+Um ou todos (dividido). Espera: 1/4 turno.
+
+# 221. Gelo?
+[Blizzard?]
+Dano de gelo, poder 2.
+Um ou todos (dividido). Espera: 1/4 turno.
+
+# 222. Raio?
+[Thunder?]
+Dano de raio, poder 2.
+Um ou todos (dividido). Espera: 1/4 turno.
+
+# 223. Labareda
+[Flame]
+Dano de fogo, poder 12.
+Um ou todos (dividido). Espera: 1/4 turno.
+
+# 224. Inundação
+[Flood]
+Dano de gelo a todos, poder 6, sem dividir.
+Espera: 1/4 turno.
+
+# 225. Descarga
+[Shock]
+Dano de raio, poder 12.
+Um ou todos (dividido). Espera: 1/4 turno.
+
+# 226. Ventania
+[Gale]
+Dano de vento, poder 12.
+Um ou todos (dividido). Espera: 1/4 turno.
+
+# 227. Pílula curativa
+[Heal Pill]
+Cura os PV de um aliado, poder 24.
+Depende do Intelecto. Espera: 1/2 turno.
+
+# 228. Unguento curativo
+[Heal Salve]
+Cura os PV de um aliado, poder 54.
+Depende do Intelecto. Espera: 1/4 turno.
+
+# 229. Erva restauradora
+[Restore Weed]
+Um aliado: cura Paralisia, Sono, Confusão,
+Cegueira e Veneno. Espera: 1/2 turno.
+
+# 230. Sais aromáticos
+[Smelling Salts]
+Revive um aliado.
+Espera: 1/4 turno.
+
+# 235. Abalo
+[Tremor]
+Dano a todos, poder 48, sem dividir.
+Não acerta quem levita. Espera: 1/2 turno.
+
+# 236. Brilho
+[Flash]
+Cega um ou todos os inimigos. Não em chefes.
+Prob. 50% + Intelecto/2. Espera: 1/4 turno.
+
+# 237. Morte furtiva
+[Stealth Kill]
+Mata um inimigo. Não em chefes.
+Prob. 50% + Intelecto/2. Espera: 3/4 turno.
+
+# 238. Onda de revanche
+[Payback Wave]
+Dano a um inimigo: mais ou menos os PV que
+perdeu. Não em chefes. Espera: 1/4 turno.

@@ -1,0 +1,430 @@
+# Magic descriptions in French: see spells.txt, which has the same in English and says how to edit it.
+# The names in brackets stay in English, as they say which spell it is. After the number, its name in French.
+
+# 1. Paralysie
+[Hold]
+Paralyse un ennemi. Pas les boss.
+85 % + Esprit/2. Attente : 1/4 tour.
+
+# 2. Silence
+[Silence]
+Rend muets un ou tous les ennemis. Pas les boss.
+90 % + Esprit/2. Attente : 1/2 tour.
+
+# 3. Confusion
+[Confuse]
+Rend confus un ennemi. Pas les boss.
+65 % + Esprit/2. Attente : 1/4 tour.
+
+# 4. Leurre
+[Blink]
+Un allié esquive les 2 prochains coups physiques.
+Instantané.
+
+# 5. Bouclier
+[Protect]
+-11 % de dégâts physiques, -33 % au plus (4 sorts).
+Un allié ou tous. Instantané.
+
+# 6. Barrière
+[Shell]
+-11 % de dégâts magiques, -33 % au plus (4 sorts).
+Un allié ou tous. Instantané.
+
+# 7. Lenteur
+[Slow]
+Tours et sorts prennent deux fois plus de temps.
+Un ou tous les ennemis. Attente : 1/4 tour.
+
+# 8. Célérité
+[Haste]
+Tours et sorts se chargent 50 % plus vite.
+Un allié. Non cumulable. Attente : 1/4 tour.
+
+# 9. Furie
+[Berserk]
+Un allié attaque tout seul : dégâts physiques x1,5.
+Attente : 1/4 tour.
+
+# 10. Miroir
+[Reflect]
+Renvoie la magie, sauf invocations, Ninjutsu,
+Météore et Séisme. Un allié. Instantané.
+
+# 11. Lumière
+[Holy]
+Dégâts de lumière, force 85. Un ennemi.
+Attente : 3/4 tour.
+
+# 12. Purge
+[Dispel]
+Ôte Bouclier, Barrière, Célérité, Lenteur, Leurre,
+Miroir, Furie (sauf boss). Attente : 1/4 tour.
+
+# 13. Acuité
+[Libra]
+Montre les PV d'un ennemi et ses faiblesses.
+Boss : seulement ????/????. Instantané.
+
+# 14. Soin
+[Cure]
+PV rendus : force 4. Un ou tous (partagés).
+Blesse les morts-vivants. Attente : 1/4 tour.
+
+# 15. Soin²
+[Cura]
+PV rendus : force 12. Un ou tous (partagés).
+Blesse les morts-vivants. Attente : 1/4 tour.
+
+# 16. Soin³
+[Curaga]
+PV rendus : force 36. Un ou tous (partagés).
+Blesse les morts-vivants. Attente : 1/4 tour.
+
+# 17. Soin Max
+[Curaja]
+PV rendus : force 72. Un ou tous (partagés).
+En combat, à un : 100 %. Attente : 1/4 tour.
+
+# 18. Guérison
+[Esuna]
+Guérit tous les états d'un allié, sauf Coma,
+Lévitation et Stop. Attente : 1/2 tour.
+
+# 19. Vie
+[Raise]
+Ressuscite un allié.
+Instantané.
+
+# 20. Vie²
+[Arise]
+Ressuscite un allié avec tous ses PV.
+Attente : 1/2 tour.
+
+# 21. Mini
+[Mini]
+Inflige ou guérit Mini. Un/tous. Pas les boss.
+50 % + Esprit/2. Attente : 1 tour.
+
+# 22. Téléporter
+[Teleport]
+Sort du donjon ou fuit le combat.
+Instantané.
+
+# 23. Vision
+[Sight]
+Montre la mini-carte. Pas en combat.
+
+# 24. Lévitation
+[Float]
+Un allié ou tous lévitent : Séisme et autres
+attaques de terre ratent. Attente : 1/4 tour.
+
+# 25. Crapaud
+[Toad]
+Inflige ou guérit Crapaud. Un/tous. Pas les boss.
+50 % + Intellect/2. Attente : 3/4 tour.
+
+# 26. Porcelet
+[Pig]
+Inflige ou guérit Porcelet. Un/tous. Pas les boss.
+10 % + Intellect/2. Attente : 1,5 tours.
+
+# 27. Portail
+[Warp]
+Revient d'un étage. Pas en combat.
+
+# 28. Poison
+[Poison]
+Empoisonne un ou tous les ennemis. Pas les boss.
+Attente : 1/4 tour.
+
+# 29. Feu
+[Fire]
+Dégâts de feu, force 4.
+Un ou tous (partagés). Attente : 1/4 tour.
+
+# 30. Feu²
+[Fira]
+Dégâts de feu, force 16.
+Un ou tous (partagés). Attente : 3/4 tour.
+
+# 31. Feu³
+[Firaga]
+Dégâts de feu, force 64.
+Un ou tous (partagés). Attente : 1 tour.
+
+# 32. Glace
+[Blizzard]
+Dégâts de glace, force 4.
+Un ou tous (partagés). Attente : 1/4 tour.
+
+# 33. Glace²
+[Blizzara]
+Dégâts de glace, force 16.
+Un ou tous (partagés). Attente : 3/4 tour.
+
+# 34. Glace³
+[Blizzaga]
+Dégâts de glace, force 64.
+Un ou tous (partagés). Attente : 1 tour.
+
+# 35. Foudre
+[Thunder]
+Dégâts de foudre, force 4.
+Un ou tous (partagés). Attente : 1/4 tour.
+
+# 36. Foudre²
+[Thundara]
+Dégâts de foudre, force 16.
+Un ou tous (partagés). Attente : 3/4 tour.
+
+# 37. Foudre³
+[Thundaga]
+Dégâts de foudre, force 64.
+Un ou tous (partagés). Attente : 1 tour.
+
+# 38. Toxine
+[Bio]
+Dégâts, force 32, puis 2 PV, 20 fois.
+Un ou tous (partagés). Instantané.
+
+# 39. Bourrasque
+[Tornado #39]
+Laisse 10 PV ou moins à un ennemi. Pas les boss.
+75 % + Intellect/2. Attente : 1/2 tour.
+
+# 40. Séisme
+[Quake]
+Dégâts à tous, force 50, non partagés.
+Rate ceux qui lévitent. Attente : 1/2 tour.
+
+# 41. Sommeil
+[Sleep]
+Endort un ou tous les ennemis. Pas les boss.
+50 % + Intellect/2. Attente : 3/4 tour.
+
+# 42. Pierre
+[Break]
+Pétrifie un ou tous les ennemis. Pas les boss.
+30 % + Intellect/2. Attente : 1/2 tour.
+
+# 43. Mort
+[Death]
+Tue un ennemi. Pas les boss.
+60 % + Intellect/2. Attente : 1,25 tours.
+
+# 44. Stop
+[Stop]
+Arrête le temps d'un ennemi. Pas les boss.
+80 % + Intellect/2. Attente : 1/2 tour.
+
+# 45. Saignée
+[Drain #45]
+Vole les PV à un ennemi, force 5.
+Morts-vivants : inversé. Attente : 3/4 tour.
+
+# 46. Succion
+[Osmose #46]
+Vole les PM à un ennemi, force 4.
+Attente : 1,25 tours.
+
+# 47. Météore
+[Meteor #47]
+Dégâts à tous, force 150, non partagés.
+Ignore Miroir. Attente : 2,5 tours.
+
+# 48. Fission
+[Flare #48]
+Dégâts à un ennemi, force 100.
+Sans élément. Attente : 1/2 tour.
+
+# 49. Gobelin
+[Goblin]
+Gobelipunch : dégâts à un ennemi, force 2.
+Instantané.
+
+# 50. Bombo
+[Bomb]
+Auto-destruction : dégâts de feu à un ennemi,
+force 40. Instantané.
+
+# 51. Coquatrice
+[Cockatrice]
+Bec de pierre : pétrifie un ennemi. Pas les boss.
+Attente : 1/2 tour.
+
+# 52. Psychopolype
+[Mindflayer]
+Psychochoc : dégâts à un ennemi, force 24,
+et Paralysie. Pas les boss. Instantané.
+
+# 53. Chocobo
+[Chocobo]
+Ruée : dégâts à un ennemi, force 10.
+Attente : 3/4 tour.
+
+# 54. Shiva
+[Shiva]
+Poussière de diamant : dégâts de glace à tous,
+force 20, non partagés. Attente : 1 tour.
+
+# 55. Ramuh
+[Ramuh]
+Foudre du jugement : dégâts de foudre à tous,
+force 20, non partagés. Attente : 1 tour.
+
+# 56. Ifrit
+[Ifrit]
+Flammes de l'enfer : dégâts de feu à tous,
+force 20, non partagés. Attente : 1 tour.
+
+# 57. Titan
+[Titan]
+Colère de Gaïa : dégâts entiers à tous, force 40.
+Rate ceux qui lévitent. Attente : 1 tour.
+
+# 58. Dragon
+[Dragon]
+Souffle étincelant : dégâts de lumière à tous,
+force 30, non partagés. Attente : 1 tour.
+
+# 59. Sylphide
+[Sylph]
+Alizé : dégâts à un ennemi, force 30,
+et soin partagé à tous. Attente : 1/4 tour.
+
+# 60. Odin
+[Odin]
+Zantetsuken : tue tous (pas les boss). Chance : 32 %,
+ou 80 % au plus (niveau). Attente : 1/2 tour.
+
+# 61. Léviathan
+[Leviathan]
+Raz-de-marée : dégâts entiers à tous, force 90.
+Sans élément. Attente : 3/4 tour.
+
+# 62. Asura
+[Asura]
+Bénédiction d'Asura, pour le groupe. Un des trois :
+soin (40), Bouclier ou Vie. Attente : 1/4 tour.
+
+# 63. Bahamut
+[Bahamut]
+Mégafission : dégâts à tous, force 120, non partagés.
+Sans élément. Attente : 1,25 tours.
+
+# 64. Aérolithe
+[Comet]
+Dégâts à tous, force 20, non partagés.
+Instantané.
+
+# 65. Pyro
+[Fireburst]
+Dégâts à tous, force 30, non partagés.
+Instantané.
+
+# 66. Kaenjin
+[Blast]
+Dégâts de feu à tous, force 48, non partagés.
+Attente : 1/2 tour.
+
+# 67. Hyouton
+[Frost]
+Dégâts de glace à tous, force 48, non partagés.
+Attente : 1/2 tour.
+
+# 68. Raijin
+[Blitz]
+Dégâts de foudre à tous, force 48, non partagés.
+Attente : 1/2 tour.
+
+# 69. Kemuridama
+[Smoke]
+Fuit le combat.
+Instantané.
+
+# 70. Kageshibari
+[Shadowbind]
+Paralyse un ennemi. Pas les boss.
+75 % + Intellect/2. Instantané.
+
+# 71. Bunshin
+[Mirage]
+Vous esquivez les 2 prochains coups physiques.
+Instantané.
+
+# 220. Feu ?
+[Fire?]
+Dégâts de feu, force 2.
+Un ou tous (partagés). Attente : 1/4 tour.
+
+# 221. Glace ?
+[Blizzard?]
+Dégâts de glace, force 2.
+Un ou tous (partagés). Attente : 1/4 tour.
+
+# 222. Foudre ?
+[Thunder?]
+Dégâts de foudre, force 2.
+Un ou tous (partagés). Attente : 1/4 tour.
+
+# 223. Katon
+[Flame]
+Dégâts de feu, force 12.
+Un ou tous (partagés). Attente : 1/4 tour.
+
+# 224. Suiton
+[Flood]
+Dégâts de glace à tous, force 6, non partagés.
+Attente : 1/4 tour.
+
+# 225. Raigeki
+[Shock]
+Dégâts de foudre, force 12.
+Un ou tous (partagés). Attente : 1/4 tour.
+
+# 226. Fuujin
+[Gale]
+Dégâts de vent, force 12.
+Un ou tous (partagés). Attente : 1/4 tour.
+
+# 227. Pilule de soin
+[Heal Pill]
+Rend des PV à un allié, force 24.
+Selon l'Intellect. Attente : 1/2 tour.
+
+# 228. Soulagement
+[Heal Salve]
+Rend des PV à un allié, force 54.
+Selon l'Intellect. Attente : 1/4 tour.
+
+# 229. Algue curative
+[Restore Weed]
+Un allié : guérit Paralysie, Sommeil, Confusion,
+Cécité et Poison. Attente : 1/2 tour.
+
+# 230. Sels
+[Smelling Salts]
+Ressuscite un allié.
+Attente : 1/4 tour.
+
+# 235. Doton
+[Tremor]
+Dégâts à tous, force 48, non partagés.
+Rate ceux qui lévitent. Attente : 1/2 tour.
+
+# 236. Flash
+[Flash]
+Aveugle un ou tous les ennemis. Pas les boss.
+50 % + Intellect/2. Attente : 1/4 tour.
+
+# 237. Frappe furtive
+[Stealth Kill]
+Tue un ennemi. Pas les boss.
+50 % + Intellect/2. Attente : 3/4 tour.
+
+# 238. Vague vengeresse
+[Payback Wave]
+Dégâts à un ennemi : environ les PV que vous
+avez perdus. Pas les boss. Attente : 1/4 tour.

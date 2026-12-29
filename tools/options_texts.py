@@ -109,5 +109,13 @@ for language in ('french', 'spanish', 'portuguese'):
         count = sum(lines(l, 292) for l in text.strip().split('\n'))
         if count > 5:
             print('%s [%s]: %d lines; with a command of two lines only 5 are seen' % (language, name, count))
+english = re.findall(r'^\[(.*)\]', read(ROOT, 'mods', 'spells.txt'), re.M)
+for language in ('french', 'spanish', 'portuguese'):  # The first line, and the second beside the MP cost.
+    entries = re.findall(r'^\[(.*)\]\n(.+)\n(?:(.+)\n)?', read(ROOT, 'mods', 'spells.%s.txt' % language), re.M)
+    if [e[0] for e in entries] != english:
+        problem(language, 'has other spells than the English one')
+    for name, first, second in entries:
+        if any(ord(c) > 0xff for c in first + second) or width(first) > 210 or width(second) > 180 or len(first + second) > 126:
+            problem(language, name, 'has a letter that does not work or is too long')
 print('%d texts, %d problems' % (len(known), problems))
 sys.exit(problems > 0)

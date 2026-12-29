@@ -40,7 +40,7 @@ def from_spanish():
     old = os.path.join(out, 'graficos.ini')
     if os.path.exists(old) and not os.path.exists(os.path.join(out, 'settings.ini')):
         keys = {'resolucion': 'resolution', 'filtro': 'filter', 'pantalla_completa': 'fullscreen', 'texto_hd': 'hd_text', 'volumen': 'volume',
-                'mod_bandas': 'mod_bands', 'mod_comandos': 'mod_commands'}
+                'mod_bandas': 'mod_bands'}
         words = {'si': 'yes', 'nitido': 'sharp', 'suavizado': 'smooth', 'tele': 'scanlines'}
         mine = {}
         for line in open(old, encoding='utf-8', errors='replace'):
@@ -53,7 +53,7 @@ def from_spanish():
             f.write('\n'.join(lines))
         os.remove(old)
         print('settings carried over:', mine)
-    for before, after in (('bandas.txt', 'bands.txt'), ('comandos.txt', 'commands.txt')):
+    for before, after in (('bandas.txt', 'bands.txt'),):
         if os.path.exists(os.path.join(out, 'mods', before)) and not os.path.exists(os.path.join(out, 'mods', after)):
             os.rename(os.path.join(out, 'mods', before), os.path.join(out, 'mods', after))
     if os.path.exists(os.path.join(out, 'LEEME.txt')):

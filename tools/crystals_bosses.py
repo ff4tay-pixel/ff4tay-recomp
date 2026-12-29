@@ -38,9 +38,58 @@ def on(flag): return bytes([0x23, flag])
 def flash(): return bytes([0xe0, 0x10, 12, 1, 3, 0])  # As in a battle of the game.
 
 
-def says(text):
-    assert len(text) <= 48, text
-    return bytes([0x61, len(text)]) + text.encode('ascii') + b'\x90\x05'  # The banner, and it goes.
+LANGUAGES = ('english', 'french', 'spanish', 'portuguese')  # As WORDS_ in the engine's mods.h.
+# What they're called and what they say, in the other three. The texts of the ways that lead to them are in mods/<language>/dialogue.txt.
+TRANSLATED = {
+    'Chaos': ('Chaos', 'Caos', 'Caos'),
+    'The Emperor': ("L'Empereur", 'El Emperador', 'O Imperador'),
+    'Cloud of Darkness': ('Nuage des Ténèbres', 'Nube Oscura', 'Nuvem das Trevas'),
+    'Dark Tentacle': ('Tentacule sombre', 'Tentáculo oscuro', 'Tentáculo sombrio'),
+    'Void Tentacle': ('Tentacule du néant', 'Tentáculo del vacío', 'Tentáculo do vazio'),
+    'Neo Exdeath': ('Neo Exdeath',) * 3,
+    'Long Arm': ('Bras long', 'Brazo largo', 'Braço longo'),
+    'Short Arm': ('Bras court', 'Brazo corto', 'Braço curto'),
+    'Visage': ('Visage', 'Rostro', 'Rosto'),
+    'Tiger': ('Tigre',) * 3,
+    'Magic': ('Magie', 'Magia', 'Magia'),
+    'Machine': ('Machine', 'Máquina', 'Máquina'),
+    'Power': ('Force', 'Fuerza', 'Força'),
+    'Rest': ('Repos', 'Reposo', 'Repouso'),
+    'Lady': ('Dame', 'Dama', 'Dama'),
+    'Kefka': ('Kefka',) * 3,
+    'Chaos: The circle of time closes on you!': ('Chaos : Le cercle du temps se referme !', 'Caos: ¡El círculo del tiempo se cierra!', 'Caos: O círculo do tempo se fecha!'),
+    'Chaos: Two thousand years feed this rage!': ('Chaos : Deux mille ans nourrissent ma rage !', 'Caos: ¡Dos mil años alimentan esta ira!', 'Caos: Dois mil anos alimentam esta fúria!'),
+    'Chaos: The circle... is broken...': ('Chaos : Le cercle... est brisé...', 'Caos: El círculo... se ha roto...', 'Caos: O círculo... se quebrou...'),
+    'Emperor: Kneel! Heaven and Hell are mine.': ("Empereur : À genoux ! Le Ciel est à moi.", 'Emperador: ¡De rodillas! Cielo e infierno: míos.', 'Imperador: De joelhos! Céu e inferno: meus.'),
+    'Emperor: Insects! I conquered death itself!': ("Empereur : Insectes ! J'ai vaincu la mort !", 'Emperador: ¡Insectos! ¡Yo vencí a la muerte!', 'Imperador: Insetos! Eu venci a própria morte!'),
+    'Emperor: Impossible... I am the Emperor...': ("Empereur : Impossible... Je suis l'Empereur...", 'Emperador: Imposible... Soy el Emperador...', 'Imperador: Impossível... Eu sou o Imperador...'),
+    'Cloud: We shall return all to the void.': ('Nuage : Nous rendrons tout au néant.', 'Nube: Devolveremos todo al vacío.', 'Nuvem: Devolveremos tudo ao vazio.'),
+    'Cloud: The light resists. We shall devour it.': ('Nuage : La lumière résiste. Dévorons-la.', 'Nube: La luz resiste. La devoraremos.', 'Nuvem: A luz resiste. Vamos devorá-la.'),
+    'Cloud: Light... within the darkness...': ('Nuage : Une lumière... dans les ténèbres...', 'Nube: Luz... en la oscuridad...', 'Nuvem: Luz... dentro das trevas...'),
+    'Neo Exdeath: All memory and matter must go!': ('Neo Exdeath : Que toute matière disparaisse !', 'Neo Exdeath: ¡Memoria y materia, fuera!', 'Neo Exdeath: Memória e matéria, sumam!'),
+    'Neo Exdeath: Then... I too... return...': ('Neo Exdeath : Moi aussi... je retourne...', 'Neo Exdeath: Entonces... yo también... vuelvo...', 'Neo Exdeath: Então... eu também... retorno...'),
+    'The foot of the statue crumbles...': ("Le pied de la statue s'effrite...", 'El pie de la estatua se desmorona...', 'O pé da estátua desmorona...'),
+    'Its middle breaks apart...': ('Le milieu se brise...', 'La parte central se rompe...', 'A parte do meio se parte...'),
+    'The statue is no more... and someone laughs.': ("La statue n'est plus... et quelqu'un rit.", 'La estatua ya no existe... y alguien se ríe.', 'A estátua não existe mais... e alguém ri.'),
+    'Kefka: Hope? Dreams? How dreadfully dull!': ('Kefka : Espoir ? Rêves ? Quel ennui mortel !', 'Kefka: ¿Esperanza? ¿Sueños? ¡Qué tedio!', 'Kefka: Esperança? Sonhos? Que tédio mortal!'),
+    'Kefka: I will smash it all to smithereens!': ('Kefka : Je vais tout réduire en miettes !', 'Kefka: ¡Lo haré todo añicos!', 'Kefka: Vou deixar tudo em pedacinhos!'),
+    'Kefka: No fun... it was no fun at all...': ("Kefka : Pas drôle... ce n'était pas drôle...", 'Kefka: Qué poco... qué poco divertido...', 'Kefka: Sem graça... não teve graça nenhuma...'),
+}
+
+
+def in_language(text, language): return text if not language else TRANSLATED[text][language - 1]
+
+
+class Says:
+    def __init__(self, text): self.text = text
+
+    def line(self, language):
+        text = in_language(self.text, language).encode('cp1252')  # The game's letters.
+        assert len(text) <= 48, text
+        return bytes([0x61, len(text)]) + text + b'\x90\x05'  # The banner, and it goes.
+
+
+def says(text): return Says(text)
 
 
 def cast(spell, target, magic=None):
@@ -118,6 +167,11 @@ def companion(of, each, answers):
 
 
 def assemble(main, reaction):
+    """The script in each of LANGUAGES."""
+    return [assemble_in(language, main, reaction) for language in range(len(LANGUAGES))]
+
+
+def assemble_in(language, main, reaction):
     out, places, jumps = bytearray(2), {}, []
 
     def add(lines):
@@ -135,6 +189,8 @@ def assemble(main, reaction):
                 out.extend(b'\0\0' + line.rest)
                 add(line.inside)
                 out[at:at + 2] = word(len(out) - at)
+            elif isinstance(line, Says):
+                out.extend(line.line(language))
             else:
                 out.extend(line)
     add(main)
@@ -325,23 +381,25 @@ assert sorted([k for b in BATTLES for k in b] + [*COMES]) == sorted(KEYS) and KE
 if __name__ == '__main__':
     out = '// The bosses of the Challenge Dungeon of The Crystals Part 3. Made by tools/crystals_bosses.py of ff4tay-recomp.\n'
     for b in BOSSES:
-        out += 'static const uint8_t %s_script[] = {\n' % b['key']
-        out += ',\n'.join('  ' + ', '.join(map(str, b['script'][i:i + 32])) for i in range(0, len(b['script']), 32)) + '};\n'
+        for language, script in zip(LANGUAGES, b['script']):
+            out += 'static const uint8_t %s_%s[] = {\n' % (b['key'], language)
+            out += ',\n'.join('  ' + ', '.join(map(str, script[i:i + 32])) for i in range(0, len(script), 32)) + '};\n'
     out += 'enum { FIRST_ENEMY = %d, OPEN_TO_STOP = 0x%x };\n' % (FIRST_ENEMY, STOP)
     out += '''static const struct {
-  const char *key, *name;
+  const char *key, *name[%d];  // The names, and the scripts at the end, in each language, as WORDS_ in mods.h.
   int stand_in, width, height;  // The picture of the game it has without its own, and its size.
   uint32_t hp, exp, gil;
   int level, hits, attack, defense, magic_defense, slowest, fastest, magic, race, resists, weak, steal, floats, open_to, common;  // Common: without the bit of the bosses, and safe from every status. Steal: 0 = as the one it's copied from. Open to: statuses, and OPEN_TO_STOP.
-  const uint8_t *script;
-  uint32_t script_bytes;
+  struct { const uint8_t *bytes; uint32_t size; } script[%d];
 } bosses[] = {
-'''
+''' % (len(LANGUAGES), len(LANGUAGES))
     for b in BOSSES:
         exp = b.get('exp', EXP)
         numbers = [*b['stand_in'], b['hp'], exp, exp * GIL // EXP, b.get('level', LEVEL), b['hits'], b['attack'], b['defense'], b['magic_defense'], *b['speed'], b['magic'], b['race'], b['resists'], b['weak'], b.get('steal', 0), b.get('floats', 0), b.get('open_to', 0), b.get('common', 0)]
-        out += '  {"%s", "%s", %s, %s_script, sizeof %s_script},\n' % (b['key'], b['name'], ', '.join(map(str, numbers)), b['key'], b['key'])
-        print(b['key'], len(b['script']), 'bytes')
+        names = [''.join(chr(c) if c < 0x80 else '\\%03o' % c for c in in_language(b['name'], n).encode('cp1252')) for n in range(len(LANGUAGES))]
+        out += '  {"%s", {%s}, %s, {%s}},\n' % (b['key'], ', '.join('"%s"' % n for n in names), ', '.join(map(str, numbers)),
+                                               ', '.join('{%s_%s, sizeof %s_%s}' % (b['key'], n, b['key'], n) for n in LANGUAGES))
+        print(b['key'], *map(len, b['script']), 'bytes')
     battles = [[[b['key'] for b in BOSSES].index(k) for k in one] for one in BATTLES]
     out += '};\nenum { MOST_TOGETHER = %d };\n' % max(map(len, battles))
     out += 'static const struct { int count, there, who[MOST_TOGETHER]; } boss_battles[] = {%s};  // There: the others wait.\n' % ', '.join(

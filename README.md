@@ -71,7 +71,7 @@ It plays the whole game, the DLC tales included, with sound and saving, and adds
 - **Equip screen**: Remove All, and Optimize asks what to look for: as in the game, a stat or Magic Defense.
 - **Optional mods** (on or off in the launcher or F1): an ATB rebalance, time stops while you choose (CTB), full EXP
   for everyone, Piercing Sight, Analyze, Bluff and Payback Wave work on bosses,
-  Pressure and Illusions on all enemies, a minimap with the chest count, the portrait of who is choosing beside the battle commands, music in silent maps, and descriptions that say what Bands, commands and spells really do.
+  Pressure and Illusions on all enemies, a minimap with the chest count, the portrait of who is choosing beside the battle commands, music in silent maps, and descriptions that say what Bands and spells really do.
 - **Spanish and Portuguese (Brazil)** translations, downloaded when you choose the language
   ([ff4tay-translations](https://github.com/ff4tay-pixel/ff4tay-translations)).
 
@@ -152,7 +152,7 @@ them are welcome.
 | `launcher/` | the launcher: first-time setup, settings, mods |
 | `patches/` | our changes to wii-recomp: options screen (F1), bestiary, Band list, music player, mods, translations, picture filters |
 | `tools/` | making the game from a WAD (`from_wad.py`), the hooks of the mods (`apply_hooks.py`), packaging, the Challenge Dungeon of The Crystals, picture and text tools |
-| `mods/` | description texts of the mods (Bands, commands, spells) |
+| `mods/` | description texts of the mods (Bands, spells) |
 | `config/WF4E/` | the map of the game's functions and data (for [decomp-toolkit](https://github.com/encounter/decomp-toolkit)) |
 | `textures/` | sharper letters for the game's font, and smooth corners for its windows |
 

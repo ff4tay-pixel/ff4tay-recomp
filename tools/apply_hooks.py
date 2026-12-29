@@ -14,7 +14,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GENERATED = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, '..', 'recomp-tools', 'wii-recomp', 'recomp', 'build', 'generated')
 HOOKS = {
     0x8007AE34: 'mods_bands_loaded',  # Loads the Band records: r3 = battle context, records at +0x2C0, count at +0x2BC.
-    0x8007A920: 'mods_commands_loaded',  # Loads the command definitions: r3 = battle context, records at +0x2B8, count at +0x2B4.
     0x8003E484: 'mods_spells_loaded',  # Loads the spell records: r3 = context of the game, records at +0x1D5E0, count at +0x1D5E4.
     0x8003DB40: 'mods_monsters_loaded',  # Loads ene/monster.dat and the names: r3 = context of the game, records at +0x1D5D8, count at +0x1D5DC.
     0x80038964: 'skill_tree_new_game',  # Sets all of the game back, for a new one and before one is read: r3 = context of the game.
@@ -30,6 +29,8 @@ PATCHES = {  # Function: the line as translated, the line wanted, what it needs 
                  'uint32_t mods_quicksave_left(void);'),  # 0x80054918: forget the quicksave, as a game was loaded?
     0x8009CD64: ('cpu.r[0] = rd32((cpu.r[6] + 76));', 'cpu.r[0] = mods_scan_boss(rd32((cpu.r[6] + 76)));',
                  'uint32_t mods_scan_boss(uint32_t);'),  # 0x8009CE70: Libra and Bestiary, show ????/???? instead of the HP?
+    0x800959C8: ('cpu.lr = 0x80095a80u; f_8001931c();', 'cpu.lr = 0x80095a80u; f_8001931c(); cpu.r[3] = mods_picture_language(cpu.r[3] & 0xff);',
+                 'uint32_t mods_picture_language(uint32_t);'),  # 0x80095A7C: "miss" or "Rate" (French) over who is missed.
 }
 # The bosses of the Challenge Dungeon of The Crystals: 0x800924B8, does the attack give its statuses (+0x5C) to a boss?
 PATCHES[0x8009210C] = ('cpu.r[0] = rd32((cpu.r[29] + 76));', 'cpu.r[0] = crystals_dungeon_open(cpu.r[29], rd32(cpu.r[28] + 0x5c)) ? 0 : rd32((cpu.r[29] + 76));',

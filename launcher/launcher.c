@@ -76,7 +76,7 @@ static const Mod mods[] = {
   {L"Menus and exploration", L"mod_map_music", L"map_music", 0, L"Music in silent maps",
    L"Some 77 maps (Damcyan in Edward's tale, many castles and towns of The Crystals) start with no music, and their events play it only for some story flags. They start with the track their own events use, or one that suits the place.", .live = 1},
   {L"Menus and exploration", L"mod_minimap", L"minimap", 0, L"Minimap and chest count",
-   L"A small map of the area at the top right while you explore towns and dungeons: walls, doors, save points, chests and where you are, with how many chests of the map are open (3/7). Large maps show the part around you.", .live = 1},
+   L"A small map of the area at the bottom left while you explore towns and dungeons: walls, doors, save points, chests and where you are, with how many chests of the map are open (3/7). Large maps show the part around you.", .live = 1},
   {L"Descriptions", L"mod_bands", L"bands", L"mods\\bands.txt", L"Band descriptions",
    L"The 83 Band descriptions say what each character does: damage, elements, spells and chances. Text only, the game plays the same."},
   {L"Descriptions", L"mod_commands", L"commands", L"mods\\commands.txt", L"Command descriptions",

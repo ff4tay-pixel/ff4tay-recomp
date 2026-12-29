@@ -4795,11 +4795,11 @@ index 0000000..da741be
 +uint32_t menu_sheet_column(uint32_t which, uint32_t right, uint32_t x);  // In Status, from the right of the window; x is the game's, for the first one.
 diff --git a/recomp/runtime/minimap.c b/recomp/runtime/minimap.c
 new file mode 100644
-index 0000000..3004efe
+index 0000000..2dc9f8d
 --- /dev/null
 +++ b/recomp/runtime/minimap.c
 @@ -0,0 +1,307 @@
-+// A minimap of the map the party is on, at the top right of the picture, with how many of its chests are open (mod_minimap).
++// A minimap of the map the party is on, at the bottom left of the picture, with how many of its chests are open (mod_minimap).
 +// It shows the 17 x 17 tiles around the player, and only the ground that can be walked to from where the party has been, so
 +// the empty parts of a map, outside its walls, stay dark.
 +//
@@ -4996,8 +4996,8 @@ index 0000000..3004efe
 +}
 +
 +// Measured in the units of the game's menus, 854 (640 in 4:3) by 480.
-+enum { CELL = 7, EDGE = 7, MAP_SIDE = SIDE * CELL, WINDOW_WIDTH = MAP_SIDE + 2 * EDGE, STRIP = 24, MARGIN = 14, LAYER = 9, ICON = 13, MOST_SHAPES = 700 };
-+enum { QUEUE = 0x20000 - 0x2194, WIDE_SCREEN = -0x76d4 };  // The queue, in the game's context. The other, from r13: not 0 if the screen is 16:9.
++enum { CELL = 7, EDGE = 7, MAP_SIDE = SIDE * CELL, WINDOW_WIDTH = MAP_SIDE + 2 * EDGE, STRIP = 24, MARGIN = 14, SCREEN_HEIGHT = 480, LAYER = 9, ICON = 13, MOST_SHAPES = 700 };
++enum { QUEUE = 0x20000 - 0x2194 };  // The queue, in the game's context.
 +enum { SEEN_THROUGH = 0x96 };  // How solid the window is, of 255.
 +#define FLOOR_COLOR 0xa0c0ff78u  // Red, green, blue and how solid.
 +#define WALL_COLOR 0x04082ca0u
@@ -5067,7 +5067,7 @@ index 0000000..3004efe
 +
 +uint32_t minimap_call(uint32_t game, uint32_t stack, uint32_t n) {
 +  enum { VIEW, WINDOW, SHAPES };
-+  int screen = rd32(cpu.r[13] + (uint32_t)WIDE_SCREEN) ? 854 : 640, x = screen - MARGIN - WINDOW_WIDTH, y = MARGIN;
++  int height = WINDOW_WIDTH + (shared.chests ? STRIP : 0), x = MARGIN, y = SCREEN_HEIGHT - MARGIN - height;
 +  filling = 0;
 +  if (!shared.shown) return MINIMAP_END;
 +  cpu.r[3] = game + QUEUE;
@@ -5082,7 +5082,7 @@ index 0000000..3004efe
 +    return MINIMAP_VIEW;
 +  }
 +  if (n == WINDOW) {
-+    cpu.r[3] = game, cpu.r[4] = (uint32_t)x, cpu.r[5] = (uint32_t)y, cpu.r[6] = WINDOW_WIDTH, cpu.r[7] = WINDOW_WIDTH + (shared.chests ? STRIP : 0);
++    cpu.r[3] = game, cpu.r[4] = (uint32_t)x, cpu.r[5] = (uint32_t)y, cpu.r[6] = WINDOW_WIDTH, cpu.r[7] = (uint32_t)height;
 +    cpu.r[8] = LAYER, cpu.r[9] = 0xffffffffu;
 +    filling = 1;
 +    return MINIMAP_WINDOW;
@@ -6572,7 +6572,7 @@ index 0000000..d51d851
 +const char *pads_button_label(uint32_t button);
 diff --git a/recomp/runtime/options_screen.c b/recomp/runtime/options_screen.c
 new file mode 100644
-index 0000000..8d67923
+index 0000000..94d64c4
 --- /dev/null
 +++ b/recomp/runtime/options_screen.c
 @@ -0,0 +1,1303 @@
@@ -7479,7 +7479,7 @@ index 0000000..8d67923
 +  case VOLUME: return "Music and sound effects.";
 +  case FULL: return "F11 also changes it.";
 +  case ENCOUNTERS: return encounters[mods_encounters()].note;
-+  case MINIMAP: return minimap_mod() ? "A map of the area at the top right, and the chests." : "Only when the game is started from the launcher.";
++  case MINIMAP: return minimap_mod() ? "A map of the area at the bottom left, and the chests." : "Only when the game is started from the launcher.";
 +  case CONTROLS: return "Change the keys and the controller's buttons.";
 +  case BESTIARY: return bestiary_tales() ? "The enemies of each tale." : "The game hasn't read its enemies yet.";
 +  case BANDS: return band_list_rows() ? "The Bands your characters have learned." : "The game hasn't read its Bands yet.";
@@ -7881,7 +7881,7 @@ index 0000000..8d67923
 +}
 diff --git a/recomp/runtime/options_texts.h b/recomp/runtime/options_texts.h
 new file mode 100644
-index 0000000..9196559
+index 0000000..fcfc210
 --- /dev/null
 +++ b/recomp/runtime/options_texts.h
 @@ -0,0 +1,413 @@
@@ -7959,7 +7959,7 @@ index 0000000..9196559
 +  {"Redrawn, sharper letters.", "Des lettres redessinées, plus nettes.", "Letras redibujadas, más nítidas.", "Letras redesenhadas, mais nítidas."},
 +  {"Music and sound effects.", "La musique et les effets sonores.", "La música y los efectos de sonido.", "A música e os efeitos sonoros."},
 +  {"F11 also changes it.", "F11 le change aussi.", "También se cambia con F11.", "Também muda com F11."},
-+  {"A map of the area at the top right, and the chests.", "Un plan des lieux en haut à droite, et les coffres.", "Un mapa de la zona arriba a la derecha, y los cofres.", "Um mapa da área no alto à direita, e os baús."},
++  {"A map of the area at the bottom left, and the chests.", "Un plan des lieux en bas à gauche, et les coffres.", "Un mapa de la zona abajo a la izquierda, y los cofres.", "Um mapa da área embaixo à esquerda, e os baús."},
 +  {"Only when the game is started from the launcher.", "Seulement si le jeu est ouvert par son lanceur.", "Solo si el juego se abre desde el lanzador.", "Só se o jogo for aberto pelo lançador."},
 +  {"Change the keys and the controller's buttons.", "Change les touches et les boutons de la manette.", "Cambia las teclas y los botones del mando.", "Muda as teclas e os botões do controle."},
 +  {"The enemies of each tale.", "Les ennemis de chaque histoire.", "Los enemigos de cada historia.", "Os inimigos de cada história."},
@@ -8281,10 +8281,10 @@ index 0000000..9196559
 +   "Quelque 77 lieux (Damcyan chez Edward, des châteaux et villes des cristaux) sont muets à l'arrivée. Ils ont la musique de leurs propres scènes, ou une qui leur va.",
 +   "Unos 77 mapas (Damcyan en la historia de Edward, castillos y ciudades de Los cristales) empiezan sin música. Suena la de sus propias escenas, o una que les va bien.",
 +   "Uns 77 mapas (Damcyan na história do Edward, castelos e cidades de Os cristais) começam sem música. Toca a das suas próprias cenas, ou uma que combina."},
-+  {"A small map of the area at the top right while you explore towns and dungeons: walls, doors, save points, chests and where you are, with how many chests of the map are open (3/7). Large maps show the part around you.",
-+   "Un petit plan en haut à droite dans les villes et les donjons : murs, portes, sauvegardes, coffres et vous, avec les coffres ouverts (3/7). Les grands lieux montrent ce qui vous entoure.",
-+   "Un mapa pequeño arriba a la derecha en ciudades y mazmorras: paredes, puertas, guardado, cofres y tú, con los cofres abiertos (3/7). Si es grande, muestra lo que te rodea.",
-+   "Um mapa pequeno no alto à direita em cidades e masmorras: paredes, portas, pontos de salvar, baús e você, com os baús abertos (3/7). Se é grande, mostra o que está em volta."},
++  {"A small map of the area at the bottom left while you explore towns and dungeons: walls, doors, save points, chests and where you are, with how many chests of the map are open (3/7). Large maps show the part around you.",
++   "Un petit plan en bas à gauche dans les villes et les donjons : murs, portes, sauvegardes, coffres et vous, avec les coffres ouverts (3/7). Les grands lieux montrent ce qui vous entoure.",
++   "Un mapa pequeño abajo a la izquierda en ciudades y mazmorras: paredes, puertas, guardado, cofres y tú, con los cofres abiertos (3/7). Si es grande, muestra lo que te rodea.",
++   "Um mapa embaixo à esquerda em cidades e masmorras: paredes, portas, pontos de salvar, baús e você, com os baús abertos (3/7). Se é grande, mostra o que está em volta."},
 +  {"The 83 Band descriptions say what each character does: damage, elements, spells and chances. Text only, the game plays the same.",
 +   "Les 83 descriptions des Combos disent ce que fait chacun : dégâts, éléments, sorts et chances. Seulement si le jeu est en anglais.",
 +   "Las 83 descripciones de los Combos dicen qué hace cada personaje: daño, elementos, hechizos y probabilidades. Solo con el juego en inglés.",

@@ -332,6 +332,35 @@ EVERYWHERE = (
  }
 L_800afa88:;''', 'uint32_t crystals_dungeon_place(uint32_t, uint32_t, uint32_t *); void crystals_dungeon_came(uint32_t);'),
 )
+# The parts of Neo Exdeath and of the statue vanish together (crystals_dungeon_falls). 0x8008EB44: how a fallen enemy vanishes; theirs is always
+# action 0x3E, that of the bosses (0x800A98DC). There, whoever isn't the last one gets dark (0x80065DD8, on the colors of its pictures) and the
+# action ends; the last one gives the same action to the others. 0x8008E29C: the colors of someone are set again.
+EVERYWHERE += (
+    ('L_8008eb44:;', '''L_8008eb44:; if (crystals_dungeon_in_parts(cpu.r[31])) {
+  cpu.r[3] = cpu.r[30], cpu.r[4] = cpu.r[31], cpu.r[5] = 0x3e, cpu.lr = 0x8008ebb8u; f_80096e54();
+  goto L_8008ebb8;
+}''', 'int crystals_dungeon_in_parts(uint32_t); void f_80096e54(void);'),
+    ('L_8008e29c:;', '''L_8008e29c:; if (crystals_dungeon_darkened(cpu.r[20])) {
+  cpu.r[3] = rd32(cpu.r[19]) + 0x65c7c, cpu.r[4] = cpu.r[22], cpu.r[5] = 0, cpu.r[6] = 0x90, cpu.r[7] = 0, cpu.r[8] = 0xffffffffu;
+  cpu.lr = 0x8008e29cu; f_80065668();
+}''', 'int crystals_dungeon_darkened(uint32_t); void f_80065668(void);'),
+    ('L_800a9920:;\ncpu.r[3] = rd32((cpu.r[26] + 72));', '''L_800a9920:; {
+  int falls = crystals_dungeon_falls(cpu.r[30], cpu.r[31]);
+  for (uint32_t n = 0, who = 1; falls == 2 && n < 13 && (who = crystals_dungeon_remains(cpu.r[30], cpu.r[31])); n++) {
+    cpu.r[3] = cpu.r[30], cpu.r[4] = who, cpu.r[5] = 0x3e, cpu.lr = 0x800a9920u; f_80096e54();
+  }
+  for (uint32_t n = 0; falls == 1 && n < rd32(cpu.r[26] + 0x14); n++) {
+    wr32(cpu.r[1] + 8, 0), wr32(cpu.r[1] + 12, 0);
+    cpu.r[3] = rd32(cpu.r[30]) + 0x65c7c, cpu.r[4] = rd32(rd32(cpu.r[26] + 0x10) + 4 * n), cpu.r[5] = 1, cpu.r[6] = 0, cpu.r[7] = 0x90;
+    cpu.r[8] = 0, cpu.r[9] = 0xffffffffu, cpu.r[10] = 20, cpu.lr = 0x800a9920u; f_80065dd8();
+  }
+  if (falls == 1) goto L_800a99f4;
+}
+cpu.r[3] = crystals_dungeon_fade_time(rd32((cpu.r[26] + 72)));''',
+     'int crystals_dungeon_falls(uint32_t, uint32_t); uint32_t crystals_dungeon_remains(uint32_t, uint32_t); uint32_t crystals_dungeon_fade_time(uint32_t); void f_80096e54(void); void f_80065dd8(void);'),
+    (' if (1) { cpu.lr = 0x800a99acu; f_80077580(); }', ' if (1) { cpu.r[4] = crystals_dungeon_fade_kind(cpu.r[4]); cpu.lr = 0x800a99acu; f_80077580(); }', 'uint32_t crystals_dungeon_fade_kind(uint32_t);'),
+    (' if (1) { cpu.lr = 0x800a99f4u; f_80066b88(); }', ' if (1) { cpu.lr = 0x800a99f4u; f_80066b88(); }\nL_800a99f4:;', ''),
+)
 # 0x800AF5FC: an enemy's script ends the battle (r15), for the bestiary.
 EVERYWHERE += (('L_800af5fc:;', 'L_800af5fc:; mods_battle_ended(cpu.r[15]);', 'void mods_battle_ended(uint32_t);'),)
 everywhere = {before for before, _, _ in EVERYWHERE}

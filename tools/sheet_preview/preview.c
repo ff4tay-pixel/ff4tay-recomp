@@ -129,6 +129,23 @@ static void commands(uint32_t battle) {
     text_at(text, 312 + 29 * i, open == 2 ? others[i] : names[i], 0xffffffff);
     if (open == 1 && i < 2) down((int)battle_menu_sign(left), 313 + 29 * i, 16, 16, 0xf0e060, 0xf0e060, 1);  // The arrow of the moon.
   }
+  if (open == 2 && getenv("WEAPON")) {  // The one in the right hand, and the one in the left: their names, with a comma between.
+    enum { RECORDS = 0x130000, HANDS = 0xf0, NAME = 0xf0 };
+    uint32_t who = rd32(battle + 0xb08);
+    char given[128], *second;
+    snprintf(given, sizeof given, "%s", getenv("WEAPON"));
+    if ((second = strchr(given, ','))) *second++ = 0;
+    wr32(rd32(battle) + 0x20000 - 0x2a2c, RECORDS), wr32(who + 0x504, 2);
+    for (uint32_t i = 1; i <= (second ? 2u : 1u); i++) {
+      const char *name = i == 1 ? given : second;
+      wr32(who + HANDS + 4 * (i - 1), i), wr8(RECORDS + 0x350 * i + 0xb0, 2), wr8(RECORDS + 0x350 * i + 0xbd, 29);
+      for (uint32_t k = 0; k <= strlen(name); k++) wr8(RECORDS + 0x350 * i + NAME + k, (uint8_t)name[k]);
+    }
+    for (uint32_t n = 0, call; (call = battle_menu_weapon_call(battle, (uint32_t)text, 302, n)); n++) {
+      if (call == WEAPON_NAME) text_at((int)cpu.r[5], (int)cpu.r[6], (char *)memory + cpu.r[4] + NAME, cpu.r[8]);
+      else down((int)cpu.r[6], (int)cpu.r[7], 16, 16, 0xe08050, 0xe08050, 1);  // Its picture.
+    }
+  }
   hand((int)battle_menu_hand(left), 315 + 29 * at);
   if (open == 2) arrow((int)left - 4, 302 + 0x88, -1); else arrow((int)left + width - 10, 302 + 0x88, 1);
 }

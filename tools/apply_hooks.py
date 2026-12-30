@@ -470,6 +470,29 @@ PATCHES[0x8008291C] += (BEFORE_NAMES, '''cpu.r[1] -= 0x100, wr32(cpu.r[1], cpu.r
  for (uint32_t n = 0, call; (call = battle_menu_face(cpu.r[15], cpu.r[17], cpu.r[18], n)); n++) { if (call == 1) f_8007a05c(); else if (call == 2) f_800639b8(); else if (call == 3) f_800118b0(); else f_80068360(); }
  cpu.r[1] += 0x100;
 ''' + BEFORE_NAMES, 'uint32_t battle_menu_face(uint32_t, uint32_t, uint32_t, uint32_t); void f_8007a05c(void); void f_800639b8(void); void f_800118b0(void); void f_80068360(void);')
+# The weapons that cast a spell, after Swap Rows (runtime/battle_menu.c). 0x80080E74 reads the buttons there, and 0x800814CC uses the item
+# under the cursor of Items. The sounds are those of the other rows: 0 for one that can be used, 0x7D for one that can't.
+FIRST_ROWS = ' if (cr_bit(0)) { POLL(); goto L_80082f48; }\n'
+PATCHES[0x8008291C] += (FIRST_ROWS, FIRST_ROWS + ''' for (uint32_t n = 0, call; (call = battle_menu_weapon_call(cpu.r[15], cpu.r[17] + 16, cpu.r[18], n)); n++) {
+  if (call == 1) { uint32_t x = cpu.r[5], y = cpu.r[6], color = cpu.r[8], queue = cpu.r[3]; f_8003d94c(); cpu.r[4] = cpu.r[3], cpu.r[3] = queue, cpu.r[5] = x, cpu.r[6] = y, cpu.r[7] = 9, cpu.r[8] = color; f_80067f60(); }
+  else if (call == 2) f_80014c5c();
+ }
+''', 'uint32_t battle_menu_weapon_call(uint32_t, uint32_t, uint32_t, uint32_t); void f_8003d94c(void); void f_80067f60(void); void f_80014c5c(void);')
+SIDE = 'cpu.r[30] = cpu.r[3] | cpu.r[3];\n'
+PRESSED = 'cpu.r[0] = rotl(cpu.r[31], 2) & 0xfffffffcu;\ncpu.r[3] = cpu.r[30] + cpu.r[0];\ncpu.r[0] = rd32((cpu.r[3] + 3072));'
+PATCHES[0x80080E74] = (
+    SIDE, SIDE + 'battle_menu_side(cpu.r[3]);\n', 'void battle_menu_side(uint32_t); uint32_t battle_menu_side_rows(uint32_t); int battle_menu_weapon(uint32_t); void f_800814cc(void); void f_80066b74(void);',
+    PRESSED, '''{ int weapon = battle_menu_weapon(cpu.r[30]);
+ if (weapon) {
+  cpu.r[3] = rd32(cpu.r[30]) + 0x1de08, cpu.r[4] = weapon == 2 ? 0 : 0x7d; cpu.lr = 0x80080f1cu; f_80066b74();
+  if (weapon == 2) { cpu.r[3] = cpu.r[30], cpu.r[4] = rd32(cpu.r[30] + 0xb08); cpu.lr = 0x80081844u; f_800814cc(); }
+  goto L_80081280;
+ } }
+''' + PRESSED, '',
+    'cpu.r[0] = (uint32_t)(2);\nwr32((cpu.r[30] + 3304), cpu.r[0]);', 'cpu.r[0] = battle_menu_side_rows(cpu.r[30]) - 1;\nwr32((cpu.r[30] + 3304), cpu.r[0]);', '',
+    'cpu.cr[0] = cr_compare((int32_t)cpu.r[0], 3);', 'cpu.cr[0] = cr_compare((int32_t)cpu.r[0], (int32_t)battle_menu_side_rows(cpu.r[30]));', '')
+UNDER = 'cpu.r[0] = rd32((cpu.r[30] + 3296));\ncpu.r[0] = rotl(cpu.r[0], 2) & 0xfffffffcu;\ncpu.r[3] = cpu.r[30] + cpu.r[0];\n'
+PATCHES[0x8007FAFC] = PATCHES.get(0x8007FAFC, ()) + (UNDER + 'cpu.r[0] = rd32((cpu.r[3] + 3072));', UNDER + 'cpu.r[0] = battle_menu_command_on(cpu.r[30]);', 'uint32_t battle_menu_command_on(uint32_t);')
 SAVED = 'uint32_t battle_menu_saved(void);'
 PATCHES[0x80091328] = PATCHES.get(0x80091328, ()) + ('cpu.r[27] = rd32s((cpu.r[1] + 116));', 'cpu.r[27] = rd32s((cpu.r[1] + 116)) - battle_menu_saved();', SAVED)
 PATCHES[0x80090D20] += ('cpu.r[18] = cpu.r[3] + cpu.r[0];', 'cpu.r[18] = cpu.r[3] + cpu.r[0] - battle_menu_saved();', SAVED,  # The HP and the rest stay where they were.

@@ -573,10 +573,10 @@ index 0000000..eb0a4d3
 +int band_list_next(int row, int way);  // The next known from this row, around the list.
 diff --git a/recomp/runtime/battle_menu.c b/recomp/runtime/battle_menu.c
 new file mode 100644
-index 0000000..e51af04
+index 0000000..85a3987
 --- /dev/null
 +++ b/recomp/runtime/battle_menu.c
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,168 @@
 +// The windows of commands in a battle. See battle_menu.h.
 +#include <stdio.h>
 +#include "battle_menu.h"
@@ -664,6 +664,7 @@ index 0000000..e51af04
 +enum { TEXT = 96, TEXT_AFTER_FACE = 121, SIGN = 19, HAND = SIGN + 34 };  // The arrow is 16 wide, and the hand 32. The longest name is 148 (French).
 +uint32_t battle_menu_text(uint32_t left) { return left + (face_on ? TEXT_AFTER_FACE : TEXT); }
 +uint32_t battle_menu_sign(uint32_t left) { return battle_menu_text(left) - SIGN; }
++int battle_menu_has_face(void) { return face_on; }  // For whoever looks for the hand by its place, as the touch on Android does.
 +uint32_t battle_menu_hand(uint32_t left) { return battle_menu_text(left) - HAND; }
 +
 +uint32_t battle_menu_light(uint32_t battle, uint32_t left, uint32_t top, uint32_t n) {
@@ -676,12 +677,80 @@ index 0000000..e51af04
 +  cpu.r[9] = n ? 0xffe070ffu : 0x9a96ff80u;  // Those of battle_turn.c, but it doesn't pulse.
 +  return 1;
 +}
++
++// The weapons that cast a spell when used (Flame Rod, Healing Staff...), after Band, Defend and Swap Rows. The game already let them be
++// used from Items, above the list; here they go through the same function (0x800814CC), as if chosen there, and with the same rules.
++enum { SIDE_ROWS = 3, SIDE_AT = 0xce8, COMMAND_AT = 0xce0, COMMAND_ON = 0xc00, COMMAND = 0xb0c, LIST_KIND = 0xb00, LIST_AT = 0xcec, LIST_MARKED = 0xcf0 };
++enum { HANDS = 0xf0, ITEMS = 0x20000 - 0x2a2c, ITEM_BYTES = 0x350, ITEM_COUNT = 0x200, ITEM_TYPE = 0xb0, ITEM_SPELL = 0xbc, LAST_WEAPON = 0x12 };
++enum { STATES = 0x9c, OUT = 0x10000, CANNOT_ACT = 0x3cc0, ALLOWED = 0x504, USES_ITEM = 0x36c, HELD = 0x370, ROUND_AT = 0x368, CHOSEN = 0x380, SIDE_OF = 0xc };
++
++static uint32_t weapon_in(uint32_t battle, uint32_t hand) {  // The record of the one in a hand, or 0 if it casts nothing.
++  uint32_t id = rd32(rd32(battle + CHOOSER) + HANDS + 4 * hand);
++  if (!id || id >= ITEM_COUNT) return 0;
++  uint32_t record = rd32(rd32(battle) + ITEMS) + ITEM_BYTES * id, type = rd8(record + ITEM_TYPE), spell = rd8(record + ITEM_SPELL) << 8 | rd8(record + ITEM_SPELL + 1);
++  return type && type <= LAST_WEAPON && spell && spell < 0x8000 ? record : 0;
++}
++// The hand of the weapon number n, or -1. The same one in both hands goes once. None while the members of a Band are chosen.
++static int weapon_hand(uint32_t battle, uint32_t n) {
++  uint32_t who = rd32(battle + CHOOSER);
++  if (!who || rd32(who + SIDE_OF) || rd32(battle + BAND)) return -1;
++  for (uint32_t hand = 0; hand < 2; hand++) {
++    if (!weapon_in(battle, hand) || (hand && weapon_in(battle, 0) == weapon_in(battle, 1))) continue;
++    if (!n--) return (int)hand;
++  }
++  return -1;
++}
++static int weapon_on(uint32_t battle) {  // As 0x8007E8AC does for Items, which a battle can forbid.
++  uint32_t who = rd32(battle + CHOOSER);
++  return !(rd32(who + STATUS) & CANNOT_ACT) && !(rd32(who + STATES) & OUT) && (rd32(who + ALLOWED) & 1 << 1);
++}
++uint32_t battle_menu_side_rows(uint32_t battle) {
++  uint32_t rows = SIDE_ROWS;
++  while (rows < SIDE_ROWS + 2 && weapon_hand(battle, rows - SIDE_ROWS) >= 0) rows++;
++  return rows;
++}
++void battle_menu_side(uint32_t battle) {
++  uint32_t who = rd32(battle + CHOOSER);
++  if (rd32(battle + SIDE_AT) >= battle_menu_side_rows(battle)) wr32(battle + SIDE_AT, 0);
++  if (!who || !rd32(who + USES_ITEM)) return;
++  // Back from choosing the target of a weapon: whatever is chosen next isn't an item, as when the game closes Items (0x80081734).
++  uint32_t round = rd32(who + ROUND_AT);
++  wr32(who + USES_ITEM, 0), wr32(who + HELD, 0);
++  if (round < 8) wr32(who + CHOSEN + 4 * round, 0);
++}
++int battle_menu_weapon(uint32_t battle) {
++  int row = (int)rd32(battle + SIDE_AT) - SIDE_ROWS, hand = row < 0 ? -1 : weapon_hand(battle, (uint32_t)row);
++  if (row < 0) return WEAPON_NOT;
++  if (hand < 0 || !weapon_on(battle)) return WEAPON_OFF;
++  wr32(battle + COMMAND, 1);  // Items.
++  wr32(battle + LIST_KIND, 0x2100);  // What its list is opened with: the word at +0xB8 of the command.
++  wr32(battle + LIST_AT, (uint32_t)(hand - 2)), wr32(battle + LIST_MARKED, 0x80000000u);  // The hands are -2 and -1, above the list.
++  return WEAPON_USED;
++}
++uint32_t battle_menu_command_on(uint32_t battle) {
++  return rd32(battle + WINDOW) == 2 ? 1 : rd32(battle + COMMAND_ON + 4 * rd32(battle + COMMAND_AT));
++}
++uint32_t battle_menu_weapon_call(uint32_t battle, uint32_t text, uint32_t top, uint32_t n) {
++  enum { ICONS = 0x801b9dec, QUEUE = 0x20000 - 0x2194, ROW = 29, FIRST_ROW = 10, LAYER = 9, SIGN_BEFORE = 19 };
++  int hand = weapon_hand(battle, n / 2), on;
++  if (n >= 4 || hand < 0) return WEAPON_END;
++  uint32_t record = weapon_in(battle, (uint32_t)hand), y = top + FIRST_ROW + ROW * (SIDE_ROWS + n / 2);
++  on = weapon_on(battle);
++  if (n % 2) {  // The picture of its kind, where the arrow of the moon goes in the other commands.
++    cpu.r[3] = rd32(battle), cpu.r[4] = rd32(ICONS + 4 * rd8(record + ITEM_TYPE)) - 1, cpu.r[5] = on ? 1 : 2, cpu.r[6] = text - SIGN_BEFORE, cpu.r[7] = y + 4;
++    cpu.r[8] = LAYER, cpu.r[9] = 0, cpu.r[10] = 0xff;
++    return cpu.r[4] <= 0x17 ? WEAPON_ICON : WEAPON_SKIP;
++  }
++  cpu.r[4] = record, cpu.r[5] = text, cpu.r[6] = y, cpu.r[7] = LAYER, cpu.r[8] = on ? 0xffffffffu : 0x808080ffu;
++  cpu.r[3] = rd32(battle) + QUEUE;
++  return WEAPON_NAME;
++}
 diff --git a/recomp/runtime/battle_menu.h b/recomp/runtime/battle_menu.h
 new file mode 100644
-index 0000000..6ed351b
+index 0000000..619d5ac
 --- /dev/null
 +++ b/recomp/runtime/battle_menu.h
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,39 @@
 +// The windows of commands in a battle: in the place of the list of enemies instead of over the party's names, and out of the way while
 +// a target is being chosen, so that both lists are seen. Those that had a window at the side (Band, Defend, Swap Rows) take the
 +// place of the others in it.
@@ -701,6 +770,7 @@ index 0000000..6ed351b
 +uint32_t battle_menu_text(uint32_t left);
 +uint32_t battle_menu_sign(uint32_t left);
 +uint32_t battle_menu_hand(uint32_t left);
++int battle_menu_has_face(void);  // Whether they have the portrait beside them now.
 +// A band of light and a gold mark behind the one chosen. The rectangle number n, under the texts: its registers are set for 0x800686E4,
 +// and it returns 0 after the last. top: that of the window.
 +uint32_t battle_menu_light(uint32_t battle, uint32_t left, uint32_t top, uint32_t n);
@@ -709,6 +779,17 @@ index 0000000..6ed351b
 +// first ones load it, only once in each battle. The caller makes room in the stack, 0x100 bytes.
 +enum { FACE_END, FACE_FIND, FACE_LOAD, FACE_FREE, FACE_DRAW };  // 0x8007A05C, 0x800639B8, 0x800118B0 and 0x80068360.
 +uint32_t battle_menu_face(uint32_t battle, uint32_t left, uint32_t top, uint32_t n);
++// The weapons that cast a spell when used, one or two more rows after Band, Defend and Swap Rows. battle_menu_side: before the game reads
++// the buttons there (0x80080E74). battle_menu_weapon: A was pressed; with WEAPON_USED, 0x800814CC (battle, member) does the rest.
++uint32_t battle_menu_side_rows(uint32_t battle);
++void battle_menu_side(uint32_t battle);
++enum { WEAPON_NOT, WEAPON_OFF, WEAPON_USED };
++int battle_menu_weapon(uint32_t battle);
++// 0x8007FF18: whether the command whose target is being chosen can still be used. The game looks at the one under the other cursor.
++uint32_t battle_menu_command_on(uint32_t battle);
++// What draws them, as battle_menu_face. text: where the names begin. The name is still the record of the item (r4), for 0x8003D94C.
++enum { WEAPON_END, WEAPON_NAME, WEAPON_ICON, WEAPON_SKIP };  // 0x80067F60 and 0x80014C5C.
++uint32_t battle_menu_weapon_call(uint32_t battle, uint32_t text, uint32_t top, uint32_t n);
 diff --git a/recomp/runtime/battle_turn.c b/recomp/runtime/battle_turn.c
 new file mode 100644
 index 0000000..3011286

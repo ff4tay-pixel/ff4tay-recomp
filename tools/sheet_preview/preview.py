@@ -2,7 +2,7 @@
 
 Usage:  python -I tools/sheet_preview/preview.py picture.png [slots, item, optimize, status or battle]
 optimize is the list of what to look for, with the hand on MARKED (0 to 6). In the environment: TRANSLATION=spanish or portuguese, FRENCH=1, NARROW=1 for 4:3, MOST=1 for the widest numbers and all the changes,
-SAME=1 for an item that changes nothing, FRAME=0 to 79 for the light of battle, and PHASE=command, side or target for its windows of commands (HAND, ROWS, LONG=1),
+SAME=1 for an item that changes nothing, FRAME=0 to 79 for the light of battle, and PHASE=command, side or target for its windows of commands (HAND, ROWS, LONG=1, and WEAPON=name,name for those that cast a spell),
 with the portrait of FACE, a TGA of 56x64 from build/textures_dump.
 What the game draws itself is approximate, and the numbers are made up. Needs clang (MSYS2) and the letters dumped in build/textures_dump.
 """

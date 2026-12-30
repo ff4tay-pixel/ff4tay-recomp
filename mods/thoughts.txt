@@ -1290,3 +1290,201 @@ I've been to the moon! Who else can say that? ...Well, all of us.
 I hope the Elder is getting better...
 [Leonora]
 The trees of Troia... How I missed them!
+
+# ----- The Crystals, Part 2
+
+# The Lunar Whale has come down on the moon. Anyone can be in the party, and Cecil hasn't come back to himself.
+@ tale 10
+[Cecil]
+...
+[Rosa]
+Your hand is still warm, Cecil. I know you're in there.
+[Ceodore]
+Father... This time, I'll be the one to protect you.
+[Kain]
+Come back, Cecil. You still owe me a fair fight.
+[Rydia]
+I can hear the Eidolons, somewhere far below...
+[Edge]
+Another hole in the ground. At least let me go first.
+[Man in Black]
+Cecil, my brother... I will not let her keep you.
+[Cid]
+The Lunar Whale took a beating... Hang in there, girl!
+[Edward]
+The whisperweed is silent. Damcyan, please be safe...
+[Yang]
+Cecil would never give up on us. Nor will I on him.
+[Palom]
+Tellah never got to fight on a moon like this one!
+[Porom]
+Elder, please watch over us, even up here...
+[Ursula]
+Father is watching me. I can't make a single mistake!
+[Luca]
+Look at these walls... Somebody built this moon!
+[Leonora]
+I'm on the moon... Me, a trainee! Am I dreaming?
+[Harley]
+No maps, no records... I'll have to write them myself.
+[Gekkou]
+I am heavy even here. Good. I will not be moved.
+[Izayoi]
+Even the shadows are strange in this place.
+[Zangetsu]
+So many stairs... My knees are the true enemy.
+[Tsukinowa]
+I'm not scared! ...Maybe a little. But only a little!
+[Calca]
+...
+[Brina]
+...
+
+# They rest: Ceodore talks with Ursula (40) or with Cid (41).
+@ tale 10, flag 39
+[Ceodore]
+I'm proud to be their son. I can say it now.
+
+# The talk was with Ursula.
+@ tale 10, flag 40
+[Ursula]
+Ceodore has changed... I can't fall behind!
+
+# The talk was with Cid.
+@ tale 10, flag 41
+[Cid]
+I remember the day that boy was born... Time sure flies!
+
+# They rest: the ninjas promise Edge that they will live.
+@ tale 10, flag 47
+[Edge]
+They followed me to the moon, those fools... My fools.
+[Gekkou]
+I promised the Master to survive. I keep my promises.
+[Izayoi]
+"Survive," he said. Then you must too, Master.
+[Zangetsu]
+I was ready to die here. Now I am ordered to live. Ha!
+[Tsukinowa]
+We'll all go home together. We promised!
+
+# They rest: Palom and Porom talk about becoming a sage.
+@ tale 10, flag 44
+[Palom]
+A sage, huh? Maybe it's not me who should be one...
+[Porom]
+He's grown up so much. Not that I'd ever tell him!
+
+# Edge has heard his mother and his father.
+@ tale 10, flag 24
+[Edge]
+Mother, Father... I'll make you proud. You'll see.
+
+# They rest: Luca cheers Rydia up.
+@ tale 10, flag 48
+[Rydia]
+A little dwarven spirit... Thank you, Luca. I needed it.
+[Luca]
+Dwarves don't dwell on small things. That's what I said...
+
+# They rest: Luca asks Leonora about Palom, and he hears it.
+@ tale 10, flag 45
+[Leonora]
+I said it out loud! What if Palom heard me?
+[Porom]
+So that's how it is, Leonora... I'm glad it's you.
+[Luca]
+There. I feel much better now. ...I think.
+[Palom]
+I didn't hear anything. Nothing at all!
+
+# They rest: Cid and Luca, and the dolls to mend.
+@ tale 10, flag 49
+[Cid]
+My apprentice, giving me orders! ...I taught her well.
+[Luca]
+Master believes in me. ...But he won't touch my dolls again!
+
+# They rest: Harley asks Edward for a song.
+@ tale 10, flag 42
+[Edward]
+My songs gave her hope... Then I can't put down the harp.
+[Harley]
+His Majesty will play again. I could ask for nothing more.
+
+# The talk was with Rydia.
+@ tale 10, flag 43
+[Edward]
+Rydia still waits for my songs... I can't put down the harp.
+
+# Edge has fought the fire.
+@ tale 10, flag 28
+[Edge]
+You were testing me, weren't you? ...Rest now, old foe.
+
+# They rest: Yang asks Edge about the future of Eblan.
+@ tale 10, flag 46
+[Yang]
+Edge hides his worries behind jokes. A king knows a king.
+[Edge]
+An heir, he says... Yang, you sound like the seneschal!
+
+# Asura is back.
+@ tale 10, flag 30
+[Rydia]
+My queen is with me again... Leviathan can't be far.
+
+# Leviathan is back.
+@ tale 10, flag 31
+[Rydia]
+He called me his daughter... I have such a big family now.
+
+# They rest: Ceodore talks with his uncle.
+@ tale 10, flag 50
+[Ceodore]
+My uncle... He's not at all like the stories say.
+[Man in Black]
+He asked me about the moon... He has his father's eyes.
+
+# Cecil is back. (Golbez may not be here: it depends on the party.)
+@ tale 10, flag 32
+[Cecil]
+I heard every one of your voices. Now it's my turn.
+[Rosa]
+Welcome back, my love. Now, let's all go home.
+[Ceodore]
+Father is back! With him, there's nothing we can't do!
+[Kain]
+You took your time, Cecil. Let's finish this together.
+[Rydia]
+The light in his eyes... I always knew it was still there.
+[Edge]
+About time! I was getting tired of being the hero.
+[Man in Black]
+I still draw breath... Then my work isn't done.
+[Cid]
+Never scare an old man like that again, you hear me?
+[Edward]
+One day I'll sing of this: the king who came back.
+[Yang]
+I never doubted him. Now, one last push!
+[Palom]
+He's back! Not that we needed any help, right?
+[Porom]
+Our prayers were heard. Thank you, Elder...
+[Ursula]
+Fighting beside King Cecil... What an honor!
+[Luca]
+Cecil is back. Next, let's see what makes this moon move!
+[Leonora]
+I stuttered in front of the king... How embarrassing!
+[Harley]
+"The king of Baron has returned." I must write that down.
+[Gekkou]
+The Master smiles again. That is enough for me.
+[Izayoi]
+Something is still hiding below. Stay sharp.
+[Zangetsu]
+A son who calls back his father... It warms these old bones.
+[Tsukinowa]
+Ceodore is amazing! I want to be that strong!

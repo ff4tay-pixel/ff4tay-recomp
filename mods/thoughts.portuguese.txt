@@ -1199,7 +1199,7 @@ Nosso lar... Preciso ser corajoso!
 # Titan, under Agart.
 @ tale 9, flag 181, until 213
 [Rydia]
-Titã... Você tem que se lembrar de mim. Por favor.
+Titan... Você tem que se lembrar de mim. Por favor.
 
 # All the Eidolons they could look for are free. (Cleared in Mist.)
 @ tale 9, flag 136
@@ -1284,3 +1284,201 @@ Eu fui à lua! Quem mais pode dizer isso? ...Bom, todos nós.
 Espero que o Ancião esteja se recuperando...
 [Leonora]
 As árvores de Troia... Que saudade delas!
+
+# ----- The Crystals, Part 2
+
+# The Lunar Whale has come down on the moon. Anyone can be in the party, and Cecil hasn't come back to himself.
+@ tale 10
+[Cecil]
+...
+[Rosa]
+Sua mão ainda está quente, Cecil. Sei que você está aí dentro.
+[Ceodore]
+Pai... Desta vez, sou eu quem vai protegê-lo.
+[Kain]
+Volte, Cecil. Você ainda me deve um duelo justo.
+[Rydia]
+Ouço os Eidolons, em algum lugar lá no fundo...
+[Edge]
+Mais um buraco no chão. Pelo menos me deixem ir na frente.
+[Man in Black]
+Cecil, meu irmão... Não deixarei que ela fique com você.
+[Cid]
+A Baleia Lunar apanhou feio... Aguente firme, garota!
+[Edward]
+A erva sussurrante está em silêncio. Damcyan, resista, por favor...
+[Yang]
+Cecil jamais desistiria de nós. Nem eu dele.
+[Palom]
+Tellah nunca lutou em uma lua como esta!
+[Porom]
+Ancião, cuide de nós, mesmo aqui em cima...
+[Ursula]
+Meu pai está me observando. Não posso cometer nem um erro!
+[Luca]
+Olhem estas paredes... Alguém construiu esta lua!
+[Leonora]
+Estou na lua... Eu, uma aprendiz! Será que estou sonhando?
+[Harley]
+Sem mapas nem registros... Terei que escrevê-los eu mesma.
+[Gekkou]
+Até aqui sou pesado. Ótimo. Nada vai me mover.
+[Izayoi]
+Até as sombras são estranhas neste lugar.
+[Zangetsu]
+Quantas escadas... Meus joelhos são o verdadeiro inimigo.
+[Tsukinowa]
+Não estou com medo! ...Talvez um pouco. Mas só um pouco!
+[Calca]
+...
+[Brina]
+...
+
+# They rest: Ceodore talks with Ursula (40) or with Cid (41).
+@ tale 10, flag 39
+[Ceodore]
+Tenho orgulho de ser filho deles. Agora posso dizer isso.
+
+# The talk was with Ursula.
+@ tale 10, flag 40
+[Ursula]
+Ceodore mudou... Não posso ficar para trás!
+
+# The talk was with Cid.
+@ tale 10, flag 41
+[Cid]
+Lembro do dia em que esse garoto nasceu... Como o tempo voa!
+
+# They rest: the ninjas promise Edge that they will live.
+@ tale 10, flag 47
+[Edge]
+Eles me seguiram até a lua, aqueles tolos... Meus tolos.
+[Gekkou]
+Prometi ao Mestre que sobreviveria. Eu cumpro minhas promessas.
+[Izayoi]
+Ele pediu que sobrevivêssemos. O senhor também, Mestre.
+[Zangetsu]
+Eu estava pronto para morrer aqui. Agora me mandam viver. Ha!
+[Tsukinowa]
+Vamos todos voltar juntos para casa. Nós prometemos!
+
+# They rest: Palom and Porom talk about becoming a sage.
+@ tale 10, flag 44
+[Palom]
+Um sábio, hein? Talvez não seja eu quem deva ser um...
+[Porom]
+Ele amadureceu tanto. Não que eu vá dizer isso a ele!
+
+# Edge has heard his mother and his father.
+@ tale 10, flag 24
+[Edge]
+Mãe, pai... Vocês vão se orgulhar de mim. Vão ver.
+
+# They rest: Luca cheers Rydia up.
+@ tale 10, flag 48
+[Rydia]
+Um pouco de espírito anão... Obrigada, Luca. Eu precisava.
+[Luca]
+Anões não ficam remoendo coisas pequenas. Foi o que eu disse...
+
+# They rest: Luca asks Leonora about Palom, and he hears it.
+@ tale 10, flag 45
+[Leonora]
+Eu disse em voz alta! E se o Palom me ouviu?
+[Porom]
+Então é isso, Leonora... Fico feliz que seja você.
+[Luca]
+Pronto. Agora me sinto bem melhor. ...Eu acho.
+[Palom]
+Eu não ouvi nada. Nada mesmo!
+
+# They rest: Cid and Luca, and the dolls to mend.
+@ tale 10, flag 49
+[Cid]
+Minha aprendiz me dando ordens! ...Eu a ensinei bem.
+[Luca]
+O Mestre acredita em mim. ...Mas não toca mais nas minhas bonecas!
+
+# They rest: Harley asks Edward for a song.
+@ tale 10, flag 42
+[Edward]
+Minhas canções lhe deram esperança... Não posso largar a harpa.
+[Harley]
+Sua Majestade voltará a tocar. Não posso pedir mais nada.
+
+# The talk was with Rydia.
+@ tale 10, flag 43
+[Edward]
+Rydia ainda espera minhas canções... Não posso largar a harpa.
+
+# Edge has fought the fire.
+@ tale 10, flag 28
+[Edge]
+Você estava me testando, não é? ...Descanse, velho rival.
+
+# They rest: Yang asks Edge about the future of Eblan.
+@ tale 10, flag 46
+[Yang]
+Edge esconde as preocupações nas piadas. Um rei conhece o outro.
+[Edge]
+Um herdeiro, diz ele... Yang, você parece o senescal!
+
+# Asura is back.
+@ tale 10, flag 30
+[Rydia]
+Minha rainha está comigo de novo... Leviathan não deve estar longe.
+
+# Leviathan is back.
+@ tale 10, flag 31
+[Rydia]
+Ele me chamou de filha... Que família grande eu tenho agora.
+
+# They rest: Ceodore talks with his uncle.
+@ tale 10, flag 50
+[Ceodore]
+Meu tio... Ele não é nada como contam as histórias.
+[Man in Black]
+Ele me perguntou sobre a lua... Tem os olhos do pai.
+
+# Cecil is back. (Golbez may not be here: it depends on the party.)
+@ tale 10, flag 32
+[Cecil]
+Ouvi a voz de cada um de vocês. Agora é a minha vez.
+[Rosa]
+Bem-vindo de volta, meu amor. Agora, vamos todos para casa.
+[Ceodore]
+Meu pai voltou! Com ele, não há nada que não possamos fazer!
+[Kain]
+Você demorou, Cecil. Vamos acabar com isso juntos.
+[Rydia]
+A luz nos olhos dele... Eu sempre soube que ainda estava lá.
+[Edge]
+Já era hora! Eu estava cansado de ser o herói.
+[Man in Black]
+Ainda respiro... Então meu trabalho não acabou.
+[Cid]
+Nunca mais assuste um velho desse jeito, ouviu?
+[Edward]
+Um dia cantarei sobre isto: o rei que voltou.
+[Yang]
+Nunca duvidei dele. Agora, um último esforço!
+[Palom]
+Ele voltou! Não que a gente precisasse de ajuda, certo?
+[Porom]
+Nossas preces foram ouvidas. Obrigada, Ancião...
+[Ursula]
+Lutar ao lado do rei Cecil... Que honra!
+[Luca]
+Cecil voltou. Agora, vamos ver o que move esta lua!
+[Leonora]
+Gaguejei na frente do rei... Que vergonha!
+[Harley]
+O rei de Baron voltou. Preciso anotar isso.
+[Gekkou]
+O Mestre voltou a sorrir. Isso me basta.
+[Izayoi]
+Algo ainda se esconde lá embaixo. Fiquemos atentos.
+[Zangetsu]
+Um filho que traz o pai de volta... Isso comove este velho.
+[Tsukinowa]
+O Ceodore é incrível! Quero ser forte como ele!

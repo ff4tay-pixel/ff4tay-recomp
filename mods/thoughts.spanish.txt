@@ -144,13 +144,13 @@ Tengo asuntos en Baron. El chico solo lleva el mismo camino.
 # Mysidia: Porom, and the smoke over Baron.
 @ tale 0, flag 11
 [Ceodore]
-Humo sobre Baron... Padre, madre, ¡que estéis bien!
+Humo sobre Baron... Padre, madre, ¡que estén bien!
 [Hooded Man]
 Esa maga blanca tiene buen ojo...
 
 @ tale 0, flag 44
 [Ceodore]
-Humo sobre Baron... Padre, madre, ¡que estéis bien!
+Humo sobre Baron... Padre, madre, ¡que estén bien!
 [Hooded Man]
 Esa maga blanca tiene buen ojo...
 [White Mage]
@@ -176,7 +176,7 @@ Así que ese es el rey Cecil... No tenía la mirada de un rey.
 
 @ tale 0, flag 29
 [Ceodore]
-No queda nadie... Madre, Cid, ¿dónde estáis?
+No queda nadie... Madre, Cid, ¿dónde están?
 [Hooded Man]
 Es mejor que el chico no vea al rey tal como está ahora.
 
@@ -1199,7 +1199,7 @@ Nuestro hogar... ¡Tengo que ser valiente!
 # Titan, under Agart.
 @ tale 9, flag 181, until 213
 [Rydia]
-Titán... Tienes que acordarte de mí. Por favor.
+Titan... Tienes que acordarte de mí. Por favor.
 
 # All the Eidolons they could look for are free. (Cleared in Mist.)
 @ tale 9, flag 136
@@ -1284,3 +1284,201 @@ Mi madre estará preocupada. ¡Ganaremos y volveremos a casa!
 Espero que el Anciano se esté recuperando...
 [Leonora]
 Los árboles de Troia... ¡Cuánto los echaba de menos!
+
+# ----- The Crystals, Part 2
+
+# The Lunar Whale has come down on the moon. Anyone can be in the party, and Cecil hasn't come back to himself.
+@ tale 10
+[Cecil]
+...
+[Rosa]
+Tu mano sigue tibia, Cecil. Sé que estás ahí dentro.
+[Ceodore]
+Padre... Esta vez seré yo quien te proteja.
+[Kain]
+Vuelve, Cecil. Todavía me debes un duelo justo.
+[Rydia]
+Oigo a los eidolones, en algún lugar muy abajo...
+[Edge]
+Otro agujero en el suelo. Al menos déjenme ir delante.
+[Man in Black]
+Cecil, hermano... No dejaré que se quede contigo.
+[Cid]
+La ballena lunar recibió una paliza... ¡Aguanta, preciosa!
+[Edward]
+La hierba susurrante calla. Damcyan, resiste, por favor...
+[Yang]
+Cecil jamás nos abandonaría. Yo tampoco a él.
+[Palom]
+¡Tellah nunca llegó a luchar en una luna como esta!
+[Porom]
+Anciano, vele por nosotros, incluso aquí arriba...
+[Ursula]
+Mi padre me observa. ¡No puedo cometer ni un error!
+[Luca]
+Miren estas paredes... ¡Alguien construyó esta luna!
+[Leonora]
+Estoy en la luna... ¡Yo, una aprendiz! ¿Estaré soñando?
+[Harley]
+Sin mapas ni registros... Tendré que escribirlos yo misma.
+[Gekkou]
+Incluso aquí peso mucho. Bien. Nada me moverá.
+[Izayoi]
+Hasta las sombras son extrañas en este lugar.
+[Zangetsu]
+Cuántas escaleras... Mis rodillas son el verdadero enemigo.
+[Tsukinowa]
+¡No tengo miedo! ...Quizá un poco. ¡Pero solo un poco!
+[Calca]
+...
+[Brina]
+...
+
+# They rest: Ceodore talks with Ursula (40) or with Cid (41).
+@ tale 10, flag 39
+[Ceodore]
+Estoy orgulloso de ser su hijo. Ahora puedo decirlo.
+
+# The talk was with Ursula.
+@ tale 10, flag 40
+[Ursula]
+Ceodore ha cambiado... ¡No puedo quedarme atrás!
+
+# The talk was with Cid.
+@ tale 10, flag 41
+[Cid]
+Recuerdo el día en que nació ese muchacho... ¡Cómo vuela el tiempo!
+
+# They rest: the ninjas promise Edge that they will live.
+@ tale 10, flag 47
+[Edge]
+Me siguieron hasta la luna, esos tontos... Mis tontos.
+[Gekkou]
+Prometí al maestro que sobreviviría. Yo cumplo mis promesas.
+[Izayoi]
+Nos pidió que sobreviviéramos. Usted también, maestro.
+[Zangetsu]
+Estaba listo para morir aquí. Ahora me ordenan vivir. ¡Ja!
+[Tsukinowa]
+Volveremos todos juntos a casa. ¡Lo prometimos!
+
+# They rest: Palom and Porom talk about becoming a sage.
+@ tale 10, flag 44
+[Palom]
+Un sabio, ¿eh? Quizá no sea yo quien deba serlo...
+[Porom]
+Ha madurado muchísimo. ¡Aunque jamás se lo diría!
+
+# Edge has heard his mother and his father.
+@ tale 10, flag 24
+[Edge]
+Madre, padre... Estarán orgullosos de mí. Ya lo verán.
+
+# They rest: Luca cheers Rydia up.
+@ tale 10, flag 48
+[Rydia]
+Un poco de espíritu enano... Gracias, Luca. Me hacía falta.
+[Luca]
+Los enanos no les damos vueltas a pequeñeces. Eso dije...
+
+# They rest: Luca asks Leonora about Palom, and he hears it.
+@ tale 10, flag 45
+[Leonora]
+¡Lo dije en voz alta! ¿Y si Palom me oyó?
+[Porom]
+Así que era eso, Leonora... Me alegra que seas tú.
+[Luca]
+Listo. Me siento mucho mejor. ...Creo.
+[Palom]
+Yo no oí nada. ¡Nada de nada!
+
+# They rest: Cid and Luca, and the dolls to mend.
+@ tale 10, flag 49
+[Cid]
+¡Mi aprendiz dándome órdenes! ...Le enseñé bien.
+[Luca]
+El maestro cree en mí. ...¡Pero que no toque más a mis muñecas!
+
+# They rest: Harley asks Edward for a song.
+@ tale 10, flag 42
+[Edward]
+Mis canciones le dieron esperanza... No puedo dejar el arpa.
+[Harley]
+Su Majestad volverá a tocar. No puedo pedir más.
+
+# The talk was with Rydia.
+@ tale 10, flag 43
+[Edward]
+Rydia aún espera mis canciones... No puedo dejar el arpa.
+
+# Edge has fought the fire.
+@ tale 10, flag 28
+[Edge]
+Me estabas poniendo a prueba, ¿verdad? ...Descansa, viejo rival.
+
+# They rest: Yang asks Edge about the future of Eblan.
+@ tale 10, flag 46
+[Yang]
+Edge esconde sus penas tras las bromas. Un rey conoce a otro.
+[Edge]
+Un heredero, dice... ¡Yang, suenas igual que el senescal!
+
+# Asura is back.
+@ tale 10, flag 30
+[Rydia]
+Mi reina está conmigo otra vez... Leviathan no andará lejos.
+
+# Leviathan is back.
+@ tale 10, flag 31
+[Rydia]
+Me llamó hija... Qué familia tan grande tengo ahora.
+
+# They rest: Ceodore talks with his uncle.
+@ tale 10, flag 50
+[Ceodore]
+Mi tío... No se parece en nada a lo que cuentan.
+[Man in Black]
+Me preguntó por la luna... Tiene los ojos de su padre.
+
+# Cecil is back. (Golbez may not be here: it depends on the party.)
+@ tale 10, flag 32
+[Cecil]
+Oí la voz de cada uno de ustedes. Ahora me toca a mí.
+[Rosa]
+Bienvenido, mi amor. Ahora, volvamos todos a casa.
+[Ceodore]
+¡Mi padre ha vuelto! ¡Con él, no hay nada que no podamos hacer!
+[Kain]
+Te tomaste tu tiempo, Cecil. Acabemos con esto juntos.
+[Rydia]
+La luz de sus ojos... Siempre supe que seguía ahí.
+[Edge]
+¡Ya era hora! Me estaba cansando de ser el héroe.
+[Man in Black]
+Sigo respirando... Entonces aún me queda algo por hacer.
+[Cid]
+¡No vuelvas a asustar así a un viejo!, ¿me oyes?
+[Edward]
+Algún día cantaré esto: el rey que regresó.
+[Yang]
+Nunca dudé de él. ¡Ahora, un último esfuerzo!
+[Palom]
+¡Ha vuelto! No es que necesitáramos ayuda, ¿verdad?
+[Porom]
+Nuestras plegarias fueron escuchadas. Gracias, Anciano...
+[Ursula]
+Luchar junto al rey Cecil... ¡Qué honor!
+[Luca]
+Cecil ha vuelto. ¡Ahora, a ver qué mueve esta luna!
+[Leonora]
+Tartamudeé delante del rey... ¡Qué vergüenza!
+[Harley]
+El rey de Baron ha regresado. Tengo que anotarlo.
+[Gekkou]
+El maestro vuelve a sonreír. Con eso me basta.
+[Izayoi]
+Algo se esconde todavía allá abajo. Hay que estar alerta.
+[Zangetsu]
+Un hijo que trae de vuelta a su padre... Conmueve a este viejo.
+[Tsukinowa]
+¡Ceodore es increíble! ¡Quiero ser tan fuerte como él!

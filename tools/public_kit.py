@@ -52,7 +52,8 @@ To add the DLC later: drop both WADs together on "FF4 The After Years.exe". The 
 It needs 64-bit Windows, a processor with AVX2 (most since 2013) and a graphics card with Vulkan.
 
 UPDATING
-When there is a new version the launcher offers it, and downloads it from GitHub if you say so. The game is made again, without the WAD.
+When there is a new version of the program or of your translation, a line at the bottom of the launcher says so. Click it to download it from GitHub.
+For the program, the game is made again, without the WAD.
 Saves, settings and the texts you edited are kept. The version before stays in update\\old: you can delete it.
 To stop looking for new versions: check_updates = no in settings.ini.
 

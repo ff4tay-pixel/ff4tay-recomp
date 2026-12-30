@@ -97,7 +97,7 @@ The five bosses of the new Challenge Dungeon borrow pictures of the game's enemi
 pictures...** in the launcher's Mods window: it downloads them from the Final Fantasy Wiki, or you can add those of The Spriters Resource by hand.
 Saves are in the `saves` folder. If something fails, look at `setup-log.txt` (making the game) or `log.txt` (playing).
 
-**Updates**: when there is a new version the launcher offers it. It downloads it from GitHub and makes the game again, without the WAD;
+**Updates**: when there is a new version of the program or of your translation, a line at the bottom of the launcher says so, with **Update now**. For the program, it downloads it from GitHub and makes the game again, without the WAD;
 saves, settings and the texts you edited are kept. Versions up to v2026.12.27 don't have this yet: extract the new one to a new folder,
 make the game, and copy `saves`, `bestiary.txt`, `bands_learned.txt` and `skill_trees.txt` from the old one.
 To stop looking for new versions, `check_updates = no` in `settings.ini`.

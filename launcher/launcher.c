@@ -16,7 +16,10 @@
 #include <wchar.h>
 
 static const wchar_t NAME[] = L"Final Fantasy IV: The After Years";
-enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, SAVES, KEYS, TEXT, VOLUME, MODS, MOD_LIST, MOD_EDIT, SATURATION, LANGUAGE, ADD_DLC, BOSS_PICTURES };
+enum { PLAY = IDOK, FILTER = 100, SCALE, FULL, SAVES, KEYS, TEXT, VOLUME, MODS, MOD_LIST, MOD_EDIT, SATURATION, LANGUAGE, ADD_DLC, BOSS_PICTURES,
+       NEW_VERSION, NEW_TRANSLATION };
+
+static HWND chosen_line;
 
 // What is kept in settings.ini, what the game is told, and what the window shows.
 typedef struct { const wchar_t *word, *value, *label, *note; } Choice;
@@ -125,7 +128,7 @@ enum { TRANSLATION_FILES = sizeof translation_files / sizeof *translation_files 
 #define LATEST_COMMIT L"https://api.github.com/repos/ff4tay-pixel/ff4tay-translations/commits/main"
 static int latest_version(char *sha) {
   wchar_t file[MAX_PATH];
-  swprintf(file, MAX_PATH, L"mods\\latest.json");
+  swprintf(file, MAX_PATH, L"mods\\latest-%lu.json", GetCurrentThreadId());
   CreateDirectoryW(L"mods", 0);
   DeleteUrlCacheEntryW(LATEST_COMMIT);
   if (URLDownloadToFileW(0, LATEST_COMMIT, file, 0, 0) != S_OK) return 0;
@@ -170,59 +173,68 @@ static void remove_folder(const wchar_t *folder) {  // A translation's folder ho
   RemoveDirectoryW(folder);
 }
 
-// Whether the language chosen can be used: English and French always; a translation once it's here, or downloaded now.
-// A translation that is here is compared with the repository's newest commit (kept in its version.txt): if it's older, or its
-// version is unknown, it asks to update; the old one stays in mods\<language>.old.
-static int has_translation(HWND owner, const wchar_t *word) {
-  if (!wcscmp(word, L"english") || !wcscmp(word, L"french")) return 1;
-  wchar_t path[MAX_PATH], url[512], text[512];
+static int translatable(const wchar_t *word) { return wcscmp(word, L"english") && wcscmp(word, L"french"); }
+
+static int translation_here(const wchar_t *word) {
+  wchar_t path[MAX_PATH];
   swprintf(path, MAX_PATH, L"mods\\%ls\\dialogue.txt", word);
-  int here = GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES;
-  char latest[64] = "", mine[64];
-  int known = latest_version(latest);
-  if (here) {
-    if (!known) return 1;  // Can't tell: play with the one that's here.
-    read_stamp(word, mine);
-    if (!strcmp(mine, latest)) return 1;
-    swprintf(text, 512, L"There is a newer version of the %ls translation. Update it now? It's about 5 MB, from github.com/ff4tay-pixel/ff4tay-translations. "
-             L"The one you have is kept in mods\\%ls.old.\n\nNo: play with the one you have.", word, word);
-    if (MessageBoxW(owner, text, NAME, MB_YESNO | MB_ICONQUESTION) != IDYES) return 1;
-  } else {
-    swprintf(text, 512, L"The %ls translation isn't here yet. Download it now? It's about 5 MB, from github.com/ff4tay-pixel/ff4tay-translations.\n\n"
-             L"No: play in English this time.", word);
-    if (MessageBoxW(owner, text, NAME, MB_YESNO | MB_ICONQUESTION) != IDYES) return 0;
-  }
+  return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES;
+}
+
+// Downloads a translation to mods\<language>.part. With a window, it's told of each file (TRANSLATION_STEP).
+enum { UPDATE_FOUND = WM_APP + 16, TRANSLATION_FOUND, TRANSLATION_STEP, TRANSLATION_END };
+static int download_translation(const wchar_t *word, const char *version, HWND window) {
+  wchar_t path[MAX_PATH], url[512];
   swprintf(path, MAX_PATH, L"mods\\%ls.part", word);
   CreateDirectoryW(L"mods", 0);
   CreateDirectoryW(path, 0);
   for (int i = 0; i < TRANSLATION_FILES; i++) {
+    if (window) PostMessageW(window, TRANSLATION_STEP, i + 1, 0);
     swprintf(url, 512, TRANSLATIONS L"%ls/%ls.txt", word, translation_files[i]);
     swprintf(path, MAX_PATH, L"mods\\%ls.part\\%ls.txt", word, translation_files[i]);
     DeleteUrlCacheEntryW(url);
-    if (URLDownloadToFileW(0, url, path, 0, 0) != S_OK) {
-      fail(owner, here ? L"The translation couldn't be downloaded. Is there an Internet connection? The one you have is used this time."
-                       : L"The translation couldn't be downloaded. Is there an Internet connection? The game starts in English this time.");
-      return here;
-    }
+    if (URLDownloadToFileW(0, url, path, 0, 0) != S_OK) return 0;
   }
-  if (known) {
-    swprintf(path, MAX_PATH, L"mods\\%ls.part\\version.txt", word);
+  swprintf(path, MAX_PATH, L"mods\\%ls.part\\version.txt", word);
+  DeleteFileW(path);
+  if (*version) {
     FILE *f = _wfopen(path, L"wb");
-    if (f) { fwrite(latest, 1, strlen(latest), f); fclose(f); }
+    if (f) { fwrite(version, 1, strlen(version), f); fclose(f); }
   }
-  wchar_t from[MAX_PATH], to[MAX_PATH], old[MAX_PATH];  // Only whole: the folder takes its name when every file is here.
+  return 1;
+}
+
+// Only whole: the folder takes its name when every file is here. The one there was stays in mods\<language>.old.
+static int place_translation(HWND owner, const wchar_t *word) {
+  wchar_t from[MAX_PATH], to[MAX_PATH], old[MAX_PATH];
+  int here = translation_here(word);
   swprintf(from, MAX_PATH, L"mods\\%ls.part", word);
   swprintf(to, MAX_PATH, L"mods\\%ls", word);
   swprintf(old, MAX_PATH, L"mods\\%ls.old", word);
   if (here) {
     remove_folder(old);
-    if (!MoveFileW(to, old)) return fail(owner, L"The translation was downloaded but the old one couldn't be put aside. The old one is used this time."), 1;
+    if (!MoveFileW(to, old)) return !fail(owner, L"The translation was downloaded but the old one couldn't be put aside. The old one is still used.");
   }
   if (!MoveFileW(from, to)) {
     if (here) MoveFileW(old, to);
-    return fail(owner, L"The translation was downloaded but couldn't be put in the mods folder."), here;
+    return !fail(owner, L"The translation was downloaded but couldn't be put in the mods folder.");
   }
   return 1;
+}
+
+// Whether the language chosen can be used: English and French always; a translation once it's here, or downloaded now.
+// A newer version of one that is here isn't asked about: the main window has a line for it (show_notices).
+static int has_translation(HWND owner, const wchar_t *word) {
+  if (!translatable(word) || translation_here(word)) return 1;
+  wchar_t text[512];
+  char latest[64] = "";
+  swprintf(text, 512, L"The %ls translation isn't here yet. Download it now? It's about 5 MB, from github.com/ff4tay-pixel/ff4tay-translations.\n\n"
+           L"No: play in English this time.", word);
+  if (MessageBoxW(owner, text, NAME, MB_YESNO | MB_ICONQUESTION) != IDYES) return 0;
+  if (!latest_version(latest)) *latest = 0;
+  if (!download_translation(word, latest, 0))
+    return !fail(owner, L"The translation couldn't be downloaded. Is there an Internet connection? The game starts in English this time.");
+  return place_translation(owner, word);
 }
 
 enum { RESTART_CODE = 77 };  // The game ends with it to be started again: OPTIONS_RESTART_CODE in the runtime's options.h.
@@ -351,7 +363,7 @@ static void shadow_text(HDC dc, const wchar_t *text, RECT box, UINT flags, COLOR
 }
 
 // The windows of the main page (in 96 dpi units) and the lines inside them.
-enum { WIDTH = 480, HEIGHT = 544, LINE = 32, VALUE_X = 196 };
+enum { WIDTH = 480, HEIGHT = 544, LINE = 32, VALUE_X = 196, NOTICE = 36 };  // Each notice of a new version makes the window longer.
 typedef struct { int top, height; const wchar_t *caption; } Panel;
 static const Panel panels[] = {{12, 44, 0}, {64, 236, L"Display"}, {308, 110, L"Sound and language"}, {426, 50, 0}};
 enum { LIST, PERCENT, TOGGLE, ACTION };
@@ -386,6 +398,8 @@ static int row_value(int id) {
 }
 
 static void open_mods(HWND owner);
+static void look_for_translation(HWND window);
+static void show_notices(HWND window);
 
 static void step(HWND window, int id, int way) {
   int value = row_value(id);
@@ -399,7 +413,7 @@ static void step(HWND window, int id, int way) {
     break;
   }
   case SCALE: keep(window, L"resolution", scales[(value + way + SCALE_COUNT) % SCALE_COUNT].word); break;
-  case LANGUAGE: keep(window, L"language", languages[(value + way + LANGUAGE_COUNT) % LANGUAGE_COUNT].word); break;
+  case LANGUAGE: keep(window, L"language", languages[(value + way + LANGUAGE_COUNT) % LANGUAGE_COUNT].word), look_for_translation(window), show_notices(window); break;
   case SATURATION:  // In tens, as the game makes its shaders again for each value.
     value += 10 * way, value = value < 0 ? 0 : value > 200 ? 200 : value;
     swprintf(text, 16, L"%d", value);
@@ -486,6 +500,22 @@ static void draw_button(const DRAWITEMSTRUCT *item) {
   SelectObject(dc, old_font);
 }
 
+// What is new at the left, and what a click does at the right.
+static void draw_notice(const DRAWITEMSTRUCT *item) {
+  HDC dc = item->hDC;
+  RECT box = item->rcItem;
+  int off = (item->itemState & ODS_DISABLED) != 0;
+  FillRect(dc, &box, GetStockObject(BLACK_BRUSH));
+  draw_window(dc, box, !off && (item->itemState & (ODS_SELECTED | ODS_FOCUS)));
+  wchar_t text[96];
+  GetWindowTextW(item->hwndItem, text, 96);
+  HGDIOBJ old_font = SelectObject(dc, font);
+  InflateRect(&box, -at(16), 0);
+  shadow_text(dc, text, box, DT_SINGLELINE | DT_VCENTER | DT_LEFT, off ? SOFT : WHITE);
+  if (!off) shadow_text(dc, L"Update now  \x25B6", box, DT_SINGLELINE | DT_VCENTER | DT_RIGHT, RGB(255, 224, 120));
+  SelectObject(dc, old_font);
+}
+
 static LRESULT draw_item(const DRAWITEMSTRUCT *item) { draw_button(item); return TRUE; }
 
 // Where the last click was, to tell the left arrow from the rest; a key or a double click counts as one more click.
@@ -498,6 +528,10 @@ static LRESULT CALLBACK on_row_message(HWND control, UINT message, WPARAM first,
   if (message == WM_KEYDOWN) click_x = -1;
   if (message == WM_GETDLGCODE && second && ((MSG *)second)->message == WM_KEYDOWN && (first == VK_LEFT || first == VK_RIGHT || first == VK_RETURN))
     return first == VK_RETURN ? DLGC_WANTALLKEYS : DLGC_WANTARROWS;  // Enter acts on the line, and doesn't start the game.
+  if (message == WM_KEYDOWN && !find_row(GetDlgCtrlID(control))) {  // The line of a new version.
+    if (first == VK_RETURN) { SendMessageW(GetParent(control), WM_COMMAND, GetDlgCtrlID(control), (LPARAM)control); return 0; }
+    return DefSubclassProc(control, message, first, second);
+  }
   if (message == WM_KEYDOWN && first == VK_RETURN) { step(GetParent(control), GetDlgCtrlID(control), 1); return 0; }
   if (message == WM_KEYDOWN && (first == VK_LEFT || first == VK_RIGHT)) {
     int row = GetDlgCtrlID(control);
@@ -525,6 +559,11 @@ static void fill(HWND window) {
     add_button(window, L"Controls", 120, 484, 100, 48, KEYS);
     add_button(window, L"Add DLC...", 228, 484, 108, 48, ADD_DLC);
     add_button(window, L"\x25B6  Play", 344, 484, 124, 48, PLAY);
+  }
+  for (int id = NEW_VERSION; id <= NEW_TRANSLATION; id++) {
+    HWND line = add_button(window, L"", 12, HEIGHT - 4, WIDTH - 24, NOTICE, id);
+    ShowWindow(line, SW_HIDE);
+    SetWindowSubclass(line, on_row_message, 0, 0);
   }
   SetFocus(GetDlgItem(window, PLAY));
 }
@@ -892,12 +931,13 @@ static void open_mods(HWND owner) {
   ShowWindow(mods_window, SW_SHOW);
 }
 
-// New versions: setup\tools\update.py looks at the GitHub releases while the window is open, and if there is one it's offered. It's downloaded and
-// made in the update folder, in the setup window; then the launcher closes, update.py puts it in place and opens the launcher again.
+// New versions: setup\tools\update.py looks at the GitHub releases while the window is open, and if there is one a line at the bottom of the
+// window says so; nothing is asked until it's clicked. It's downloaded and made in the update folder, in the setup window; then the launcher closes, update.py puts it in place and opens the launcher again.
 // Only what public_kit.py makes has a version.
-enum { UPDATE_FOUND = WM_APP + 16, UPDATE_NOW = 1000, UPDATE_NEWS };
+enum { UPDATE_NOW = 1000, UPDATE_NEWS };
 #define RELEASE L"https://github.com/ff4tay-pixel/ff4tay-recomp/releases/tag/"
 static wchar_t update_version[32];
+static volatile LONG update_known, translation_known;  // Set by the threads that look, once the rest is written.
 static int update_size, updating;  // The main window closes to update, and comes back if it couldn't be done.
 
 static DWORD WINAPI look_for_update(void *window) {
@@ -918,6 +958,7 @@ static DWORD WINAPI look_for_update(void *window) {
     CloseHandle(run.hThread), CloseHandle(run.hProcess);
     if (sscanf(said, "new %31s %d", version, &update_size) == 2) {
       MultiByteToWideChar(CP_UTF8, 0, version, -1, update_version, 32);
+      InterlockedExchange(&update_known, 1);
       PostMessageW(window, UPDATE_FOUND, 0, 0);
     }
   }
@@ -925,12 +966,114 @@ static DWORD WINAPI look_for_update(void *window) {
   return 0;
 }
 
+static void start_thread(LPTHREAD_START_ROUTINE work, HWND window) {
+  HANDLE thread = CreateThread(0, 0, work, window, 0, 0);
+  if (thread) CloseHandle(thread);
+}
+
 static void start_looking(HWND window) {
   static int looked;
+  look_for_translation(window);
   if (looked || !read_yes(L"check_updates", L"yes") || GetFileAttributesW(L"setup\\version.json") == INVALID_FILE_ATTRIBUTES) return;
   looked = 1;
-  HANDLE thread = CreateThread(0, 0, look_for_update, window, 0, 0);
+  start_thread(look_for_update, window);
+}
+
+// The same for the translation in use: the newest commit of its repository is read once, and compared with the version.txt of the one here.
+static char translation_latest[64];
+static int translating = -1;  // The language being downloaded, or -1.
+
+static DWORD WINAPI read_latest(void *window) {
+  if (latest_version(translation_latest)) {
+    InterlockedExchange(&translation_known, 1);
+    PostMessageW(window, TRANSLATION_FOUND, 0, 0);
+  }
+  return 0;
+}
+
+static void look_for_translation(HWND window) {
+  static int looked;
+  const wchar_t *word = languages[read_language()].word;
+  if (looked || !translatable(word) || !translation_here(word) || !read_yes(L"check_updates", L"yes")) return;
+  looked = 1;
+  start_thread(read_latest, window);
+}
+
+static DWORD WINAPI fetch_translation(void *window) {
+  PostMessageW(window, TRANSLATION_END, download_translation(languages[translating].word, translation_latest, window), 0);
+  return 0;
+}
+
+static int translation_is_old(void) {
+  const wchar_t *word = languages[read_language()].word;
+  char mine[64];
+  if (!translation_known || !translatable(word) || !translation_here(word)) return 0;
+  read_stamp(word, mine);
+  return strcmp(mine, translation_latest) != 0;
+}
+
+static int update_offered(void) {
+  wchar_t skipped[32];
+  if (!update_known) return 0;
+  GetPrivateProfileStringW(L"settings", L"skip_update", L"", skipped, 32, options_file);
+  return wcscmp(skipped, update_version) != 0;
+}
+
+// Shows the lines there is something to say in, below the buttons, and makes the window as long as they need.
+static void show_notices(HWND window) {
+  static const wchar_t *const names[] = {L"English", L"French", L"Spanish", L"Portuguese"};
+  wchar_t text[96];
+  int shown[2] = {update_offered(), translating >= 0 || translation_is_old()}, height = HEIGHT;
+  if (IsIconic(window)) return;  // WM_SIZE calls again.
+  if (shown[0]) {
+    swprintf(text, 96, L"Version %ls available", update_version + (*update_version == L'v'));
+    SetDlgItemTextW(window, NEW_VERSION, text);
+  }
+  if (shown[1] && translating < 0) {
+    swprintf(text, 96, L"New %ls translation available", names[read_language()]);
+    SetDlgItemTextW(window, NEW_TRANSLATION, text);
+  }
+  for (int i = 0; i < 2; i++) {
+    HWND line = GetDlgItem(window, NEW_VERSION + i);
+    if (!shown[i] && GetFocus() == line) SetFocus(GetDlgItem(window, PLAY));
+    if (!shown[i] && chosen_line == line) chosen_line = 0;
+    if (shown[i]) SetWindowPos(line, 0, at(12), at(height - 4), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE), height += NOTICE + 8;
+    ShowWindow(line, shown[i] ? SW_SHOWNA : SW_HIDE);
+    InvalidateRect(line, 0, FALSE);
+  }
+  RECT inside, all;
+  GetClientRect(window, &inside), GetWindowRect(window, &all);
+  if (inside.bottom == at(height)) return;
+  all.bottom += at(height) - inside.bottom;
+  MONITORINFO screen = {.cbSize = sizeof screen};
+  if (GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &screen) && all.bottom > screen.rcWork.bottom && inside.bottom < at(height)) {
+    int up = all.bottom - screen.rcWork.bottom, most = all.top - screen.rcWork.top;
+    OffsetRect(&all, 0, -(up < most ? up : most > 0 ? most : 0));
+  }
+  SetWindowPos(window, 0, all.left, all.top, all.right - all.left, all.bottom - all.top, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+static void update_translation(HWND window) {
+  if (translating >= 0 || !translation_is_old()) return;
+  translating = read_language();
+  SetDlgItemTextW(window, NEW_TRANSLATION, L"Downloading the translation...");
+  SetFocus(GetDlgItem(window, LANGUAGE));
+  EnableWindow(GetDlgItem(window, NEW_TRANSLATION), FALSE);
+  EnableWindow(GetDlgItem(window, PLAY), FALSE);  // Only some seconds, and the game starts with the new one.
+  HANDLE thread = CreateThread(0, 0, fetch_translation, window, 0, 0);
   if (thread) CloseHandle(thread);
+  else PostMessageW(window, TRANSLATION_END, 0, 0);
+}
+
+static void end_translation(HWND window, int worked) {
+  const wchar_t *word = languages[translating].word;
+  if (!worked) fail(window, L"The translation couldn't be downloaded. Is there an Internet connection? The one you have is as it was.");
+  else place_translation(window, word);
+  translating = -1;
+  EnableWindow(GetDlgItem(window, NEW_TRANSLATION), TRUE);
+  EnableWindow(GetDlgItem(window, PLAY), TRUE);
+  SetFocus(GetDlgItem(window, PLAY));
+  show_notices(window);
 }
 
 static HRESULT CALLBACK on_update_dialog(HWND dialog, UINT message, WPARAM first, LPARAM second, LONG_PTR data) {
@@ -943,16 +1086,14 @@ static HRESULT CALLBACK on_update_dialog(HWND dialog, UINT message, WPARAM first
 }
 
 static int offer_update(HWND window) {
-  wchar_t skipped[32], title[64], now[256];
-  GetPrivateProfileStringW(L"settings", L"skip_update", L"", skipped, 32, options_file);
-  if (!wcscmp(skipped, update_version)) return 0;
+  wchar_t title[64], now[256];
   swprintf(title, 64, L"There is a new version: %ls", update_version);
   swprintf(now, 256, L"Update now\nDownloads %d MB from GitHub and makes the game again, without the WAD. It takes a few minutes.", update_size);
   const TASKDIALOG_BUTTON buttons[] = {{UPDATE_NOW, now}, {UPDATE_NEWS, L"See what's new\nOpens its page on GitHub."}, {IDCANCEL, L"Not now"}};
   TASKDIALOGCONFIG ask = {.cbSize = sizeof ask, .hwndParent = window, .pszWindowTitle = NAME, .pszMainInstruction = title,
     .dwFlags = TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW,
     .pszContent = L"Your saves, settings and edited texts are kept. The version you have now stays in update\\old.",
-    .pButtons = buttons, .cButtons = 3, .nDefaultButton = UPDATE_NOW, .pszVerificationText = L"Don't offer this version again", .pfCallback = on_update_dialog};
+    .pButtons = buttons, .cButtons = 3, .nDefaultButton = UPDATE_NOW, .pszVerificationText = L"Don't show this version again", .pfCallback = on_update_dialog};
   int pressed = 0;
   BOOL never = FALSE;
   if (TaskDialogIndirect(&ask, &pressed, 0, &never) != S_OK) return 0;
@@ -988,7 +1129,6 @@ static int run_updater(const wchar_t *action, int wait) {
   return 1;
 }
 
-static HWND chosen_line;
 static int adding_dlc;  // The main window closes, the DLC is added in the setup window, and the main window comes back.
 static int choose_dlc(HWND window);
 
@@ -997,10 +1137,17 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM first, LPAR
   switch (message) {
   case WM_CREATE: fill(window), start_looking(window); return 0;
   case UPDATE_FOUND:
-  case WM_TIMER:
-    KillTimer(window, 1);
-    if (!IsWindowEnabled(window)) SetTimer(window, 1, 1000, 0);  // Another window of ours is open: when it closes.
-    else if (offer_update(window)) updating = 1, DestroyWindow(window);
+  case TRANSLATION_FOUND: show_notices(window); return 0;
+  case TRANSLATION_STEP: {
+    wchar_t text[96];
+    swprintf(text, 96, L"Downloading the translation...  %d of %d", (int)first, TRANSLATION_FILES);
+    SetDlgItemTextW(window, NEW_TRANSLATION, text);
+    InvalidateRect(GetDlgItem(window, NEW_TRANSLATION), 0, FALSE);
+    return 0;
+  }
+  case TRANSLATION_END: end_translation(window, (int)first); return 0;
+  case WM_SIZE:
+    if (first == SIZE_RESTORED && GetDlgItem(window, NEW_TRANSLATION)) show_notices(window);
     return 0;
   case WM_PAINT: paint_main(window); return 0;
   case WM_ACTIVATE:  // The chosen line is kept while another window is in front.
@@ -1011,6 +1158,7 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM first, LPAR
   case WM_DRAWITEM: {
     const DRAWITEMSTRUCT *item = (const DRAWITEMSTRUCT *)second;
     if (find_row((int)item->CtlID)) draw_row(item);
+    else if (item->CtlID == NEW_VERSION || item->CtlID == NEW_TRANSLATION) draw_notice(item);
     else draw_button(item);
     return TRUE;
   }
@@ -1022,7 +1170,12 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM first, LPAR
       click_x = -1;
     } else if (id == SAVES) ShellExecuteW(window, L"open", L"saves", 0, 0, SW_SHOWNORMAL);
     else if (id == KEYS) ShellExecuteW(window, L"open", L"notepad.exe", L"controllers.ini", 0, SW_SHOWNORMAL);
-    else if (id == PLAY) { if (!play(window)) DestroyWindow(window); }
+    else if (id == NEW_TRANSLATION) update_translation(window);
+    else if (translating >= 0 && (id == PLAY || id == NEW_VERSION || id == ADD_DLC)) return 0;  // Until it's here.
+    else if (id == NEW_VERSION) {
+      if (offer_update(window)) updating = 1, DestroyWindow(window);
+      else show_notices(window);
+    } else if (id == PLAY) { if (!play(window)) DestroyWindow(window); }
     else if (id == ADD_DLC && choose_dlc(window)) adding_dlc = 1, DestroyWindow(window);
     else if (id == IDCANCEL) DestroyWindow(window);
     return 0;

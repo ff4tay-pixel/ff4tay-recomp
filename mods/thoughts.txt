@@ -624,3 +624,101 @@ There are so many of them... But Palom is with me.
 @ tale 3, flag 404
 [Leonora]
 He told me to trust him... But I know when he's bluffing.
+
+# ----- Edge's Tale
+
+# Edge in Eblan, the night the second moon comes back; and each ninja in their own mission, in any order.
+@ tale 4
+[Edge]
+That moon again... So much for our days of peace.
+[Gekkou]
+That girl came out of the star... I must warn Master Edge.
+[Zangetsu]
+Tali-ho? Lali-ho? Being a dwarf is hard on an old back.
+[Izayoi]
+Just another trainee... No one must know I'm from Eblan.
+[Tsukinowa]
+Everyone here thinks I'm just a boy who loves magic. Perfect!
+
+# Zangetsu, after a drink at the dwarves' pub: the roof, and then the mine.
+@ tale 4, flag 68
+[Zangetsu]
+That tower... Master Edge must hear of it, whatever it takes.
+
+# Izayoi at the Tower of Trials.
+@ tale 4, flag 302
+[Izayoi]
+A whole tower to train one Epopt? What is Troia afraid of?
+
+# Izayoi has seen the Tower of Babil glow.
+@ tale 4, flag 303
+[Izayoi]
+Hang on, Master... I'll be back before you can miss me.
+
+# Tsukinowa has heard that Porom goes to Mount Ordeals.
+@ tale 4, flag 2
+[Tsukinowa]
+Porom is going all alone... I'll follow her, just in case.
+
+# Tsukinowa has seen the Tower of Babil glow.
+@ tale 4, flag 5
+[Tsukinowa]
+I couldn't even say goodbye to Porom... The master needs me!
+
+# Edge leaves the castle for the Tower of Babil.
+@ tale 4, flag 8
+[Edge]
+I told them to come back alive. That was an order!
+
+# At the graves of his parents.
+@ tale 4, flag 175
+[Edge]
+Father, Mother... No one else will go through what you did.
+
+# In the tower.
+@ tale 4, flag 9
+[Edge]
+Rubicante beat me right here. I'm not that brat anymore.
+
+# Tsukinowa joins, if he has come back.
+@ tale 4, flag 21
+[Tsukinowa]
+I'm with Master Edge! Now I'll show him what I learned.
+
+# Izayoi joins, if she has come back.
+@ tale 4, flag 22
+[Izayoi]
+He was worried about me... No, a ninja doesn't think of that.
+
+# Zangetsu joins, if he has come back.
+@ tale 4, flag 23
+[Zangetsu]
+So many stairs... But I'd follow the master to the very top.
+
+# Gekkou joins, if he has come back.
+@ tale 4, flag 24
+[Gekkou]
+My mission is done... Now I can fight for those monks, too.
+
+# They have seen the Mysterious Girl.
+@ tale 4, flag 25
+[Edge]
+Who is that girl? I don't like the way she makes me shiver.
+[Gekkou]
+I won't watch from the shadows again. Not this time.
+[Zangetsu]
+If it comes to that, these old bones will hold her back.
+[Izayoi]
+Whatever she is, she won't lay a hand on the master.
+[Tsukinowa]
+My knees are shaking... A ninja must not let it show.
+
+# The voices.
+@ tale 4, flag 26
+[Edge]
+Rubicante, warning me? She must be that dangerous...
+
+# They run away. (The end of the tale clears this flag.)
+@ tale 4, flag 94
+[Edge]
+Running isn't my style... But I'll get everyone out alive!

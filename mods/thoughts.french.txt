@@ -619,3 +619,101 @@ Ils sont si nombreux... Mais Palom est avec moi.
 @ tale 3, flag 404
 [Leonora]
 Il m'a dit de lui faire confiance... Mais je sais quand il bluffe.
+
+# ----- Edge's Tale
+
+# Edge in Eblan, the night the second moon comes back; and each ninja in their own mission, in any order.
+@ tale 4
+[Edge]
+Encore cette lune... Fini, le temps de la paix.
+[Gekkou]
+Cette fille est sortie de l'étoile... Je dois avertir Maître Edge.
+[Zangetsu]
+Tali-ho ? Lali-ho ? Jouer les nains, c'est dur pour un vieux dos.
+[Izayoi]
+Une novice parmi d'autres... Nul ne doit savoir que je viens d'Éblana.
+[Tsukinowa]
+Ici, on me prend pour un gamin passionné de magie. Parfait !
+
+# Zangetsu, after a drink at the dwarves' pub: the roof, and then the mine.
+@ tale 4, flag 68
+[Zangetsu]
+Cette tour... Maître Edge doit être averti, coûte que coûte.
+
+# Izayoi at the Tower of Trials.
+@ tale 4, flag 302
+[Izayoi]
+Une tour entière pour une prêtresse... De quoi Troïa a-t-elle peur ?
+
+# Izayoi has seen the Tower of Babil glow.
+@ tale 4, flag 303
+[Izayoi]
+Tenez bon, Maître... Je rentre avant que je ne vous manque.
+
+# Tsukinowa has heard that Porom goes to Mount Ordeals.
+@ tale 4, flag 2
+[Tsukinowa]
+Porom y va toute seule... Je vais la suivre, au cas où.
+
+# Tsukinowa has seen the Tower of Babil glow.
+@ tale 4, flag 5
+[Tsukinowa]
+Je n'ai même pas pu dire adieu à Porom... Le maître a besoin de moi !
+
+# Edge leaves the castle for the Tower of Babil.
+@ tale 4, flag 8
+[Edge]
+Je leur ai dit de revenir vivants. C'était un ordre !
+
+# At the graves of his parents.
+@ tale 4, flag 175
+[Edge]
+Père, Mère... Personne d'autre ne vivra ce que vous avez vécu.
+
+# In the tower.
+@ tale 4, flag 9
+[Edge]
+C'est ici que Rubicante m'a battu. Je ne suis plus ce gamin.
+
+# Tsukinowa joins, if he has come back.
+@ tale 4, flag 21
+[Tsukinowa]
+Je suis avec Maître Edge ! Je vais lui montrer ce que j'ai appris.
+
+# Izayoi joins, if she has come back.
+@ tale 4, flag 22
+[Izayoi]
+Il s'inquiétait pour moi... Non, un ninja ne pense pas à ça.
+
+# Zangetsu joins, if he has come back.
+@ tale 4, flag 23
+[Zangetsu]
+Que de marches... Mais je suivrai le maître jusqu'au sommet.
+
+# Gekkou joins, if he has come back.
+@ tale 4, flag 24
+[Gekkou]
+Ma mission est accomplie... Je peux enfin me battre pour ces moines.
+
+# They have seen the Mysterious Girl.
+@ tale 4, flag 25
+[Edge]
+Qui est cette fille ? Je n'aime pas les frissons qu'elle me donne.
+[Gekkou]
+Je ne resterai plus dans l'ombre. Pas cette fois.
+[Zangetsu]
+S'il le faut, mes vieux os la retiendront.
+[Izayoi]
+Quoi qu'elle soit, elle ne touchera pas au maître.
+[Tsukinowa]
+J'ai les genoux qui tremblent... Un ninja ne doit pas le montrer.
+
+# The voices.
+@ tale 4, flag 26
+[Edge]
+Rubicante, me mettre en garde ? Elle est donc si dangereuse...
+
+# They run away. (The end of the tale clears this flag.)
+@ tale 4, flag 94
+[Edge]
+Fuir n'est pas mon genre... Mais tous sortiront d'ici vivants !

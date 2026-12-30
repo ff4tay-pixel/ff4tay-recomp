@@ -991,3 +991,65 @@ Je n'aime pas le regard de ces soldats. Rentrons.
 Je n'aime pas le regard de ces soldats. Rentrons.
 [Soldier]
 Je n'aime pas le regard de ces soldats. Rentrons.
+
+# ----- The Lunarians' Tale
+
+# Golbez wakes up under the surface of the moon. (He is character 30, called Man in Black here, as in Rydia's tale.)
+@ tale 8
+[Man in Black]
+Après tant d'années, je rêve encore de ce que j'ai fait...
+
+# On his way up, he feels something.
+@ tale 8, flag 120
+[Man in Black]
+Quelque chose m'appelle... Seraient-ce les cristaux ?
+
+# It grows stronger.
+@ tale 8, flag 125
+[Man in Black]
+C'est plus fort à chaque pas... Ce n'est pas un rêve.
+
+# The Crystals of the palace have the color of blood.
+@ tale 8, flag 130
+[Man in Black]
+Des cristaux couleur de sang... Fusoya, où êtes-vous ?
+
+# Fusoya joins. (Cleared later.)
+@ tale 8, flag 140
+[Man in Black]
+Je me croyais seul éveillé. Je suis heureux qu'il soit là.
+[Fusoya]
+Notre long sommeil a été rompu... Qui a pu faire cela ?
+
+# They have fought the girl where the meteor fell. (This one and the next can come in any order.)
+@ tale 8, flag 151
+[Man in Black]
+Elle est tombée sans la moindre peur dans les yeux... Rien.
+[Fusoya]
+Une fille qui commande aux éons... Cela n'a aucun sens.
+
+# They have found Bahamut turned to stone.
+@ tale 8, flag 155
+[Man in Black]
+Bahamut, changé en pierre... Quelle puissance affrontons-nous ?
+[Fusoya]
+Le père des éons, enchaîné... Je n'aurais jamais cru voir cela.
+
+# After both. (Cleared later.)
+@ tale 8, flag 160
+[Man in Black]
+Elle cherchait les cristaux. Nous devons y arriver avant !
+[Fusoya]
+Je crains pour les cristaux... Pressons-nous, mes vieilles jambes.
+
+# To the moon's core. (The end of the tale leaves them at the palace, with this flag set.)
+@ tale 8, flag 165
+[Man in Black]
+Elles sont plusieurs... Cécil, sois prudent, là-bas.
+[Fusoya]
+Notre peuple dort, sans personne pour le protéger. Vite !
+
+# Golbez alone in the Lunar Whale. (Cleared at the end.)
+@ tale 8, flag 185
+[Man in Black]
+Fusoya, Père... Je ne gâcherai pas ce que vous m'avez donné.

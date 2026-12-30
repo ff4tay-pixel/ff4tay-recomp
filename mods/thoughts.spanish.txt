@@ -991,3 +991,65 @@ No me gusta cómo nos miran esos soldados. Vámonos a casa.
 No me gusta cómo nos miran esos soldados. Vámonos a casa.
 [Soldier]
 No me gusta cómo nos miran esos soldados. Vámonos a casa.
+
+# ----- The Lunarians' Tale
+
+# Golbez wakes up under the surface of the moon. (He is character 30, called Man in Black here, as in Rydia's tale.)
+@ tale 8
+[Man in Black]
+Después de tantos años, aún sueño con lo que hice...
+
+# On his way up, he feels something.
+@ tale 8, flag 120
+[Man in Black]
+Algo me está llamando... ¿Serán los Cristales?
+
+# It grows stronger.
+@ tale 8, flag 125
+[Man in Black]
+Es más fuerte a cada paso... Esto no es un sueño.
+
+# The Crystals of the palace have the color of blood.
+@ tale 8, flag 130
+[Man in Black]
+Cristales del color de la sangre... Fusoya, ¿dónde está?
+
+# Fusoya joins. (Cleared later.)
+@ tale 8, flag 140
+[Man in Black]
+Creía que solo yo estaba despierto. Me alegra que esté aquí.
+[Fusoya]
+Han roto nuestro largo sueño... ¿Quién habrá sido?
+
+# They have fought the girl where the meteor fell. (This one and the next can come in any order.)
+@ tale 8, flag 151
+[Man in Black]
+Cayó sin miedo en los ojos... Sin nada en ellos.
+[Fusoya]
+Una muchacha que controla a los eidolones... No tiene sentido.
+
+# They have found Bahamut turned to stone.
+@ tale 8, flag 155
+[Man in Black]
+Bahamut, convertido en piedra... ¿A qué poder nos enfrentamos?
+[Fusoya]
+El padre de los eidolones, encadenado... Jamás creí que lo vería.
+
+# After both. (Cleared later.)
+@ tale 8, flag 160
+[Man in Black]
+Buscaba los Cristales. ¡Tenemos que llegar antes!
+[Fusoya]
+Temo por los Cristales... Deprisa, viejas piernas mías.
+
+# To the moon's core. (The end of the tale leaves them at the palace, with this flag set.)
+@ tale 8, flag 165
+[Man in Black]
+Hay muchas como ella... Cecil, ten cuidado allá abajo.
+[Fusoya]
+Los nuestros duermen, sin nadie que los proteja. ¡Rápido!
+
+# Golbez alone in the Lunar Whale. (Cleared at the end.)
+@ tale 8, flag 185
+[Man in Black]
+Fusoya, padre... No desperdiciaré lo que me han dado.

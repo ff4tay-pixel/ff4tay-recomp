@@ -996,3 +996,65 @@ I don't like how those soldiers look at us. Let's go home.
 I don't like how those soldiers look at us. Let's go home.
 [Soldier]
 I don't like how those soldiers look at us. Let's go home.
+
+# ----- The Lunarians' Tale
+
+# Golbez wakes up under the surface of the moon. (He is character 30, called Man in Black here, as in Rydia's tale.)
+@ tale 8
+[Man in Black]
+After all these years, I still dream of what I did...
+
+# On his way up, he feels something.
+@ tale 8, flag 120
+[Man in Black]
+Something is calling me... Is it the Crystals?
+
+# It grows stronger.
+@ tale 8, flag 125
+[Man in Black]
+It grows stronger with every step... This is no dream.
+
+# The Crystals of the palace have the color of blood.
+@ tale 8, flag 130
+[Man in Black]
+Crystals the color of blood... Fusoya, where are you?
+
+# Fusoya joins. (Cleared later.)
+@ tale 8, flag 140
+[Man in Black]
+I thought I was the only one awake. I'm glad he's here.
+[Fusoya]
+Our long sleep was broken... Who could have done this?
+
+# They have fought the girl where the meteor fell. (This one and the next can come in any order.)
+@ tale 8, flag 151
+[Man in Black]
+She fell, and there was no fear in her eyes... Nothing at all.
+[Fusoya]
+A girl who commands Eidolons... This makes no sense.
+
+# They have found Bahamut turned to stone.
+@ tale 8, flag 155
+[Man in Black]
+Bahamut, turned to stone... What power are we facing?
+[Fusoya]
+The Hallowed Father, in chains... I never thought I'd see it.
+
+# After both. (Cleared later.)
+@ tale 8, flag 160
+[Man in Black]
+She was looking for the Crystals. We must get there first!
+[Fusoya]
+I fear for the Crystals... These old legs must hurry.
+
+# To the moon's core. (The end of the tale leaves them at the palace, with this flag set.)
+@ tale 8, flag 165
+[Man in Black]
+There are many of her... Cecil, be careful down there.
+[Fusoya]
+Our people are asleep, with no one to protect them. Hurry!
+
+# Golbez alone in the Lunar Whale. (Cleared at the end.)
+@ tale 8, flag 185
+[Man in Black]
+Fusoya, Father... I won't waste what you gave me.

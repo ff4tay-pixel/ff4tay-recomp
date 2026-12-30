@@ -991,3 +991,65 @@ Não gosto do jeito que esses soldados nos olham. Vamos para casa.
 Não gosto do jeito que esses soldados nos olham. Vamos para casa.
 [Soldier]
 Não gosto do jeito que esses soldados nos olham. Vamos para casa.
+
+# ----- The Lunarians' Tale
+
+# Golbez wakes up under the surface of the moon. (He is character 30, called Man in Black here, as in Rydia's tale.)
+@ tale 8
+[Man in Black]
+Depois de tantos anos, ainda sonho com o que fiz...
+
+# On his way up, he feels something.
+@ tale 8, flag 120
+[Man in Black]
+Algo está me chamando... Serão os Cristais?
+
+# It grows stronger.
+@ tale 8, flag 125
+[Man in Black]
+Fica mais forte a cada passo... Isto não é um sonho.
+
+# The Crystals of the palace have the color of blood.
+@ tale 8, flag 130
+[Man in Black]
+Cristais da cor do sangue... Fusoya, onde está você?
+
+# Fusoya joins. (Cleared later.)
+@ tale 8, flag 140
+[Man in Black]
+Pensei que só eu estivesse acordado. Fico feliz que ele esteja aqui.
+[Fusoya]
+Nosso longo sono foi interrompido... Quem fez isso?
+
+# They have fought the girl where the meteor fell. (This one and the next can come in any order.)
+@ tale 8, flag 151
+[Man in Black]
+Ela caiu sem medo nos olhos... Sem nada neles.
+[Fusoya]
+Uma garota que controla os Eidolons... Isso não faz sentido.
+
+# They have found Bahamut turned to stone.
+@ tale 8, flag 155
+[Man in Black]
+Bahamut, transformado em pedra... Que poder estamos enfrentando?
+[Fusoya]
+O pai dos Eidolons, acorrentado... Nunca pensei que veria isso.
+
+# After both. (Cleared later.)
+@ tale 8, flag 160
+[Man in Black]
+Ela procurava os Cristais. Temos que chegar primeiro!
+[Fusoya]
+Temo pelos Cristais... Depressa, minhas velhas pernas.
+
+# To the moon's core. (The end of the tale leaves them at the palace, with this flag set.)
+@ tale 8, flag 165
+[Man in Black]
+Há muitas como ela... Cecil, tome cuidado aí embaixo.
+[Fusoya]
+Nosso povo dorme, sem ninguém para protegê-lo. Depressa!
+
+# Golbez alone in the Lunar Whale. (Cleared at the end.)
+@ tale 8, flag 185
+[Man in Black]
+Fusoya, pai... Não vou desperdiçar o que me deram.

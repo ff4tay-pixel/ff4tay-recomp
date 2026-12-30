@@ -509,6 +509,30 @@ PATCHES[0x8001F240] += (WINDOWS, WINDOWS + ''' {
   cpu.r[1] = stack;
  }''', '''uint32_t minimap_call(uint32_t, uint32_t, uint32_t);
 void f_80068eac(void); void f_800438ac(void); void f_800686e4(void); void f_80067a78(void);''')
+# After the minimap, what the leader thinks (runtime/thoughts.c). It goes from the end of the minimap's loop, so that its patch is still found.
+MINIMAP_ENDS = '''else if (call == 3) f_800686e4(); else f_80067a78();
+  }
+  cpu.r[1] = stack;
+ }'''
+PATCHES[0x8001F240] += (MINIMAP_ENDS, MINIMAP_ENDS + ''' {
+  uint32_t stack = cpu.r[1], game = rd32(cpu.r[28]);
+  cpu.r[1] = stack - 0x100, cpu.lr = 0x8001fda8u;
+  for (uint32_t n = 0, call; (call = thoughts_call(game, stack - 0xc0, n)); n++) {
+    if (call == 1) f_80068eac(); else if (call == 2) f_80015660(); else if (call == 3) f_800686e4(); else f_80067a78();
+  }
+  cpu.r[1] = stack;
+ }''', 'uint32_t thoughts_call(uint32_t, uint32_t, uint32_t); void f_80015660(void);')
+# The same on the world map, once it's drawn. r31 is its context.
+WORLD_DRAWN = 'cpu.lr = 0x80069324u; f_80073a00();'
+PATCHES[0x800692EC] = PATCHES.get(0x800692EC, ()) + (WORLD_DRAWN, WORLD_DRAWN + ''' {
+  uint32_t stack = cpu.r[1], game = rd32(cpu.r[31]);
+  cpu.r[1] = stack - 0x100, cpu.lr = 0x80069324u;
+  for (uint32_t n = 0, call; (call = thoughts_call(game, stack - 0xc0, n)); n++) {
+    if (call == 1) f_80068eac(); else if (call == 2) f_80015660(); else if (call == 3) f_800686e4(); else f_80067a78();
+  }
+  cpu.r[1] = stack;
+ }''', '''uint32_t thoughts_call(uint32_t, uint32_t, uint32_t);
+void f_80068eac(void); void f_80015660(void); void f_800686e4(void); void f_80067a78(void);''')
 # What a window is filled with, plain or from one color to another: that of the minimap lets the map be seen through.
 PLAIN, RAMP = 'cpu.lr = 0x80043b38u; f_800686e4();', 'cpu.lr = 0x80043b98u; f_80068798();'
 PATCHES[0x800438AC] += (PLAIN, 'cpu.r[9] = minimap_fill(cpu.r[9]); ' + PLAIN, 'uint32_t minimap_fill(uint32_t);',

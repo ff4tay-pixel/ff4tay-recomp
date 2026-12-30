@@ -1,0 +1,229 @@
+# Thought bubbles in Portuguese: see thoughts.txt, which has the same in English and says how to edit it.
+# The names in brackets stay in English, as they say who thinks.
+
+# ----- For the tales that have no moments yet (only to try the bubble)
+
+[Ceodore]
+Tenho que ser digno das Asas Vermelhas...
+
+[Hooded Man]
+...
+
+[Cecil]
+Um rei não pode deixar que o povo o veja hesitar.
+
+[Rosa]
+Por favor, que os dois voltem para casa.
+
+[Kain]
+Lá em cima o vento é diferente.
+
+[Rydia]
+Por que os Eidolons não me respondem?
+
+[Cid]
+Estes velhos ossos bem que precisavam de uma aeronave!
+
+[Edward]
+Este lugar tem uma melodia, para quem sabe ouvir.
+
+[Yang]
+Corpo parado, mente clara.
+
+[Ursula]
+Um dia meu pai terá que me aceitar como aluna.
+
+[Palom]
+Até os gênios precisam de uma pausa.
+
+[Porom]
+É bom que o Palom esteja se comportando...
+
+[Leonora]
+Era primeiro o fogo e depois o raio...?
+
+[Edge]
+Se o velho me visse agora, me mandaria ficar quieto.
+
+[Luca]
+Calca e Brina precisam de óleo. E todo o resto aqui também.
+
+[Harley]
+Sua Majestade já devia ter comido alguma coisa.
+
+[Golbez]
+A lua está silenciosa demais.
+
+[Man in Black]
+...
+
+[Fusoya]
+Algo se agita onde tudo deveria dormir.
+
+[Gekkou]
+Um muro não se cansa de ficar de pé.
+
+[Izayoi]
+Nenhuma pegada. Ótimo.
+
+[Zangetsu]
+A paciência também é uma arma.
+
+[Tsukinowa]
+Eu não estava cochilando! Estava... meditando.
+
+[Biggs]
+Olhos abertos. O capitão conta conosco.
+
+[Wedge]
+O que será que tem hoje para o jantar em Baron?
+
+[Calca]
+Tique... taque... tique...
+
+[Brina]
+Lá, lá... lá?
+
+# ----- Ceodore's Tale
+
+# On the way to the Adamant Isle. In Baron, Cecil and Rosa.
+@ tale 0
+[Ceodore]
+O Emblema de Cavaleiro... Não volto para a nave sem ele.
+[Cecil]
+Aquele sonho de novo... E ainda nenhuma notícia do Ceodore.
+[Rosa]
+Ceodore... Por favor, volte são e salvo.
+
+# In the Adamant Isle Grotto, with Biggs and Wedge.
+@ tale 0, flag 179
+[Ceodore]
+Vou mostrar ao capitão Biggs que não sou só o filho do rei.
+[Biggs]
+Príncipe ou não, aqui ele é um escudeiro como outro qualquer.
+[Wedge]
+O capitão é duro com ele, mas no fundo se preocupa.
+
+# They leave him to go on alone.
+@ tale 0, flag 174
+[Ceodore]
+Agora não tenho em quem me apoiar. Esta batalha é minha.
+
+# He has the emblem.
+@ tale 0, flag 177
+[Ceodore]
+Aquele poder... Veio mesmo de mim?
+[Biggs]
+Nada mal, garoto. Mas nunca vou dizer isso a você.
+[Wedge]
+Suas Majestades vão ficar tão orgulhosos dele!
+
+# Baron is attacked, and the moon is seen.
+@ tale 0, flag 4
+[Cecil]
+Uma segunda lua... Vai acontecer tudo de novo?
+[Rosa]
+Aquela lua... Tenho um péssimo pressentimento.
+
+@ tale 0, flag 15
+[Cid]
+Monstros nos meus céus? Não enquanto eu estiver de pé!
+
+# The airship falls.
+@ tale 0, flag 8
+[Ceodore]
+Capitão Biggs... Wedge... Só restei eu.
+
+# The Hooded Man joins him.
+@ tale 0, flag 183
+[Ceodore]
+Quem será ele? Nunca vi ninguém lutar assim.
+[Hooded Man]
+Tenho assuntos em Baron. O garoto só vai pelo mesmo caminho.
+
+# Mysidia: Porom, and the smoke over Baron.
+@ tale 0, flag 11
+[Ceodore]
+Fumaça sobre Baron... Pai, mãe, tomara que estejam bem!
+[Hooded Man]
+Aquela maga branca tem olhos atentos...
+
+@ tale 0, flag 44
+[Ceodore]
+Fumaça sobre Baron... Pai, mãe, tomara que estejam bem!
+[Hooded Man]
+Aquela maga branca tem olhos atentos...
+[White Mage]
+Temos que levá-los a salvo até Baron. Porom conta conosco.
+[Black Mage]
+A Estrada do Diabo... Por que tinha que ser a gente?
+
+# The guards of Baron don't know him.
+@ tale 0, flag 184
+[Ceodore]
+Aqueles guardas, tão pálidos... Por que não me conheciam?
+[Hooded Man]
+Igual àquela vez... Há algo errado em Baron.
+
+# The castle. The Hooded Man goes on alone.
+@ tale 0, flag 14
+[Hooded Man]
+Uma voz... Tão fraca. Alguém está me chamando?
+
+@ tale 0, flag 16
+[Hooded Man]
+Então esse é o rei Cecil... Não tinha o olhar de um rei.
+
+@ tale 0, flag 29
+[Ceodore]
+Não sobrou ninguém... Mãe, Cid, onde vocês estão?
+[Hooded Man]
+É melhor o garoto não ver o rei do jeito que ele está agora.
+
+@ tale 0, flag 18
+[Ceodore]
+Se a Enterprise sumiu, minha mãe e o Cid devem ter escapado!
+
+# What the Hooded Man is after.
+@ tale 0, flag 185
+[Hooded Man]
+Vou encontrar aquele dragontino... mesmo que me custe a vida.
+
+# They have to leave Baron.
+@ tale 0, flag 19
+[Ceodore]
+É o meu lar... e temos que fugir dele.
+[Hooded Man]
+A noroeste, para Mist. Eles não vão demorar a nos seguir.
+
+@ tale 0, flag 187
+[Ceodore]
+Um dragontino que deixou Baron... Será ele?
+[Hooded Man]
+Ninguém nos seguiria até uma montanha desabada. Espero.
+
+# Mist Cave.
+@ tale 0, flag 20
+[Ceodore]
+A névoa nos escondeu... como se quisesse nos proteger.
+[Hooded Man]
+Esta névoa... Parece viva.
+
+@ tale 0, flag 25
+[Ceodore]
+Dói tudo... mas não vou atrasá-lo.
+[Hooded Man]
+Ele se levantou sozinho. Ótimo.
+
+@ tale 0, flag 26
+[Ceodore]
+Nós o vencemos juntos! Estou ficando mais forte.
+[Hooded Man]
+Ele tem a coragem dos pais.
+
+# The end of the tale.
+@ tale 0, flag 23
+[Ceodore]
+Cheguei até aqui. Não vou parar agora.
+[Hooded Man]
+Ainda há algo que preciso fazer.

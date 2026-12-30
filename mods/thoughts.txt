@@ -1,0 +1,234 @@
+# Thought bubbles: what the leader of the party thinks when the player stands still.
+#
+#   - [Name] of the character, and under it what they think, in one line of about 80 letters at most: the game splits it in two.
+#   - @ tale 0, flag 27 begins a moment of the story: from when the tale sets that flag. Without a flag, from the beginning of the tale.
+#     A character keeps their thought until a later moment, further down, has another one for them. So the order here is that of the story.
+#   - A character with no thought has no bubble.
+#   - Lines that start with # aren't read. Save the file and start the game again to see the changes.
+
+# ----- For the tales that have no moments yet (only to try the bubble)
+
+[Ceodore]
+I have to be worthy of the Red Wings...
+
+[Hooded Man]
+...
+
+[Cecil]
+A king must not let his people see him waver.
+
+[Rosa]
+Please, let them both come home.
+
+[Kain]
+The wind feels different from up there.
+
+[Rydia]
+Why won't the Eidolons answer me?
+
+[Cid]
+These old bones could use an airship right about now!
+
+[Edward]
+There is a melody in this place, if one listens.
+
+[Yang]
+A still body, a clear mind.
+
+[Ursula]
+One day Father will have to accept me as his pupil.
+
+[Palom]
+Even geniuses need a break.
+
+[Porom]
+Palom had better be behaving himself...
+
+[Leonora]
+Was it fire first, and then thunder...?
+
+[Edge]
+If the old man could see me now, he'd tell me to sit still.
+
+[Luca]
+Calca and Brina need oiling. So does everything else here.
+
+[Harley]
+His Majesty should have eaten something by now.
+
+[Golbez]
+The moon is far too silent.
+
+[Man in Black]
+...
+
+[Fusoya]
+Something stirs where all should be asleep.
+
+[Gekkou]
+A wall does not tire of standing.
+
+[Izayoi]
+No footprints. Good.
+
+[Zangetsu]
+Patience is also a weapon.
+
+[Tsukinowa]
+I wasn't dozing off! I was... meditating.
+
+[Biggs]
+Eyes open. The captain is counting on us.
+
+[Wedge]
+I wonder what's for dinner back in Baron.
+
+[Calca]
+Tick... tock... tick...
+
+[Brina]
+La la... la?
+
+# ----- Ceodore's Tale
+
+# On the way to the Adamant Isle. In Baron, Cecil and Rosa.
+@ tale 0
+[Ceodore]
+The Knight's Emblem... I won't go back to the ship without it.
+[Cecil]
+That dream again... And still no word from Ceodore.
+[Rosa]
+Ceodore... Please come home safely.
+
+# In the Adamant Isle Grotto, with Biggs and Wedge.
+@ tale 0, flag 179
+[Ceodore]
+I'll show Captain Biggs that I'm not just the king's son.
+[Biggs]
+Prince or not, out here he's a squire like any other.
+[Wedge]
+The captain is hard on him, but he does worry.
+
+# They leave him to go on alone.
+@ tale 0, flag 174
+[Ceodore]
+No one to lean on now. This is my battle.
+
+# He has the emblem.
+@ tale 0, flag 177
+[Ceodore]
+That power... Did it really come from me?
+[Biggs]
+Not bad, kid. Not that I'd ever tell you.
+[Wedge]
+Their Majesties will be so proud of him!
+
+# Baron is attacked, and the moon is seen.
+@ tale 0, flag 4
+[Cecil]
+A second moon... Is it all happening again?
+[Rosa]
+That moon... I have a terrible feeling about it.
+
+@ tale 0, flag 15
+[Cid]
+Monsters in my skies? Not while I'm still kicking!
+
+# The airship falls.
+@ tale 0, flag 8
+[Ceodore]
+Captain Biggs... Wedge... I'm the only one left.
+
+# The Hooded Man joins him.
+@ tale 0, flag 183
+[Ceodore]
+Who is he? I've never seen anyone fight like that.
+[Hooded Man]
+I have business in Baron. The boy is only going the same way.
+
+# Mysidia: Porom, and the smoke over Baron.
+@ tale 0, flag 11
+[Ceodore]
+Smoke over Baron... Father, Mother, please be all right!
+[Hooded Man]
+That white mage has sharp eyes...
+
+@ tale 0, flag 44
+[Ceodore]
+Smoke over Baron... Father, Mother, please be all right!
+[Hooded Man]
+That white mage has sharp eyes...
+[White Mage]
+We must see them safely to Baron. Porom is counting on us.
+[Black Mage]
+The Devil's Road... Why did it have to be us?
+
+# The guards of Baron don't know him.
+@ tale 0, flag 184
+[Ceodore]
+Those guards were so pale... Why didn't they know me?
+[Hooded Man]
+Just like before... Something is wrong in Baron.
+
+# The castle. The Hooded Man goes on alone.
+@ tale 0, flag 14
+[Hooded Man]
+A voice... So faint. Is someone calling me?
+
+@ tale 0, flag 16
+[Hooded Man]
+So that is King Cecil... Those were not the eyes of a king.
+
+@ tale 0, flag 29
+[Ceodore]
+There's no one left... Mother, Cid, where are you?
+[Hooded Man]
+Better that the boy doesn't see the king as he is now.
+
+@ tale 0, flag 18
+[Ceodore]
+If the Enterprise is gone, Mother and Cid must have escaped!
+
+# What the Hooded Man is after.
+@ tale 0, flag 185
+[Hooded Man]
+I will find that dragoon... even if it costs me my life.
+
+# They have to leave Baron.
+@ tale 0, flag 19
+[Ceodore]
+My own home... and we have to run from it.
+[Hooded Man]
+Northwest, to Mist. They won't be far behind us.
+
+@ tale 0, flag 187
+[Ceodore]
+A dragoon who left Baron... Could it be him?
+[Hooded Man]
+No one would follow us into a collapsed mountain. I hope.
+
+# Mist Cave.
+@ tale 0, flag 20
+[Ceodore]
+The mist hid us... as if it wanted to protect us.
+[Hooded Man]
+This mist... It feels alive.
+
+@ tale 0, flag 25
+[Ceodore]
+Everything hurts... but I won't slow him down.
+[Hooded Man]
+He got up again on his own. Good.
+
+@ tale 0, flag 26
+[Ceodore]
+We beat that thing together! I'm getting stronger.
+[Hooded Man]
+He has his parents' courage.
+
+# The end of the tale.
+@ tale 0, flag 23
+[Ceodore]
+I've come this far. I won't stop now.
+[Hooded Man]
+There is still something I must do.

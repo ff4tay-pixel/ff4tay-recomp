@@ -56,6 +56,8 @@ static const Mod mods[] = {
    L"Each character still standing gets all the experience of the battle, instead of a share. Levels go up faster.", .live = 1},
   {L"Quality of Life", L"mod_battle_portrait", L"battle_portrait", 0, L"Portrait beside the commands",
    L"The window of commands shows the portrait of the one whose turn it is, at the left of the commands.", .live = 1},
+  {L"Quality of Life", L"mod_thoughts", L"thoughts", L"mods\\thoughts.txt", L"Thought bubbles",
+   L"Stand still for a few seconds and a bubble shows what the leader thinks. Change the leader to see what the others think.", .live = 1},
   {L"Quality of Life", L"mod_bands", L"bands", L"mods\\bands.txt", L"Band descriptions",
    L"The 83 Band descriptions say what each character does: damage, elements, spells and chances. Text only, the game plays the same."},
   {L"Quality of Life", L"mod_spells", L"spells", L"mods\\spells.txt", L"Magic descriptions",

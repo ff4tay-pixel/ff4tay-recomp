@@ -232,3 +232,165 @@ He has his parents' courage.
 I've come this far. I won't stop now.
 [Hooded Man]
 There is still something I must do.
+
+# ----- Kain's Tale
+
+# Kain on Mount Ordeals.
+@ tale 7
+[Kain]
+Not yet... Something still keeps me on this mountain.
+
+# He hears a voice.
+@ tale 7, flag 111
+[Kain]
+That voice... I'm not alone on this mountain.
+
+# After what he sees at the top.
+@ tale 7, flag 115
+[Kain]
+That voice was full of pain. Why does it feel so close?
+
+# On the Devil's Road, with a Crystal and one thing in mind.
+@ tale 7, flag 120
+[Kain]
+The Crystals mean nothing to me. I only want Cecil.
+
+# In Baron.
+@ tale 7, flag 132
+[Kain]
+Baron... Nothing here can stop me now.
+
+# With the Mysterious Girl.
+@ tale 7, flag 134
+[Kain]
+That girl hides something. No matter, if she takes me to Cecil.
+
+# He is given an airship.
+@ tale 7, flag 135
+[Kain]
+Fabul, then Damcyan. Two more Crystals, and Cecil is mine.
+
+# On the airship, over Damcyan.
+@ tale 7, flag 13
+[Kain]
+Damcyan... Edward won't hand over his Crystal easily.
+
+# In Damcyan.
+@ tale 7, flag 170
+[Kain]
+Don't stand in my way, Edward. I won't ask twice.
+
+# Meanwhile, Ceodore and the Hooded Man in Mist.
+@ tale 7, flag 30
+[Ceodore]
+So this is Mist... It's so quiet here.
+[Hooded Man]
+This village... I have a debt here that I can never repay.
+
+# They will go on across the fallen mountain.
+@ tale 7, flag 31
+[Ceodore]
+East, through a mountain that fell down? He must be joking...
+[Hooded Man]
+They won't look for us on that mountain.
+
+# On the cliff.
+@ tale 7, flag 6
+[Ceodore]
+Don't look down... Whatever happens, don't look down.
+[Hooded Man]
+One step at a time. He can do it.
+
+# Ceodore slips.
+@ tale 7, flag 0
+[Ceodore]
+That was close... I have to watch my step.
+
+# They are down.
+@ tale 7, flag 2
+[Ceodore]
+I climbed down that cliff. Me! If Father had seen it...
+[Hooded Man]
+That airship was from Baron... What are they after?
+
+# Kaipo: soldiers come at night.
+@ tale 7, flag 3
+[Ceodore]
+They were soldiers of Baron once... Who did that to them?
+[Hooded Man]
+We can't stay. The underground waterway is our best chance.
+
+# In the waterway, after a rest. He called his mother in his sleep.
+@ tale 7, flag 7
+[Ceodore]
+I dreamed of Mother... I hope she's somewhere safe.
+[Hooded Man]
+He called for his mother in his sleep. We must hurry.
+
+# The way out.
+@ tale 7, flag 8
+[Ceodore]
+Sunlight at last! I'd almost forgotten how it feels.
+[Hooded Man]
+We're out, but this is when people grow careless.
+
+# Down the waterfall.
+@ tale 7, flag 9
+[Ceodore]
+I jumped off a waterfall! No one will ever believe me.
+[Hooded Man]
+He jumped without a second thought. He has nerve.
+
+# Behind the waterfall.
+@ tale 7, flag 10
+[Ceodore]
+The monsters are getting worse... What is happening?
+[Hooded Man]
+Damcyan is close. Let us not be too late.
+
+# They see the Enterprise.
+@ tale 7, flag 12
+[Ceodore]
+The Enterprise! Then Mother must be here too!
+[Hooded Man]
+If Cid came this far, something has happened.
+
+# Rosa has been taken away.
+@ tale 7, flag 21
+[Ceodore]
+Mother, hold on! I'm coming for you!
+[Hooded Man]
+So he has Rosa... I will not let him get away.
+[Cid]
+Faster, old girl! We're bringing Rosa home!
+
+# Back in Baron.
+@ tale 7, flag 145
+[Ceodore]
+I'm home... but it doesn't feel like home at all.
+[Hooded Man]
+He is here. This time, it ends.
+[Cid]
+I know every stone of this castle. We'll find Rosa!
+
+# The real Kain is back.
+@ tale 7, flag 142
+[Ceodore]
+All this time, I was fighting beside Kain himself...
+[Rosa]
+Kain is back... Now, only Cecil is missing.
+[Kain]
+No more running. I have faced myself at last.
+[Cid]
+About time that dragoon came to his senses!
+
+# They see Cecil: the end of the tale.
+@ tale 7, flag 150
+[Ceodore]
+Father is safe. So why am I still worried?
+[Rosa]
+Cecil's smile... It wasn't the one I know.
+[Kain]
+Something is wrong with Cecil. I know that look.
+[Cid]
+All's well that ends well... So why do I have this itch?

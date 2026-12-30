@@ -227,3 +227,165 @@ Ele tem a coragem dos pais.
 Cheguei até aqui. Não vou parar agora.
 [Hooded Man]
 Ainda há algo que preciso fazer.
+
+# ----- Kain's Tale
+
+# Kain on Mount Ordeals.
+@ tale 7
+[Kain]
+Ainda não... Algo ainda me prende a esta montanha.
+
+# He hears a voice.
+@ tale 7, flag 111
+[Kain]
+Essa voz... Não estou sozinho nesta montanha.
+
+# After what he sees at the top.
+@ tale 7, flag 115
+[Kain]
+Aquela voz cheia de dor... Por que parece tão próxima?
+
+# On the Devil's Road, with a Crystal and one thing in mind.
+@ tale 7, flag 120
+[Kain]
+Os Cristais não me importam. Só quero o Cecil.
+
+# In Baron.
+@ tale 7, flag 132
+[Kain]
+Baron... Nada aqui pode me deter agora.
+
+# With the Mysterious Girl.
+@ tale 7, flag 134
+[Kain]
+Essa garota esconde algo. Tanto faz, se ela me levar até Cecil.
+
+# He is given an airship.
+@ tale 7, flag 135
+[Kain]
+Fabul e depois Damcyan. Mais dois Cristais, e Cecil será meu.
+
+# On the airship, over Damcyan.
+@ tale 7, flag 13
+[Kain]
+Damcyan... Edward não vai entregar o Cristal facilmente.
+
+# In Damcyan.
+@ tale 7, flag 170
+[Kain]
+Não fique no meu caminho, Edward. Não vou pedir duas vezes.
+
+# Meanwhile, Ceodore and the Hooded Man in Mist.
+@ tale 7, flag 30
+[Ceodore]
+Então isto é Mist... Que silêncio há aqui.
+[Hooded Man]
+Esta aldeia... Tenho aqui uma dívida que nunca poderei pagar.
+
+# They will go on across the fallen mountain.
+@ tale 7, flag 31
+[Ceodore]
+Para o leste, por uma montanha desabada? Só pode ser brincadeira...
+[Hooded Man]
+Naquela montanha não vão nos procurar.
+
+# On the cliff.
+@ tale 7, flag 6
+[Ceodore]
+Não olhe para baixo... Aconteça o que acontecer, não olhe.
+[Hooded Man]
+Um passo de cada vez. Ele consegue.
+
+# Ceodore slips.
+@ tale 7, flag 0
+[Ceodore]
+Essa foi por pouco... Tenho que olhar onde piso.
+
+# They are down.
+@ tale 7, flag 2
+[Ceodore]
+Desci aquele penhasco. Eu! Se meu pai tivesse visto...
+[Hooded Man]
+Aquela aeronave era de Baron... O que estão procurando?
+
+# Kaipo: soldiers come at night.
+@ tale 7, flag 3
+[Ceodore]
+Eram soldados de Baron... Quem fez isso com eles?
+[Hooded Man]
+Não podemos ficar. O melhor é ir pelo canal subterrâneo.
+
+# In the waterway, after a rest. He called his mother in his sleep.
+@ tale 7, flag 7
+[Ceodore]
+Sonhei com minha mãe... Tomara que esteja em segurança.
+[Hooded Man]
+Ele chamou a mãe enquanto dormia. Temos que nos apressar.
+
+# The way out.
+@ tale 7, flag 8
+[Ceodore]
+Enfim, o sol! Quase tinha esquecido como era.
+[Hooded Man]
+Saímos, mas é agora que a gente se descuida.
+
+# Down the waterfall.
+@ tale 7, flag 9
+[Ceodore]
+Pulei de uma cachoeira! Ninguém vai acreditar em mim.
+[Hooded Man]
+Pulou sem pensar duas vezes. Ele tem coragem.
+
+# Behind the waterfall.
+@ tale 7, flag 10
+[Ceodore]
+Os monstros estão cada vez piores... O que está acontecendo?
+[Hooded Man]
+Damcyan está perto. Tomara que não seja tarde demais.
+
+# They see the Enterprise.
+@ tale 7, flag 12
+[Ceodore]
+A Enterprise! Então minha mãe também deve estar aqui!
+[Hooded Man]
+Se o Cid veio até aqui, é porque algo aconteceu.
+
+# Rosa has been taken away.
+@ tale 7, flag 21
+[Ceodore]
+Mãe, aguente firme! Estou indo!
+[Hooded Man]
+Então ele está com a Rosa... Não vou deixá-lo escapar.
+[Cid]
+Mais rápido, minha velha! Vamos trazer a Rosa para casa!
+
+# Back in Baron.
+@ tale 7, flag 145
+[Ceodore]
+Estou em casa... mas já não parece a minha casa.
+[Hooded Man]
+Ele está aqui. Desta vez, tudo acaba.
+[Cid]
+Conheço cada pedra deste castelo. Vamos encontrar a Rosa!
+
+# The real Kain is back.
+@ tale 7, flag 142
+[Ceodore]
+Todo esse tempo eu lutei ao lado do próprio Kain...
+[Rosa]
+Kain voltou... Agora só falta o Cecil.
+[Kain]
+Chega de fugir. Finalmente enfrentei a mim mesmo.
+[Cid]
+Já era hora de aquele dragontino cair em si!
+
+# They see Cecil: the end of the tale.
+@ tale 7, flag 150
+[Ceodore]
+Meu pai está a salvo. Então por que ainda estou preocupado?
+[Rosa]
+O sorriso do Cecil... Não era o que eu conheço.
+[Kain]
+Há algo errado com o Cecil. Conheço esse olhar.
+[Cid]
+Tudo está bem quando acaba bem... Então por que essa cisma?

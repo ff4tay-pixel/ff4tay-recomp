@@ -227,3 +227,165 @@ Tiene el valor de sus padres.
 He llegado hasta aquí. No voy a parar ahora.
 [Hooded Man]
 Aún me queda algo por hacer.
+
+# ----- Kain's Tale
+
+# Kain on Mount Ordeals.
+@ tale 7
+[Kain]
+Aún no... Algo me retiene todavía en esta montaña.
+
+# He hears a voice.
+@ tale 7, flag 111
+[Kain]
+Esa voz... No estoy solo en esta montaña.
+
+# After what he sees at the top.
+@ tale 7, flag 115
+[Kain]
+Esa voz llena de dolor... ¿Por qué la siento tan cerca?
+
+# On the Devil's Road, with a Crystal and one thing in mind.
+@ tale 7, flag 120
+[Kain]
+Los Cristales no me importan. Solo quiero a Cecil.
+
+# In Baron.
+@ tale 7, flag 132
+[Kain]
+Baron... Ya nada de aquí puede detenerme.
+
+# With the Mysterious Girl.
+@ tale 7, flag 134
+[Kain]
+Esa chica oculta algo. Da igual, si me lleva hasta Cecil.
+
+# He is given an airship.
+@ tale 7, flag 135
+[Kain]
+Fabul y luego Damcyan. Dos Cristales más, y Cecil será mío.
+
+# On the airship, over Damcyan.
+@ tale 7, flag 13
+[Kain]
+Damcyan... Edward no entregará su Cristal fácilmente.
+
+# In Damcyan.
+@ tale 7, flag 170
+[Kain]
+No te cruces en mi camino, Edward. No lo diré dos veces.
+
+# Meanwhile, Ceodore and the Hooded Man in Mist.
+@ tale 7, flag 30
+[Ceodore]
+Así que esto es Mist... Qué silencio hay aquí.
+[Hooded Man]
+Esta aldea... Aquí tengo una deuda que nunca podré pagar.
+
+# They will go on across the fallen mountain.
+@ tale 7, flag 31
+[Ceodore]
+¿Al este, por una montaña derrumbada? Será una broma...
+[Hooded Man]
+En esa montaña no nos buscarán.
+
+# On the cliff.
+@ tale 7, flag 6
+[Ceodore]
+No mires abajo... Pase lo que pase, no mires abajo.
+[Hooded Man]
+Paso a paso. Puede conseguirlo.
+
+# Ceodore slips.
+@ tale 7, flag 0
+[Ceodore]
+Por qué poco... Tengo que mirar dónde piso.
+
+# They are down.
+@ tale 7, flag 2
+[Ceodore]
+He bajado ese precipicio. ¡Yo! Si padre lo hubiera visto...
+[Hooded Man]
+Esa aeronave era de Baron... ¿Qué estarán buscando?
+
+# Kaipo: soldiers come at night.
+@ tale 7, flag 3
+[Ceodore]
+Eran soldados de Baron... ¿Quién les ha hecho eso?
+[Hooded Man]
+No podemos quedarnos. Lo mejor es ir por el canal subterráneo.
+
+# In the waterway, after a rest. He called his mother in his sleep.
+@ tale 7, flag 7
+[Ceodore]
+He soñado con madre... Ojalá esté en un lugar seguro.
+[Hooded Man]
+Ha llamado a su madre en sueños. Hay que darse prisa.
+
+# The way out.
+@ tale 7, flag 8
+[Ceodore]
+¡Por fin el sol! Casi había olvidado cómo era.
+[Hooded Man]
+Hemos salido, pero ahora es cuando uno se descuida.
+
+# Down the waterfall.
+@ tale 7, flag 9
+[Ceodore]
+¡He saltado por una cascada! No me va a creer nadie.
+[Hooded Man]
+Ha saltado sin pensarlo. Tiene agallas.
+
+# Behind the waterfall.
+@ tale 7, flag 10
+[Ceodore]
+Los monstruos son cada vez peores... ¿Qué está pasando?
+[Hooded Man]
+Damcyan está cerca. Espero que no sea demasiado tarde.
+
+# They see the Enterprise.
+@ tale 7, flag 12
+[Ceodore]
+¡La Enterprise! ¡Entonces madre también estará aquí!
+[Hooded Man]
+Si Cid ha venido hasta aquí, es que ha pasado algo.
+
+# Rosa has been taken away.
+@ tale 7, flag 21
+[Ceodore]
+¡Madre, resiste! ¡Voy a buscarte!
+[Hooded Man]
+Así que tiene a Rosa... No dejaré que se escape.
+[Cid]
+¡Más rápido, preciosa! ¡Vamos a traer a Rosa a casa!
+
+# Back in Baron.
+@ tale 7, flag 145
+[Ceodore]
+Estoy en casa... pero ya no parece mi casa.
+[Hooded Man]
+Está aquí. Esta vez se acaba todo.
+[Cid]
+Conozco cada piedra de este castillo. ¡Encontraremos a Rosa!
+
+# The real Kain is back.
+@ tale 7, flag 142
+[Ceodore]
+Todo este tiempo he luchado junto al mismísimo Kain...
+[Rosa]
+Kain ha vuelto... Ya solo falta Cecil.
+[Kain]
+No volveré a huir. Por fin me he enfrentado a mí mismo.
+[Cid]
+¡Ya era hora de que ese dragontino entrara en razón!
+
+# They see Cecil: the end of the tale.
+@ tale 7, flag 150
+[Ceodore]
+Padre está a salvo. Entonces, ¿por qué sigo preocupado?
+[Rosa]
+La sonrisa de Cecil... No era la que conozco.
+[Kain]
+A Cecil le pasa algo. Conozco esa mirada.
+[Cid]
+Bien está lo que bien acaba... ¿Y por qué me da mala espina?

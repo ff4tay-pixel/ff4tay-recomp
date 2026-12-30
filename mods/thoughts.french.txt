@@ -227,3 +227,165 @@ Il a le courage de ses parents.
 Je suis arrivé jusqu'ici. Je ne m'arrêterai pas.
 [Hooded Man]
 Il me reste encore une chose à faire.
+
+# ----- Kain's Tale
+
+# Kain on Mount Ordeals.
+@ tale 7
+[Kain]
+Pas encore... Quelque chose me retient sur cette montagne.
+
+# He hears a voice.
+@ tale 7, flag 111
+[Kain]
+Cette voix... Je ne suis pas seul sur cette montagne.
+
+# After what he sees at the top.
+@ tale 7, flag 115
+[Kain]
+Cette voix pleine de douleur... Pourquoi me semble-t-elle si proche ?
+
+# On the Devil's Road, with a Crystal and one thing in mind.
+@ tale 7, flag 120
+[Kain]
+Les cristaux ne sont rien pour moi. Je ne veux que Cécil.
+
+# In Baron.
+@ tale 7, flag 132
+[Kain]
+Baron... Plus rien ici ne peut m'arrêter.
+
+# With the Mysterious Girl.
+@ tale 7, flag 134
+[Kain]
+Cette fille cache quelque chose. Peu importe, si elle me mène à Cécil.
+
+# He is given an airship.
+@ tale 7, flag 135
+[Kain]
+Fabul, puis Damcyan. Encore deux cristaux, et Cécil est à moi.
+
+# On the airship, over Damcyan.
+@ tale 7, flag 13
+[Kain]
+Damcyan... Edward ne cédera pas son cristal facilement.
+
+# In Damcyan.
+@ tale 7, flag 170
+[Kain]
+Ne te mets pas sur ma route, Edward. Je ne le dirai pas deux fois.
+
+# Meanwhile, Ceodore and the Hooded Man in Mist.
+@ tale 7, flag 30
+[Ceodore]
+Voici donc Mist... Tout est si calme ici.
+[Hooded Man]
+Ce village... J'ai ici une dette que je ne pourrai jamais payer.
+
+# They will go on across the fallen mountain.
+@ tale 7, flag 31
+[Ceodore]
+À l'est, par une montagne effondrée ? Il plaisante, non ?
+[Hooded Man]
+Ils ne nous chercheront pas sur cette montagne.
+
+# On the cliff.
+@ tale 7, flag 6
+[Ceodore]
+Ne regarde pas en bas... Surtout, ne regarde pas en bas.
+[Hooded Man]
+Un pas après l'autre. Il peut y arriver.
+
+# Ceodore slips.
+@ tale 7, flag 0
+[Ceodore]
+C'était moins une... Je dois regarder où je marche.
+
+# They are down.
+@ tale 7, flag 2
+[Ceodore]
+J'ai descendu cette falaise. Moi ! Si Père avait vu ça...
+[Hooded Man]
+Cet aéronef venait de Baron... Que cherchent-ils ?
+
+# Kaipo: soldiers come at night.
+@ tale 7, flag 3
+[Ceodore]
+C'étaient des soldats de Baron... Qui leur a fait ça ?
+[Hooded Man]
+Il faut partir. Le canal souterrain est notre seule chance.
+
+# In the waterway, after a rest. He called his mother in his sleep.
+@ tale 7, flag 7
+[Ceodore]
+J'ai rêvé de Mère... J'espère qu'elle est en lieu sûr.
+[Hooded Man]
+Il a appelé sa mère en dormant. Il faut faire vite.
+
+# The way out.
+@ tale 7, flag 8
+[Ceodore]
+Enfin le soleil ! J'avais presque oublié sa chaleur.
+[Hooded Man]
+Nous voilà dehors, mais c'est là qu'on relâche sa garde.
+
+# Down the waterfall.
+@ tale 7, flag 9
+[Ceodore]
+J'ai sauté d'une cascade ! Personne ne va me croire.
+[Hooded Man]
+Il a sauté sans hésiter. Il a du cran.
+
+# Behind the waterfall.
+@ tale 7, flag 10
+[Ceodore]
+Les monstres deviennent plus féroces... Que se passe-t-il ?
+[Hooded Man]
+Damcyan est tout près. Pourvu qu'il ne soit pas trop tard.
+
+# They see the Enterprise.
+@ tale 7, flag 12
+[Ceodore]
+L'Enterprise ! Alors Mère doit être là aussi !
+[Hooded Man]
+Si Cid est venu jusqu'ici, il s'est passé quelque chose.
+
+# Rosa has been taken away.
+@ tale 7, flag 21
+[Ceodore]
+Mère, tenez bon ! J'arrive !
+[Hooded Man]
+Il tient donc Rosa... Je ne le laisserai pas s'échapper.
+[Cid]
+Plus vite, ma belle ! On va ramener Rosa !
+
+# Back in Baron.
+@ tale 7, flag 145
+[Ceodore]
+Je suis chez moi... mais je ne reconnais plus rien.
+[Hooded Man]
+Il est ici. Cette fois, tout s'achève.
+[Cid]
+Je connais chaque pierre de ce château. On trouvera Rosa !
+
+# The real Kain is back.
+@ tale 7, flag 142
+[Ceodore]
+Tout ce temps, je me battais aux côtés de Kaïn en personne...
+[Rosa]
+Kaïn est revenu... Il ne manque plus que Cécil.
+[Kain]
+Je ne fuirai plus. Je me suis enfin affronté moi-même.
+[Cid]
+Il était temps que ce chevalier dragon se reprenne !
+
+# They see Cecil: the end of the tale.
+@ tale 7, flag 150
+[Ceodore]
+Père est sain et sauf. Pourquoi suis-je encore inquiet ?
+[Rosa]
+Le sourire de Cécil... Ce n'était pas celui que je connais.
+[Kain]
+Quelque chose ne va pas chez Cécil. Je connais ce regard.
+[Cid]
+Tout est bien qui finit bien... Alors pourquoi ce mauvais pressentiment ?

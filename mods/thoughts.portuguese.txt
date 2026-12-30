@@ -551,3 +551,71 @@ Minha filha... Não, minha discípula. Sheila não vai me perdoar!
 Sou discípula do Mestre Yang! Esperei tanto por este dia.
 [Monk]
 Então a princesa agora é uma de nós. Temos que treinar mais!
+
+# ----- Palom's Tale
+
+# Palom, on the ship to Troia and until he meets the Epopts.
+@ tale 3
+[Palom]
+Eu, treinar uma sacerdotisa? Isso é coisa da Porom, não minha.
+
+# Leonora joins him.
+@ tale 3, flag 171
+[Palom]
+Ela leva um susto toda vez que abro a boca. Isso vai demorar...
+[Leonora]
+O senhor Palom dá um pouco de medo... Mas preciso me esforçar!
+
+# In the Tower of Trials.
+@ tale 3, flag 311
+[Palom]
+Ela não tem talento, mas nunca desiste. Nada mal...
+[Leonora]
+Imaginar o fogo... Sentir o frio... Eu consigo!
+
+# They have reached the top.
+@ tale 3, flag 425
+[Palom]
+Falei demais lá em cima... Tomara que ela esqueça.
+[Leonora]
+Consegui... Vou ser sacerdotisa! Graças ao Palom.
+
+# At night, the Crystal is afraid. (This flag is cleared later.)
+@ tale 3, flag 175
+[Palom]
+A lua, o Cristal... Alguma coisa vem aí, e está perto.
+[Leonora]
+O Cristal está tremendo. Nunca o senti com tanto medo.
+
+# They run away with the Crystal.
+@ tale 3, flag 181
+[Palom]
+Baron, atrás dos Cristais? Cecil nunca faria isso de novo...
+[Leonora]
+Deixei as outras para trás... Por favor, que estejam a salvo.
+
+# Outside the castle. (The end of the tale goes back here.)
+@ tale 3, flag 430
+[Palom]
+Uma gruta onde o metal não se mexe. Os soldados vão adorar!
+[Leonora]
+Carrego o Cristal de toda Troia... Não posso perdê-lo.
+
+# In the lodestone cavern.
+@ tale 3, flag 400
+[Palom]
+Ela devia ter voltado para casa. Agora também tenho que protegê-la.
+[Leonora]
+Ele quis me mandar de volta. Mas precisa da minha magia branca!
+
+# The soldiers have followed them in.
+@ tale 3, flag 421
+[Palom]
+Eles tiraram a armadura... E minha magia está acabando.
+[Leonora]
+São tantos... Mas o Palom está comigo.
+
+# Leonora has run away alone.
+@ tale 3, flag 404
+[Leonora]
+Ele me disse para confiar nele... Mas eu sei quando ele mente.

@@ -556,3 +556,71 @@ My daughter... No, my disciple. Sheila will never let me rest!
 I'm Master Yang's disciple! I waited so long for this day.
 [Monk]
 So the princess is one of us now. We must train harder!
+
+# ----- Palom's Tale
+
+# Palom, on the ship to Troia and until he meets the Epopts.
+@ tale 3
+[Palom]
+Me, training an Epopt? This was made for Porom, not for me.
+
+# Leonora joins him.
+@ tale 3, flag 171
+[Palom]
+She jumps every time I open my mouth. This will take a while...
+[Leonora]
+Lord Palom is a little scary... But I must do my best!
+
+# In the Tower of Trials.
+@ tale 3, flag 311
+[Palom]
+She has no talent, but she never gives up. Not bad...
+[Leonora]
+Picture the fire... Feel the cold... I can do this!
+
+# They have reached the top.
+@ tale 3, flag 425
+[Palom]
+I said too much up there... I hope she forgets it.
+[Leonora]
+I did it... I'm going to be an Epopt! Thanks to Palom.
+
+# At night, the Crystal is afraid. (This flag is cleared later.)
+@ tale 3, flag 175
+[Palom]
+The moon, the Crystal... Something is coming, and it's close.
+[Leonora]
+The Crystal is trembling. I've never felt it so afraid.
+
+# They run away with the Crystal.
+@ tale 3, flag 181
+[Palom]
+Baron, after the Crystals? Cecil would never do this again...
+[Leonora]
+I left the others behind... Please, let them be safe.
+
+# Outside the castle. (The end of the tale goes back here.)
+@ tale 3, flag 430
+[Palom]
+A cave where metal can't move. Those soldiers will hate it!
+[Leonora]
+I carry the Crystal of all Troia... I mustn't lose it.
+
+# In the lodestone cavern.
+@ tale 3, flag 400
+[Palom]
+She should have gone home. Now I have to protect her, too.
+[Leonora]
+He tried to send me back. But he needs my white magic!
+
+# The soldiers have followed them in.
+@ tale 3, flag 421
+[Palom]
+They took off their armor... And I'm running low on magic.
+[Leonora]
+There are so many of them... But Palom is with me.
+
+# Leonora has run away alone.
+@ tale 3, flag 404
+[Leonora]
+He told me to trust him... But I know when he's bluffing.

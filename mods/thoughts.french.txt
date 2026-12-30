@@ -551,3 +551,71 @@ Ma fille... Non, mon disciple. Sheila ne me laissera plus en paix !
 Je suis le disciple de Maître Yang ! J'ai tant attendu ce jour.
 [Monk]
 La princesse est donc des nôtres. Il faut s'entraîner plus dur !
+
+# ----- Palom's Tale
+
+# Palom, on the ship to Troia and until he meets the Epopts.
+@ tale 3
+[Palom]
+Moi, former une prêtresse ? C'est un travail pour Porom, pas pour moi.
+
+# Leonora joins him.
+@ tale 3, flag 171
+[Palom]
+Elle sursaute dès que j'ouvre la bouche. Ça va être long...
+[Leonora]
+Le seigneur Palom fait un peu peur... Mais je dois faire de mon mieux !
+
+# In the Tower of Trials.
+@ tale 3, flag 311
+[Palom]
+Elle n'a aucun talent, mais elle n'abandonne jamais. Pas mal...
+[Leonora]
+Imaginer le feu... Ressentir le froid... Je peux y arriver !
+
+# They have reached the top.
+@ tale 3, flag 425
+[Palom]
+J'en ai trop dit, là-haut... J'espère qu'elle oubliera.
+[Leonora]
+J'ai réussi... Je vais devenir prêtresse ! Grâce à Palom.
+
+# At night, the Crystal is afraid. (This flag is cleared later.)
+@ tale 3, flag 175
+[Palom]
+La lune, le cristal... Quelque chose approche, je le sens.
+[Leonora]
+Le cristal tremble. Je ne l'ai jamais senti aussi effrayé.
+
+# They run away with the Crystal.
+@ tale 3, flag 181
+[Palom]
+Baron en veut aux cristaux ? Cécil ne referait jamais ça...
+[Leonora]
+J'ai laissé les autres là-bas... Pourvu qu'elles soient sauves.
+
+# Outside the castle. (The end of the tale goes back here.)
+@ tale 3, flag 430
+[Palom]
+Une caverne où le métal est cloué au sol. Les soldats vont adorer !
+[Leonora]
+Je porte le cristal de tout Troïa... Je ne dois pas le perdre.
+
+# In the lodestone cavern.
+@ tale 3, flag 400
+[Palom]
+Elle aurait dû rentrer. Maintenant, je dois aussi la protéger.
+[Leonora]
+Il a voulu me renvoyer. Mais il a besoin de ma magie blanche !
+
+# The soldiers have followed them in.
+@ tale 3, flag 421
+[Palom]
+Ils ont retiré leur armure... Et ma magie s'épuise.
+[Leonora]
+Ils sont si nombreux... Mais Palom est avec moi.
+
+# Leonora has run away alone.
+@ tale 3, flag 404
+[Leonora]
+Il m'a dit de lui faire confiance... Mais je sais quand il bluffe.

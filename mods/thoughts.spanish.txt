@@ -551,3 +551,71 @@ Mi hija... No, mi discípula. ¡Sheila no me lo va a perdonar!
 ¡Soy discípula del maestro Yang! Cuánto he esperado este día.
 [Monk]
 Así que la princesa ya es de los nuestros. ¡Hay que entrenar más!
+
+# ----- Palom's Tale
+
+# Palom, on the ship to Troia and until he meets the Epopts.
+@ tale 3
+[Palom]
+¿Yo, entrenar a una sacerdotisa? Esto es cosa de Porom, no mía.
+
+# Leonora joins him.
+@ tale 3, flag 171
+[Palom]
+Da un respingo cada vez que abro la boca. Esto va para largo...
+[Leonora]
+El señor Palom da un poco de miedo... ¡Pero tengo que esforzarme!
+
+# In the Tower of Trials.
+@ tale 3, flag 311
+[Palom]
+No tiene talento, pero no se rinde nunca. No está mal...
+[Leonora]
+Imaginar el fuego... Sentir el frío... ¡Puedo hacerlo!
+
+# They have reached the top.
+@ tale 3, flag 425
+[Palom]
+Hablé demasiado allí arriba... Ojalá se le olvide.
+[Leonora]
+Lo logré... ¡Voy a ser sacerdotisa! Gracias a Palom.
+
+# At night, the Crystal is afraid. (This flag is cleared later.)
+@ tale 3, flag 175
+[Palom]
+La luna, el Cristal... Algo se acerca, y está muy cerca.
+[Leonora]
+El Cristal está temblando. Nunca lo sentí con tanto miedo.
+
+# They run away with the Crystal.
+@ tale 3, flag 181
+[Palom]
+¿Baron, detrás de los Cristales? Cecil no volvería a hacer eso...
+[Leonora]
+Dejé atrás a las demás... Por favor, que estén a salvo.
+
+# Outside the castle. (The end of the tale goes back here.)
+@ tale 3, flag 430
+[Palom]
+Una cueva donde el metal no se mueve. ¡A los soldados les va a encantar!
+[Leonora]
+Llevo el Cristal de toda Troia... No puedo perderlo.
+
+# In the lodestone cavern.
+@ tale 3, flag 400
+[Palom]
+Debería haberse ido a casa. Ahora también tengo que protegerla.
+[Leonora]
+Quiso mandarme de vuelta. ¡Pero necesita mi magia blanca!
+
+# The soldiers have followed them in.
+@ tale 3, flag 421
+[Palom]
+Se quitaron la armadura... Y a mí se me acaba la magia.
+[Leonora]
+Son muchísimos... Pero Palom está conmigo.
+
+# Leonora has run away alone.
+@ tale 3, flag 404
+[Leonora]
+Me dijo que confiara en él... Pero sé cuándo miente.

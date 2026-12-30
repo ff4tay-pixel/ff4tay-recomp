@@ -843,3 +843,151 @@ Si hubiera estado aquí para defender al anciano...
 @ tale 5, flag 163
 [Porom]
 No se enfrentará a Baron él solo. ¡Voy tras él!
+
+# ----- Edward's Tale
+
+# Edward at night, waiting for Harley. (In this tale, characters 37 to 39 are three guards of Damcyan: here they go by the names that they have in others, Cecil, Kain and Soldier.)
+@ tale 6
+[Edward]
+Harley ya debería haber vuelto... No debí dejarla ir.
+
+# After the dream of Anna.
+@ tale 6, flag 29
+[Edward]
+Anna parecía tan triste... ¿Quería avisarme de algo?
+
+# He leaves the castle with the guards.
+@ tale 6, flag 5
+[Edward]
+Tomar el aire, les dije... Seguro que saben adónde voy.
+[Cecil]
+Su majestad camina deprisa... Está preocupado por Harley.
+[Kain]
+Su majestad camina deprisa... Está preocupado por Harley.
+[Soldier]
+Su majestad camina deprisa... Está preocupado por Harley.
+
+# They have found Harley. (Cleared later.)
+@ tale 6, flag 9
+[Edward]
+Está a salvo... Ya puedo respirar.
+[Harley]
+¿Ha venido hasta aquí por mí? No... por la investigación.
+[Cecil]
+Harley está a salvo. Ahora, a llevarlos a casa sanos y salvos.
+[Kain]
+Harley está a salvo. Ahora, a llevarlos a casa sanos y salvos.
+[Soldier]
+Harley está a salvo. Ahora, a llevarlos a casa sanos y salvos.
+
+# The Red Wings fly over them.
+@ tale 6, flag 36
+[Edward]
+Las Alas Rojas sobre Damcyan... Conozco demasiado bien esa imagen.
+[Harley]
+Le temblaba la mano cuando vio esa aeronave...
+[Cecil]
+Una aeronave de Baron... ¿Será amiga o enemiga?
+[Kain]
+Una aeronave de Baron... ¿Será amiga o enemiga?
+[Soldier]
+Una aeronave de Baron... ¿Será amiga o enemiga?
+
+# After the emissary from Baron.
+@ tale 6, flag 30
+[Edward]
+Cecil habría venido en persona. Algo va mal en Baron.
+[Harley]
+¿Quiere irse sin mí? No lo voy a permitir.
+[Cecil]
+De aquí a Baron, nada le hará daño al rey.
+[Kain]
+De aquí a Baron, nada le hará daño al rey.
+[Soldier]
+De aquí a Baron, nada le hará daño al rey.
+
+# Harley goes with them. (This flag and the next one are cleared later.)
+@ tale 6, flag 12
+[Edward]
+Harley es tan testaruda... Pero me alegra que esté aquí.
+[Harley]
+Me da vueltas la cabeza... Que no se dé cuenta.
+[Cecil]
+Harley está pálida... ¿Debería decírselo a su majestad?
+[Kain]
+Harley está pálida... ¿Debería decírselo a su majestad?
+[Soldier]
+Harley está pálida... ¿Debería decírselo a su majestad?
+
+# After a rest in the waterway.
+@ tale 6, flag 14
+[Edward]
+Dice que está bien, pero no le creo.
+[Harley]
+Solo un poco más... Prometí no ser una carga.
+[Cecil]
+Kaipo está cerca. Los dos necesitan una buena cama.
+[Kain]
+Kaipo está cerca. Los dos necesitan una buena cama.
+[Soldier]
+Kaipo está cerca. Los dos necesitan una buena cama.
+
+# Harley has fallen ill in Kaipo. (Cleared later.)
+@ tale 6, flag 15
+[Edward]
+Fiebre del desierto... Como Rosa, aquella vez. Hace falta una perla de arena.
+[Cecil]
+Debimos darnos cuenta antes... ¡Aguanta, Harley!
+[Kain]
+Debimos darnos cuenta antes... ¡Aguanta, Harley!
+[Soldier]
+Debimos darnos cuenta antes... ¡Aguanta, Harley!
+
+# Edward goes alone to the antlion's den.
+@ tale 6, flag 32
+[Edward]
+Antes huía llorando. Esta vez no, Anna.
+
+# He has the sand pearl.
+@ tale 6, flag 100
+[Edward]
+¡Tengo la perla! ¡Aguanta, Harley, ya voy!
+
+# Harley is well again.
+@ tale 6, flag 19
+[Edward]
+Veló por mí toda la noche... Le debo más que las gracias.
+[Harley]
+Arriesgó la vida por mí... Y yo solo soy su secretaria.
+[Cecil]
+Se miran el uno al otro, y nadie dice nada...
+[Kain]
+Se miran el uno al otro, y nadie dice nada...
+[Soldier]
+Se miran el uno al otro, y nadie dice nada...
+
+# In Baron. (The end of the tale leaves them near Kaipo with this flag set: these thoughts have to fit there too.)
+@ tale 6, flag 148
+[Edward]
+Cecil, viejo amigo... ¿Qué me estás ocultando?
+[Harley]
+Pase lo que pase en Baron, debo mantener la calma. Por él.
+[Cecil]
+En Baron, no me separaré del rey ni un momento.
+[Kain]
+En Baron, no me separaré del rey ni un momento.
+[Soldier]
+En Baron, no me separaré del rey ni un momento.
+
+# After the audience. (Cleared at the end.)
+@ tale 6, flag 22
+[Edward]
+Creyó que eran simples flores... Ahora lo entiendo.
+[Harley]
+¿Por qué cede tan fácilmente? No es propio de él.
+[Cecil]
+No me gusta cómo nos miran esos soldados. Vámonos a casa.
+[Kain]
+No me gusta cómo nos miran esos soldados. Vámonos a casa.
+[Soldier]
+No me gusta cómo nos miran esos soldados. Vámonos a casa.

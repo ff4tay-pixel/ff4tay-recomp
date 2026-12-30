@@ -843,3 +843,151 @@ Si seulement j'avais été là pour défendre l'Ancien...
 @ tale 5, flag 163
 [Porom]
 Il n'affrontera pas Baron tout seul. Je pars à sa suite !
+
+# ----- Edward's Tale
+
+# Edward at night, waiting for Harley. (In this tale, characters 37 to 39 are three guards of Damcyan: here they go by the names that they have in others, Cecil, Kain and Soldier.)
+@ tale 6
+[Edward]
+Harley devrait être rentrée... Je n'aurais pas dû la laisser partir.
+
+# After the dream of Anna.
+@ tale 6, flag 29
+[Edward]
+Anna avait l'air si triste... Voulait-elle me prévenir ?
+
+# He leaves the castle with the guards.
+@ tale 6, flag 5
+[Edward]
+Prendre l'air, leur ai-je dit... Ils savent bien où je vais.
+[Cecil]
+Sa Majesté marche vite, ce soir... Il s'inquiète pour Harley.
+[Kain]
+Sa Majesté marche vite, ce soir... Il s'inquiète pour Harley.
+[Soldier]
+Sa Majesté marche vite, ce soir... Il s'inquiète pour Harley.
+
+# They have found Harley. (Cleared later.)
+@ tale 6, flag 9
+[Edward]
+Elle est saine et sauve... Je respire enfin.
+[Harley]
+Il est venu jusqu'ici pour moi ? Non... pour l'enquête.
+[Cecil]
+Harley est sauve. Reste à les ramener tous deux au château.
+[Kain]
+Harley est sauve. Reste à les ramener tous deux au château.
+[Soldier]
+Harley est sauve. Reste à les ramener tous deux au château.
+
+# The Red Wings fly over them.
+@ tale 6, flag 36
+[Edward]
+Les Ailes Rouges sur Damcyan... Je ne connais que trop cette image.
+[Harley]
+Sa main tremblait quand il a vu cet aéronef...
+[Cecil]
+Un aéronef de Baron... Est-ce un ami ou un ennemi ?
+[Kain]
+Un aéronef de Baron... Est-ce un ami ou un ennemi ?
+[Soldier]
+Un aéronef de Baron... Est-ce un ami ou un ennemi ?
+
+# After the emissary from Baron.
+@ tale 6, flag 30
+[Edward]
+Cécil serait venu en personne. Quelque chose ne va pas à Baron.
+[Harley]
+Il veut partir sans moi ? Je ne le permettrai pas.
+[Cecil]
+D'ici jusqu'à Baron, rien n'arrivera au roi.
+[Kain]
+D'ici jusqu'à Baron, rien n'arrivera au roi.
+[Soldier]
+D'ici jusqu'à Baron, rien n'arrivera au roi.
+
+# Harley goes with them. (This flag and the next one are cleared later.)
+@ tale 6, flag 12
+[Edward]
+Harley est si têtue... Mais je suis heureux qu'elle soit là.
+[Harley]
+J'ai la tête qui tourne... Il ne doit rien remarquer.
+[Cecil]
+Harley est bien pâle... Dois-je le dire à Sa Majesté ?
+[Kain]
+Harley est bien pâle... Dois-je le dire à Sa Majesté ?
+[Soldier]
+Harley est bien pâle... Dois-je le dire à Sa Majesté ?
+
+# After a rest in the waterway.
+@ tale 6, flag 14
+[Edward]
+Elle dit que tout va bien, mais je ne la crois pas.
+[Harley]
+Encore un petit effort... J'ai promis de ne pas être un fardeau.
+[Cecil]
+Kaipo est tout près. Il leur faut un vrai lit à tous les deux.
+[Kain]
+Kaipo est tout près. Il leur faut un vrai lit à tous les deux.
+[Soldier]
+Kaipo est tout près. Il leur faut un vrai lit à tous les deux.
+
+# Harley has fallen ill in Kaipo. (Cleared later.)
+@ tale 6, flag 15
+[Edward]
+La fièvre du désert... Comme Rosa, autrefois. Il faut une perle des sables.
+[Cecil]
+Nous aurions dû le voir plus tôt... Tiens bon, Harley !
+[Kain]
+Nous aurions dû le voir plus tôt... Tiens bon, Harley !
+[Soldier]
+Nous aurions dû le voir plus tôt... Tiens bon, Harley !
+
+# Edward goes alone to the antlion's den.
+@ tale 6, flag 32
+[Edward]
+Autrefois, je fuyais en pleurant. Pas cette fois, Anna.
+
+# He has the sand pearl.
+@ tale 6, flag 100
+[Edward]
+J'ai la perle ! Tiens bon, Harley, j'arrive !
+
+# Harley is well again.
+@ tale 6, flag 19
+[Edward]
+Elle m'a veillé toute la nuit... Je lui dois plus qu'un merci.
+[Harley]
+Il a risqué sa vie pour moi... Et je ne suis que son ministre.
+[Cecil]
+Ils se regardent, et personne ne dit mot...
+[Kain]
+Ils se regardent, et personne ne dit mot...
+[Soldier]
+Ils se regardent, et personne ne dit mot...
+
+# In Baron. (The end of the tale leaves them near Kaipo with this flag set: these thoughts have to fit there too.)
+@ tale 6, flag 148
+[Edward]
+Cécil, mon vieil ami... Que me caches-tu ?
+[Harley]
+Quoi qu'il arrive à Baron, je dois rester calme. Pour lui.
+[Cecil]
+À Baron, je ne quitterai pas le roi d'une semelle.
+[Kain]
+À Baron, je ne quitterai pas le roi d'une semelle.
+[Soldier]
+À Baron, je ne quitterai pas le roi d'une semelle.
+
+# After the audience. (Cleared at the end.)
+@ tale 6, flag 22
+[Edward]
+Il n'y a vu que de simples fleurs... Je comprends, à présent.
+[Harley]
+Il cède si facilement... Cela ne lui ressemble pas.
+[Cecil]
+Je n'aime pas le regard de ces soldats. Rentrons.
+[Kain]
+Je n'aime pas le regard de ces soldats. Rentrons.
+[Soldier]
+Je n'aime pas le regard de ces soldats. Rentrons.

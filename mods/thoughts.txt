@@ -848,3 +848,151 @@ If only I had been here to defend the Elder...
 @ tale 5, flag 163
 [Porom]
 He won't face Baron alone. I'm going after him!
+
+# ----- Edward's Tale
+
+# Edward at night, waiting for Harley. (In this tale, characters 37 to 39 are three guards of Damcyan: here they go by the names that they have in others, Cecil, Kain and Soldier.)
+@ tale 6
+[Edward]
+Harley should be back by now... I shouldn't have let her go.
+
+# After the dream of Anna.
+@ tale 6, flag 29
+[Edward]
+Anna looked so sad... Was she trying to warn me?
+
+# He leaves the castle with the guards.
+@ tale 6, flag 5
+[Edward]
+Just some fresh air, I said... They must know where I'm going.
+[Cecil]
+His Majesty walks fast tonight... He's worried about Harley.
+[Kain]
+His Majesty walks fast tonight... He's worried about Harley.
+[Soldier]
+His Majesty walks fast tonight... He's worried about Harley.
+
+# They have found Harley. (Cleared later.)
+@ tale 6, flag 9
+[Edward]
+She's safe... I can breathe again.
+[Harley]
+He came all this way for me? No... for the investigation.
+[Cecil]
+Harley is safe. Now, to get them both home in one piece.
+[Kain]
+Harley is safe. Now, to get them both home in one piece.
+[Soldier]
+Harley is safe. Now, to get them both home in one piece.
+
+# The Red Wings fly over them.
+@ tale 6, flag 36
+[Edward]
+The Red Wings over Damcyan... I know that sight too well.
+[Harley]
+His hand was shaking when he saw that airship...
+[Cecil]
+An airship from Baron... Is it a friend or an enemy?
+[Kain]
+An airship from Baron... Is it a friend or an enemy?
+[Soldier]
+An airship from Baron... Is it a friend or an enemy?
+
+# After the emissary from Baron.
+@ tale 6, flag 30
+[Edward]
+Cecil would have come himself. Something is wrong in Baron.
+[Harley]
+He wants to go without me? I won't allow it.
+[Cecil]
+From here to Baron, nothing will harm the king.
+[Kain]
+From here to Baron, nothing will harm the king.
+[Soldier]
+From here to Baron, nothing will harm the king.
+
+# Harley goes with them. (This flag and the next one are cleared later.)
+@ tale 6, flag 12
+[Edward]
+Harley can be so stubborn... But I'm glad she is here.
+[Harley]
+My head is spinning... He must not notice.
+[Cecil]
+Harley looks pale... Should I tell His Majesty?
+[Kain]
+Harley looks pale... Should I tell His Majesty?
+[Soldier]
+Harley looks pale... Should I tell His Majesty?
+
+# After a rest in the waterway.
+@ tale 6, flag 14
+[Edward]
+She says she's fine, but I don't believe her.
+[Harley]
+Just a little further... I promised not to be a burden.
+[Cecil]
+Kaipo is close. They both need a proper bed.
+[Kain]
+Kaipo is close. They both need a proper bed.
+[Soldier]
+Kaipo is close. They both need a proper bed.
+
+# Harley has fallen ill in Kaipo. (Cleared later.)
+@ tale 6, flag 15
+[Edward]
+Desert fever... Rosa had it once. A sand pearl can cure it.
+[Cecil]
+We should have noticed sooner... Hold on, Harley!
+[Kain]
+We should have noticed sooner... Hold on, Harley!
+[Soldier]
+We should have noticed sooner... Hold on, Harley!
+
+# Edward goes alone to the antlion's den.
+@ tale 6, flag 32
+[Edward]
+I used to run away and cry. Not this time, Anna.
+
+# He has the sand pearl.
+@ tale 6, flag 100
+[Edward]
+I have the pearl! Hold on, Harley, I'm coming!
+
+# Harley is well again.
+@ tale 6, flag 19
+[Edward]
+She watched over me all night... I owe her more than thanks.
+[Harley]
+He risked his life for me... And I'm only his secretary.
+[Cecil]
+They look at each other, and nobody says a word...
+[Kain]
+They look at each other, and nobody says a word...
+[Soldier]
+They look at each other, and nobody says a word...
+
+# In Baron. (The end of the tale leaves them near Kaipo with this flag set: these thoughts have to fit there too.)
+@ tale 6, flag 148
+[Edward]
+Cecil, my old friend... What are you hiding from me?
+[Harley]
+Whatever happens in Baron, I must stay calm. For him.
+[Cecil]
+In Baron, I won't leave the king's side for a moment.
+[Kain]
+In Baron, I won't leave the king's side for a moment.
+[Soldier]
+In Baron, I won't leave the king's side for a moment.
+
+# After the audience. (Cleared at the end.)
+@ tale 6, flag 22
+[Edward]
+He took them for simple flowers... So that is how it is.
+[Harley]
+Why does he give in so easily? This isn't like him.
+[Cecil]
+I don't like how those soldiers look at us. Let's go home.
+[Kain]
+I don't like how those soldiers look at us. Let's go home.
+[Soldier]
+I don't like how those soldiers look at us. Let's go home.

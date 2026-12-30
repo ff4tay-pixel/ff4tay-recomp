@@ -460,3 +460,99 @@ The north coast of Baron. They won't see us coming!
 Luca is trying so hard to smile. I must be strong for her.
 [Luca]
 What would my master do? Find some parts, and get to work!
+
+# ----- Yang's Tale
+
+# Yang in the castle of Fabul, after Ursula has asked again to be trained.
+@ tale 2
+[Yang]
+Ursula wants strength. How can I teach her what it is for?
+
+# She has escaped to Mount Hobs.
+@ tale 2, flag 182
+[Yang]
+Mount Hobs, all by herself... She is as stubborn as I am.
+[Monk]
+The princess slipped past us again... We must find her!
+
+# Ursula joins, and they look for the shooting star.
+@ tale 2, flag 173
+[Yang]
+She came this far alone. When did she grow so strong?
+[Ursula]
+I'm finally travelling with Father! I'll show him what I can do.
+[Monk]
+Protect the princess? She hits harder than we do!
+
+# Where the star fell.
+@ tale 2, flag 192
+[Yang]
+The land itself is dying here. This was no ordinary star.
+[Ursula]
+The star was so beautiful when it fell... And now, this.
+[Monk]
+The high monks came to train near here. Where are they?
+
+# They have found the graves, and the Sylphs' warning.
+@ tale 2, flag 193
+[Yang]
+The Sylphs came to warn me... We must return to Fabul!
+[Ursula]
+All those monks... Is this what Father was afraid of?
+[Monk]
+Rest in peace, brothers. We will carry on your training.
+
+# The Red Wings are in the castle. (This flag and the next two are cleared later.)
+@ tale 2, flag 187
+[Yang]
+This is the last door. They will not get past me!
+[Monk]
+We stand with Master Yang, to the very end!
+
+# Kain has taken the Wind Crystal.
+@ tale 2, flag 189
+[Yang]
+Kain... We fought side by side. How could you do this?
+
+# He remembers Rydia's words.
+@ tale 2, flag 190
+[Yang]
+Rydia was right, back then. What was taken can be won back!
+
+# Off to Baron.
+@ tale 2, flag 191
+[Yang]
+Cecil, my friend... I will hear the truth from your own lips.
+[Ursula]
+Father trusts Cecil so much... I hope he's right.
+
+# On the Adamant Isles, Yang has gone for the oil. (The end of the tale clears the flags from here on.)
+@ tale 2, flag 345
+[Ursula]
+He told me to wait. As if I could just sit here!
+
+# Ursula and the monks go after him.
+@ tale 2, flag 346
+[Ursula]
+It's so dark in here... Father, where are you?
+[Monk]
+If anything happens to the princess, Master Yang will skin us!
+
+# Yang alone in the forest, remembering.
+@ tale 2, flag 349
+[Yang]
+The day Sheila told me... I have never been so happy.
+
+# He remembers Ursula as a child.
+@ tale 2, flag 351
+[Yang]
+She wanted to be strong like me, even when she was so small.
+
+# Ursula is his disciple.
+@ tale 2, flag 354
+[Yang]
+My daughter... No, my disciple. Sheila will never let me rest!
+[Ursula]
+I'm Master Yang's disciple! I waited so long for this day.
+[Monk]
+So the princess is one of us now. We must train harder!

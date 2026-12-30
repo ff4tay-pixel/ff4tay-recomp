@@ -455,3 +455,99 @@ La costa norte de Baron. ¡No nos verán venir!
 Luca se esfuerza tanto por sonreír. Tengo que ser fuerte por ella.
 [Luca]
 ¿Qué haría mi maestro? ¡Buscar piezas y ponerse a trabajar!
+
+# ----- Yang's Tale
+
+# Yang in the castle of Fabul, after Ursula has asked again to be trained.
+@ tale 2
+[Yang]
+Ursula quiere fuerza. ¿Cómo le enseño para qué sirve?
+
+# She has escaped to Mount Hobs.
+@ tale 2, flag 182
+[Yang]
+Al monte Hobs, ella sola... Es tan testaruda como yo.
+[Monk]
+La princesa se nos ha vuelto a escapar... ¡Hay que encontrarla!
+
+# Ursula joins, and they look for the shooting star.
+@ tale 2, flag 173
+[Yang]
+Ha llegado sola hasta aquí. ¿Cuándo se ha hecho tan fuerte?
+[Ursula]
+¡Por fin viajo con padre! Le voy a demostrar lo que valgo.
+[Monk]
+¿Proteger a la princesa? ¡Pega más fuerte que nosotros!
+
+# Where the star fell.
+@ tale 2, flag 192
+[Yang]
+Aquí hasta la tierra se muere. No era una estrella cualquiera.
+[Ursula]
+La estrella era tan bonita al caer... Y ahora, esto.
+[Monk]
+Los monjes superiores entrenaban cerca de aquí. ¿Dónde están?
+
+# They have found the graves, and the Sylphs' warning.
+@ tale 2, flag 193
+[Yang]
+Las sílfides vinieron a avisarme... ¡Hay que volver a Fabul!
+[Ursula]
+Todos esos monjes... ¿Era esto lo que temía padre?
+[Monk]
+Descansen en paz, hermanos. Seguiremos su camino.
+
+# The Red Wings are in the castle. (This flag and the next two are cleared later.)
+@ tale 2, flag 187
+[Yang]
+Esta es la última puerta. ¡No pasarán!
+[Monk]
+¡Estaremos con el maestro Yang hasta el final!
+
+# Kain has taken the Wind Crystal.
+@ tale 2, flag 189
+[Yang]
+Kain... Luchamos codo con codo. ¿Cómo has podido?
+
+# He remembers Rydia's words.
+@ tale 2, flag 190
+[Yang]
+Rydia tenía razón, aquella vez. ¡Lo que nos quitan se puede recuperar!
+
+# Off to Baron.
+@ tale 2, flag 191
+[Yang]
+Cecil, amigo mío... Quiero oír la verdad de tus labios.
+[Ursula]
+Padre confía tanto en Cecil... Ojalá tenga razón.
+
+# On the Adamant Isles, Yang has gone for the oil. (The end of the tale clears the flags from here on.)
+@ tale 2, flag 345
+[Ursula]
+Me dijo que esperara. ¡Como si pudiera quedarme sentada!
+
+# Ursula and the monks go after him.
+@ tale 2, flag 346
+[Ursula]
+Qué oscuro está esto... Padre, ¿dónde estás?
+[Monk]
+Si le pasa algo a la princesa, ¡el maestro Yang nos mata!
+
+# Yang alone in the forest, remembering.
+@ tale 2, flag 349
+[Yang]
+El día en que Sheila me lo dijo... Nunca he sido tan feliz.
+
+# He remembers Ursula as a child.
+@ tale 2, flag 351
+[Yang]
+Quería ser fuerte como yo, ya de tan pequeña.
+
+# Ursula is his disciple.
+@ tale 2, flag 354
+[Yang]
+Mi hija... No, mi discípula. ¡Sheila no me lo va a perdonar!
+[Ursula]
+¡Soy discípula del maestro Yang! Cuánto he esperado este día.
+[Monk]
+Así que la princesa ya es de los nuestros. ¡Hay que entrenar más!

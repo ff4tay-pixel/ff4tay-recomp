@@ -167,7 +167,9 @@ def main():
         for path in found:
             copy(path, 'setup', 'compiler', os.path.relpath(path, MSYS2))
     headers = {os.path.join(ENGINE, 'runtime', n) for n in ('cpu.h', 'guest_memory.h', 'title.h', 'modules.h')}  # build_file.py reads them all.
-    for name in GENERATED:
+    # And those that the hooks (apply_hooks.py) made ask for others of the engine.
+    hooked = [os.path.basename(path)[:-2] for path in sorted(glob.glob(os.path.join(build, 'generated', '*.c'))) if b'#include "../../runtime/' in open(path, 'rb').read()]
+    for name in dict.fromkeys(GENERATED + hooked):
         listed = subprocess.run([clang, '-M', '-I../runtime/win', '-march=x86-64-v3', '-D_FILE_OFFSET_BITS=64', 'generated/%s.c' % name],
                                 cwd=build, env=environment, stdout=subprocess.PIPE, text=True, check=True).stdout
         headers.update(os.path.normpath(os.path.join(build, word)) for word in listed.replace('\\\n', ' ').split() if word.endswith('.h'))

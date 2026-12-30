@@ -7,89 +7,6 @@
 #   - A character with no thought has no bubble.
 #   - Lines that start with # aren't read. Save the file and start the game again to see the changes.
 
-# ----- For the tales that have no moments yet (only to try the bubble)
-
-[Ceodore]
-I have to be worthy of the Red Wings...
-
-[Hooded Man]
-...
-
-[Cecil]
-A king must not let his people see him waver.
-
-[Rosa]
-Please, let them both come home.
-
-[Kain]
-The wind feels different from up there.
-
-[Rydia]
-Why won't the Eidolons answer me?
-
-[Cid]
-These old bones could use an airship right about now!
-
-[Edward]
-There is a melody in this place, if one listens.
-
-[Yang]
-A still body, a clear mind.
-
-[Ursula]
-One day Father will have to accept me as his pupil.
-
-[Palom]
-Even geniuses need a break.
-
-[Porom]
-Palom had better be behaving himself...
-
-[Leonora]
-Was it fire first, and then thunder...?
-
-[Edge]
-If the old man could see me now, he'd tell me to sit still.
-
-[Luca]
-Calca and Brina need oiling. So does everything else here.
-
-[Harley]
-His Majesty should have eaten something by now.
-
-[Golbez]
-The moon is far too silent.
-
-[Man in Black]
-...
-
-[Fusoya]
-Something stirs where all should be asleep.
-
-[Gekkou]
-A wall does not tire of standing.
-
-[Izayoi]
-No footprints. Good.
-
-[Zangetsu]
-Patience is also a weapon.
-
-[Tsukinowa]
-I wasn't dozing off! I was... meditating.
-
-[Biggs]
-Eyes open. The captain is counting on us.
-
-[Wedge]
-I wonder what's for dinner back in Baron.
-
-[Calca]
-Tick... tock... tick...
-
-[Brina]
-La la... la?
-
 # ----- Ceodore's Tale
 
 # On the way to the Adamant Isle. In Baron, Cecil and Rosa.
@@ -1488,3 +1405,229 @@ Something is still hiding below. Stay sharp.
 A son who calls back his father... It warms these old bones.
 [Tsukinowa]
 Ceodore is amazing! I want to be that strong!
+
+# ----- The Crystals, Part 3
+
+# The Depths of the moon. Cecil is himself again, and anyone can be in the party. (Golbez only if he lives.)
+@ tale 11
+[Cecil]
+I lost myself once. Never again.
+[Rosa]
+Wherever this path leads, I walk beside them.
+[Ceodore]
+Father, Mother... We're fighting side by side!
+[Kain]
+Fighting beside Cecil again... It's like the old days.
+[Rydia]
+These monsters... They have no voice, no home. How sad.
+[Edge]
+More stairs down. Who builds a moon like this?
+[Man in Black]
+I have a name again. I will bear it, sins and all.
+[Cid]
+This whole moon is a ship! I'd love to see its engine!
+[Edward]
+Even in the dark, I can hear a melody. Ours.
+[Yang]
+Breathe. One step, then the next. So we reach the bottom.
+[Palom]
+These monsters are ancient! Good thing I'm a genius.
+[Porom]
+Everyone is tired... I must save my magic.
+[Ursula]
+I'm not tired, Father! Not even a little!
+[Luca]
+I wish I could take just one of these walls home...
+[Leonora]
+Fire, Blizzard, Thunder... I won't mix them up this time.
+[Harley]
+I have run out of paper. This place is far too big.
+[Gekkou]
+Let them all come. I will hold the line.
+[Izayoi]
+The deeper we go, the less it feels like a moon.
+[Zangetsu]
+I've lost count of the floors. Don't tell the Master.
+[Tsukinowa]
+I can keep up with everyone! Watch me, Master!
+[Calca]
+...
+[Brina]
+...
+
+# Where they rest, Cecil talks with Golbez.
+@ tale 11, flag 51
+[Cecil]
+I thanked my brother at last. Fusoya, I thank you too.
+[Man in Black]
+He called me brother... I don't deserve it. But I heard it.
+
+# Or with Rosa.
+@ tale 11, flag 52
+[Cecil]
+I will bring my brother home, too. I promised Rosa.
+[Rosa]
+He carries the pain of two. I'll carry some of it for him.
+
+# Kain talks with Golbez.
+@ tale 11, flag 53
+[Kain]
+Golbez, on our side... Life has an odd sense of humor.
+[Man in Black]
+Kain, of all people, trusts me. I will not betray that.
+
+# Cecil talks with Kain.
+@ tale 11, flag 54
+[Cecil]
+Kain is back. The two of us can face anything.
+[Kain]
+Baron is my home. It took me long enough to say so.
+
+# Kain talks with Ceodore, and Rosa hears them.
+@ tale 11, flag 55
+[Ceodore]
+Kain never talks about himself... But he told me.
+[Kain]
+My father, a dragoon... I hadn't spoken of him in years.
+[Rosa]
+Kain found the words I couldn't. Thank you.
+
+# The whisperweed works again: the moon is near.
+@ tale 11, flag 140
+[Edward]
+The whisperweed works... because the moon is so close.
+[Harley]
+Chancellor, take care of Damcyan. I'll take care of him.
+
+# The Crystal has taught Dualcast to a young mage: Palom, Porom or Leonora.
+@ tale 11, flag 135
+[Palom]
+Two spells at once... Tellah, are you watching this?
+[Porom]
+The Crystal chose a young mage... It still believes in us.
+[Leonora]
+Even without its light, the Crystal was so kind...
+
+# Bahamut is back.
+@ tale 11, flag 134
+[Rydia]
+Bahamut is free. Now every Eidolon is with me again.
+[Man in Black]
+Bahamut is free, and Rydia smiles. That is worth the climb down.
+[Edge]
+Bahamut listens to her. Remind me never to upset her.
+
+# They get the Crystals back. The Fire Crystal of Damcyan.
+@ tale 11, flag 420
+[Edward]
+Damcyan's Crystal, in my hands again. We're going home.
+
+# The Water Crystal of Mysidia.
+@ tale 11, flag 421
+[Palom]
+Mysidia's Crystal! The Elder owes me one for this.
+[Porom]
+I let it be taken once. I won't let go of it again.
+
+# The Earth Crystal of Troia.
+@ tale 11, flag 422
+[Leonora]
+Troia's Crystal... Wait until the Epopts hear of this!
+
+# The Wind Crystal of Fabul.
+@ tale 11, flag 423
+[Yang]
+Fabul's Crystal. This time, we did not fail it.
+[Ursula]
+I carried the Wind Crystal with my own hands!
+
+# A Dark Crystal of the Underworld.
+@ tale 11, flag 424
+[Luca]
+The Dark Crystals! Father will be so happy!
+
+# The last floors.
+@ tale 11, flag 79
+[Cecil]
+Whatever waits below, we go home after this. All of us.
+[Rosa]
+I'm not afraid. My family is here.
+[Ceodore]
+Biggs, Wedge... Watch me. I'm a Red Wing!
+[Kain]
+One last jump. Make it count.
+[Rydia]
+I hear crying down there... Is it the Crystals?
+[Edge]
+End of the line. Rydia, when this is over, I...
+[Man in Black]
+Father, Fusoya... Lend me your strength once more.
+[Cid]
+We're close to the engine room. I can smell it!
+[Edward]
+Anna... Give me courage one last time.
+[Yang]
+Sheila, keep dinner warm. We won't be long.
+[Palom]
+A sage or not, I'm the one who'll end this!
+[Porom]
+I'll bring every one of them back alive. Every one.
+[Ursula]
+My fist, my heart... I'm ready.
+[Luca]
+Calca, Brina, stay close to me. We're almost there.
+[Leonora]
+My legs are shaking... But I'm not going back.
+[Harley]
+If I may only write one more line: we did not run.
+[Gekkou]
+For Eblan. For the Master. I am ready.
+[Izayoi]
+The last shadow. I will cut through it.
+[Zangetsu]
+One more battle, and then a long, hot bath.
+[Tsukinowa]
+I'm a ninja of Eblan. I won't tremble... I won't!
+
+# The moon is falling apart, and they run up to the Lunar Whale. (Cleared as the tale ends, so it is over in the game saved then.)
+@ tale 11, flag 160
+[Cecil]
+The moon is falling apart. Everyone, to the Lunar Whale!
+[Rosa]
+Stay close, everyone! We're going home together!
+[Ceodore]
+Keep running! The Lunar Whale is waiting for us!
+[Kain]
+I didn't come back just to die on a rock. Move!
+[Rydia]
+The Eidolons say to hurry... The moon is dying!
+[Edge]
+All those stairs... And now we climb them, running!
+[Man in Black]
+Go on ahead, Cecil. I will watch our backs.
+[Cid]
+Get me to my ship! I'll have her flying in no time!
+[Edward]
+This song won't end here. Run, my friends!
+[Yang]
+Don't look back! The way out is above!
+[Palom]
+We won! Now let's not get squashed, all right?
+[Porom]
+Is everyone here? Nobody gets left behind!
+[Ursula]
+I can still run! Hurry, everyone!
+[Luca]
+The walls are cracking! No time to take notes!
+[Leonora]
+I'm running, I'm running! Wait for me!
+[Harley]
+This way, Your Majesty! I remember every turn!
+[Gekkou]
+Get behind me! No stone will touch you!
+[Izayoi]
+Follow my steps. I know the way back.
+[Zangetsu]
+My knees! ...They can rest when we're home!
+[Tsukinowa]
+We survived, just as we promised! Now, run!

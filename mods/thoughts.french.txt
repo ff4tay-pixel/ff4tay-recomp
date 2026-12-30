@@ -1,89 +1,6 @@
 # Thought bubbles in French: see thoughts.txt, which has the same in English and says how to edit it.
 # The names in brackets stay in English, as they say who thinks.
 
-# ----- For the tales that have no moments yet (only to try the bubble)
-
-[Ceodore]
-Je dois être digne des Ailes Rouges...
-
-[Hooded Man]
-...
-
-[Cecil]
-Un roi ne doit pas laisser son peuple le voir hésiter.
-
-[Rosa]
-Faites qu'ils rentrent tous les deux à la maison.
-
-[Kain]
-Là-haut, le vent n'est pas le même.
-
-[Rydia]
-Pourquoi les éons ne me répondent-ils pas ?
-
-[Cid]
-Un aéronef ferait du bien à mes vieux os !
-
-[Edward]
-Ce lieu a sa mélodie, pour qui sait écouter.
-
-[Yang]
-Le corps immobile, l'esprit clair.
-
-[Ursula]
-Un jour, Père devra m'accepter comme élève.
-
-[Palom]
-Même les génies ont besoin d'une pause.
-
-[Porom]
-Palom a intérêt à bien se tenir...
-
-[Leonora]
-C'était d'abord le feu, puis la foudre... ?
-
-[Edge]
-Si le vieux me voyait, il me dirait de rester tranquille.
-
-[Luca]
-Calca et Brina ont besoin d'huile. Tout le reste ici aussi.
-
-[Harley]
-Sa Majesté aurait déjà dû manger quelque chose.
-
-[Golbez]
-La lune est bien trop silencieuse.
-
-[Man in Black]
-...
-
-[Fusoya]
-Quelque chose s'agite là où tout devrait dormir.
-
-[Gekkou]
-Un mur ne se lasse pas de rester debout.
-
-[Izayoi]
-Aucune trace de pas. Bien.
-
-[Zangetsu]
-La patience aussi est une arme.
-
-[Tsukinowa]
-Je ne dormais pas. Je... méditais.
-
-[Biggs]
-Ouvrons l'œil. Le capitaine compte sur nous.
-
-[Wedge]
-Je me demande ce qu'on mange ce soir à Baron.
-
-[Calca]
-Tic... tac... tic...
-
-[Brina]
-La la... la ?
-
 # ----- Ceodore's Tale
 
 # On the way to the Adamant Isle. In Baron, Cecil and Rosa.
@@ -1482,3 +1399,229 @@ Quelque chose se cache encore en bas. Restons vigilants.
 Un fils qui ramène son père... Mes vieux os en sont ravis.
 [Tsukinowa]
 Céodore est incroyable ! Je veux être aussi fort que lui !
+
+# ----- The Crystals, Part 3
+
+# The Depths of the moon. Cecil is himself again, and anyone can be in the party. (Golbez only if he lives.)
+@ tale 11
+[Cecil]
+Je me suis perdu une fois. Plus jamais.
+[Rosa]
+Où que mène ce chemin, je marcherai à leurs côtés.
+[Ceodore]
+Père, mère... Nous combattons côte à côte !
+[Kain]
+Combattre avec Cécil... On se croirait revenu au bon vieux temps.
+[Rydia]
+Ces monstres... Sans voix, sans foyer. Que c'est triste.
+[Edge]
+Encore des escaliers. Qui construit une lune pareille ?
+[Man in Black]
+J'ai de nouveau un nom. Je le porterai, avec mes péchés.
+[Cid]
+Cette lune est un vaisseau ! J'aimerais bien voir son moteur !
+[Edward]
+Même dans le noir, j'entends une mélodie. La nôtre.
+[Yang]
+Respirer. Un pas, puis un autre. Nous irons jusqu'en bas.
+[Palom]
+Ces monstres viennent d'un autre âge ! Heureusement, j'ai du génie.
+[Porom]
+Tout le monde est fatigué... Je dois économiser ma magie.
+[Ursula]
+Je ne suis pas fatiguée, père ! Pas du tout !
+[Luca]
+Si seulement je pouvais rapporter un de ces murs à la maison...
+[Leonora]
+Feu, glace, foudre... Je ne les confondrai plus.
+[Harley]
+Je n'ai plus de papier. Cet endroit est bien trop grand.
+[Gekkou]
+Qu'ils viennent tous. Je tiendrai la ligne.
+[Izayoi]
+Plus nous descendons, moins cela ressemble à une lune.
+[Zangetsu]
+J'ai perdu le compte des étages. N'en dites rien au maître.
+[Tsukinowa]
+J'arrive à suivre tout le monde ! Vous voyez, maître ?
+[Calca]
+...
+[Brina]
+...
+
+# Where they rest, Cecil talks with Golbez.
+@ tale 11, flag 51
+[Cecil]
+J'ai enfin remercié mon frère. Fusoya, merci à vous aussi.
+[Man in Black]
+Il m'a appelé son frère... Je ne le mérite pas. Mais quelle joie.
+
+# Or with Rosa.
+@ tale 11, flag 52
+[Cecil]
+Mon frère rentrera avec moi. Je l'ai promis à Rosa.
+[Rosa]
+Il porte la peine de deux hommes. J'en porterai une part.
+
+# Kain talks with Golbez.
+@ tale 11, flag 53
+[Kain]
+Golbez, à nos côtés... La vie a un drôle d'humour.
+[Man in Black]
+Même Kaïn me fait confiance. Je ne trahirai pas cela.
+
+# Cecil talks with Kain.
+@ tale 11, flag 54
+[Cecil]
+Kaïn est de retour. À nous deux, nous pouvons tout affronter.
+[Kain]
+Baron est ma patrie. J'aurai mis du temps à le dire.
+
+# Kain talks with Ceodore, and Rosa hears them.
+@ tale 11, flag 55
+[Ceodore]
+Kaïn ne parle jamais de lui... Mais à moi, il l'a dit.
+[Kain]
+Mon père, chevalier dragon... Je n'en avais pas parlé depuis des années.
+[Rosa]
+Kaïn a trouvé les mots qui me manquaient. Merci.
+
+# The whisperweed works again: the moon is near.
+@ tale 11, flag 140
+[Edward]
+L'herbe murmurante marche... car la lune est toute proche.
+[Harley]
+Chancelier, prenez soin de Damcyan. Moi, je prends soin de lui.
+
+# The Crystal has taught Dualcast to a young mage: Palom, Porom or Leonora.
+@ tale 11, flag 135
+[Palom]
+Deux sorts à la fois... Tellah, vous voyez ça ?
+[Porom]
+Le cristal a choisi un jeune mage... Il croit encore en nous.
+[Leonora]
+Même sans lumière, le cristal était si bienveillant...
+
+# Bahamut is back.
+@ tale 11, flag 134
+[Rydia]
+Bahamut est libre. Tous les éons sont de nouveau avec moi.
+[Man in Black]
+Bahamut est libre, et Rydia sourit. Rien que pour cela, ce voyage valait la peine.
+[Edge]
+Bahamut lui obéit. Je ferais mieux de ne jamais la fâcher.
+
+# They get the Crystals back. The Fire Crystal of Damcyan.
+@ tale 11, flag 420
+[Edward]
+Le cristal de Damcyan est là. Nous allons rentrer.
+
+# The Water Crystal of Mysidia.
+@ tale 11, flag 421
+[Palom]
+Le cristal de Mysidia ! L'Ancien m'en doit une.
+[Porom]
+Je l'ai laissé prendre une fois. Je ne le lâcherai plus.
+
+# The Earth Crystal of Troia.
+@ tale 11, flag 422
+[Leonora]
+Le cristal de Troïa... Quand les prêtresses sauront ça !
+
+# The Wind Crystal of Fabul.
+@ tale 11, flag 423
+[Yang]
+Le cristal de Fabul. Cette fois, nous n'avons pas failli.
+[Ursula]
+J'ai porté le cristal du vent de mes propres mains !
+
+# A Dark Crystal of the Underworld.
+@ tale 11, flag 424
+[Luca]
+Les cristaux des ténèbres ! Mon père sera si heureux !
+
+# The last floors.
+@ tale 11, flag 79
+[Cecil]
+Quoi qu'il y ait en bas, nous rentrerons ensuite. Tous.
+[Rosa]
+Je n'ai pas peur. Ma famille est là.
+[Ceodore]
+Biggs, Wedge... Regardez-moi. Je suis un des Ailes Rouges !
+[Kain]
+Un dernier saut. Il devra compter.
+[Rydia]
+J'entends pleurer, tout en bas... Est-ce les cristaux ?
+[Edge]
+Terminus. Rydia, quand tout sera fini, je...
+[Man in Black]
+Père, Fusoya... Prêtez-moi votre force une dernière fois.
+[Cid]
+La salle des machines est tout près. Je la sens !
+[Edward]
+Anna... Donne-moi du courage une dernière fois.
+[Yang]
+Sheila, garde le dîner au chaud. Nous n'en avons plus pour longtemps.
+[Palom]
+Sage ou pas, c'est moi qui vais régler ça !
+[Porom]
+Je les ramènerai tous vivants. Tous, sans exception.
+[Ursula]
+Mon poing, mon cœur... Je suis prête.
+[Luca]
+Calca, Brina, restez près de moi. Nous y sommes presque.
+[Leonora]
+Mes jambes tremblent... Mais je ne reculerai pas.
+[Harley]
+S'il ne me reste qu'une ligne à écrire : nous n'avons pas fui.
+[Gekkou]
+Pour Éblana. Pour le maître. Je suis prêt.
+[Izayoi]
+La dernière ombre. Je la trancherai.
+[Zangetsu]
+Encore une bataille, et puis un long bain chaud.
+[Tsukinowa]
+Je suis un ninja d'Éblana. Je ne tremblerai pas... Non !
+
+# The moon is falling apart, and they run up to the Lunar Whale. (Cleared as the tale ends, so it is over in the game saved then.)
+@ tale 11, flag 160
+[Cecil]
+La lune s'effondre. Tous à la baleine lunaire !
+[Rosa]
+Restons groupés ! Nous rentrons tous ensemble !
+[Ceodore]
+Courez ! La baleine lunaire nous attend !
+[Kain]
+Je ne suis pas revenu pour mourir sur un caillou. En avant !
+[Rydia]
+Les éons nous pressent... La lune se meurt !
+[Edge]
+Toutes ces marches... Et maintenant, on les remonte en courant !
+[Man in Black]
+Passe devant, Cécil. Je surveille nos arrières.
+[Cid]
+Menez-moi à mon vaisseau ! Je le ferai décoller aussitôt !
+[Edward]
+Ce chant ne finira pas ici. Courons, mes amis !
+[Yang]
+Ne vous retournez pas ! La sortie est là-haut !
+[Palom]
+On a gagné ! Tâchons de ne pas finir écrasés !
+[Porom]
+Tout le monde est là ? On n'abandonne personne !
+[Ursula]
+Je peux encore courir ! Vite, tout le monde !
+[Luca]
+Les murs se fissurent ! Pas le temps de prendre des notes !
+[Leonora]
+Je cours aussi vite que je peux ! Attendez-moi !
+[Harley]
+Par ici, Majesté ! Je me souviens de chaque tournant !
+[Gekkou]
+Derrière moi ! Aucune pierre ne vous touchera !
+[Izayoi]
+Suivez mes pas. Je connais le chemin du retour.
+[Zangetsu]
+Mes genoux ! ... Ils se reposeront à la maison !
+[Tsukinowa]
+Nous avons survécu, comme promis ! Courons, maintenant !

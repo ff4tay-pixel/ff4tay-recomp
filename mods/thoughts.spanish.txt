@@ -1053,3 +1053,234 @@ Los nuestros duermen, sin nadie que los proteja. ¡Rápido!
 @ tale 8, flag 185
 [Man in Black]
 Fusoya, padre... No desperdiciaré lo que me han dado.
+
+# ----- The Crystals, Part 1
+
+# Aboard the Falcon, with Luca, Rydia, Edge and the Man in Black. Edge's ninjas and Luca's dolls can join on the deck and in the cabin.
+@ tale 9
+[Luca]
+¡Sujétense todos! ¡El Falcon no nos fallará!
+[Rydia]
+Mis amigos, los eidolones... Los traeré a todos de vuelta.
+[Edge]
+Este hombre de negro... No pienso quitarle los ojos de encima.
+[Man in Black]
+No hay tiempo para preguntas.
+[Gekkou]
+Mis heridas no son nada. Seré el escudo del maestro.
+[Izayoi]
+Paciencia. El maestro dará la orden.
+[Zangetsu]
+A estos viejos huesos aún les quedan un par de batallas.
+[Tsukinowa]
+Ojalá Porom y el Anciano estén a salvo en Mysidia...
+[Calca]
+...
+[Brina]
+...
+
+# A glow keeps them out of Baron Castle. From here they can go to the kingdoms in any order.
+@ tale 9, flag 112
+[Luca]
+Si no se abre a la fuerza, buscaremos otra manera.
+[Rydia]
+Esa luz... Ojalá los eidolones estuvieran conmigo.
+[Edge]
+¿Cómo sabe tanto? ¿Quién es este tipo?
+[Man in Black]
+Hay otra forma de entrar. Tiene que haberla.
+
+# Troia is saved: Shiva is back, and Palom and Leonora are free of the ice.
+@ tale 9, flag 218
+[Luca]
+¡Palom está vivo! ...No es que me preocupara, claro.
+[Rydia]
+Shiva ha vuelto conmigo. Los demás también estarán esperando.
+[Edge]
+Ese Palom... ¿Yo también era así de creído? ...Sí, lo era.
+
+# Mysidia is saved: Ramuh is back, and Porom says that Kain wants to kill Cecil.
+@ tale 9, flag 211
+[Rydia]
+¿Kain quiere matar a Cecil? No... No puede ser verdad.
+[Edge]
+Kain, ¿en qué estás pensando? Más te vale tener un buen motivo.
+[Tsukinowa]
+Porom se ve tan débil... ¡Yo cuidaré de ella!
+
+# Yang and Ursula are awake, and the Sylphs are back.
+@ tale 9, flag 216
+[Luca]
+Una sartén y un cucharón... ¡Vaya familia!
+[Rydia]
+Incluso el rey de los eidolones... Por favor, resistan.
+[Edge]
+Nunca hagas enfadar a Sheila. Nunca.
+
+# Eblan is saved: Ifrit is back, and Edge owes his life to Rubicante.
+@ tale 9, flag 219
+[Edge]
+Rubicante... Jamás creí que te debería una.
+[Rydia]
+Enfrentarse solo a Ifrit... Edge, me asustaste.
+[Gekkou]
+El castillo se puede reconstruir. El maestro está vivo.
+[Izayoi]
+El fuego se ha apagado. Nuestra gente está a salvo.
+[Zangetsu]
+El maestro lucha como su padre. Estoy orgulloso.
+
+# Titan is back, thanks to Porom.
+@ tale 9, flag 213
+[Rydia]
+Porom apenas podía tenerse en pie, y aun así vino a ayudarme...
+
+# Harley is aboard the Falcon.
+@ tale 9, flag 227
+[Harley]
+Su Majestad está a salvo. Lo sé. ...Tengo que creerlo.
+
+# Troia is covered in ice, and Palom is missing.
+@ tale 9, flag 160, until 218
+[Luca]
+Palom, ¿dónde estás? ¡Más te vale estar bien!
+[Rydia]
+Este frío... Shiva, tú no eres así...
+[Edge]
+Un reino entero hecho hielo... Movámonos, o acabaremos igual.
+
+# Ramuh is back in Mysidia, but the door of the tower is shut.
+@ tale 9, flag 140, until 211
+[Rydia]
+Ramuh... No fue culpa tuya. Descansa.
+[Edge]
+Hay demasiado silencio. ¿Dónde están los magos?
+[Tsukinowa]
+Porom... ¡Por favor, que estés bien!
+
+# The Sylphs are looking for Yang, who left Fabul by ship.
+@ tale 9, flag 250, until 216
+[Rydia]
+Las sílfides solo quieren encontrar a Yang... Yo también.
+[Edge]
+Yang no se hunde tan fácilmente. Está hecho de roca.
+
+# The frying pan has woken Yang, but not his daughter.
+@ tale 9, flag 288, until 216
+[Luca]
+Con su padre funcionó... ¿Qué despertaría a Ursula?
+[Rydia]
+Ursula está muy pálida... Quizá Sheila sepa qué hacer.
+
+# Damcyan is full of antlions.
+@ tale 9, flag 254, until 215
+[Rydia]
+Las hormigas león son mansas. La luna las ha enloquecido.
+[Edge]
+Que tenga cuidado con ellas, dice. ¿Y a ellas se lo ha dicho?
+
+# Eblan is on fire.
+@ tale 9, flag 150, until 219
+[Edge]
+Mi castillo, mi gente... ¡Ifrit, me las pagarás!
+[Rydia]
+¡Ifrit, para! ¡Este es el hogar de Edge!
+[Luca]
+¡Hay que apagar este fuego, y rápido!
+[Gekkou]
+Los sacaré de las llamas a todos, uno por uno.
+[Izayoi]
+Primero, las mujeres y los niños. Luego, el fuego.
+[Zangetsu]
+¡No veré caer este castillo por segunda vez!
+[Tsukinowa]
+Nuestro hogar... ¡Tengo que ser valiente!
+
+# Titan, under Agart.
+@ tale 9, flag 181, until 213
+[Rydia]
+Titán... Tienes que acordarte de mí. Por favor.
+
+# All the Eidolons they could look for are free. (Cleared in Mist.)
+@ tale 9, flag 136
+[Luca]
+Si los eidolones son libres, ¡esa barrera durará poco!
+[Rydia]
+Mis amigos están conmigo otra vez... Madre, vuelvo a Mist.
+[Edge]
+A Mist, ¿no? Querrá contárselo a su madre.
+
+# The Mist Dragon is back. To Baron. (Cleared at the castle.)
+@ tale 9, flag 113
+[Luca]
+¡Maestro Cid, aguante solo un poco más!
+[Rydia]
+Mi madre siempre está conmigo. No le temo a Baron.
+[Edge]
+Allá vamos, Baron. Esta vez, esa luz no nos detendrá.
+[Man in Black]
+Ha llegado la hora. Ella no nos espera.
+
+# Inside Baron Castle.
+@ tale 9, flag 115
+[Luca]
+Qué silencio hay aquí... Maestro, ¿está usted bien?
+[Rydia]
+Cecil, Rosa... Por favor, sigan siendo los amigos que recuerdo.
+[Edge]
+Si Cecil perdió la cabeza, yo se la pondré en su sitio.
+[Man in Black]
+Cecil... No te rindas ante ella.
+[Gekkou]
+La guarida del enemigo. Yo entro primero.
+[Izayoi]
+Ni un guardia en los pasillos. Huele a trampa.
+[Zangetsu]
+Un castillo sin la voz de su rey es solo piedra.
+[Tsukinowa]
+Este castillo me da escalofríos... ¡No se separen!
+[Harley]
+Majestad... Tiene que estar en alguna parte de este castillo.
+
+# Only when they come back from the moon (Back to the Blue Planet): then flag 116 isn't set. Everyone of Part 2 can be here.
+@ tale 9, flag 115, until 116
+[Luca]
+La ballena lunar funciona bien. ¡Un pequeño descanso!
+[Rydia]
+El viento, la hierba... Por esto luchamos.
+[Edge]
+¡Por fin, tierra firme! Esa luna me ponía los pelos de punta.
+[Man in Black]
+No tengo derecho a llamar hogar a este lugar... Y sin embargo...
+[Gekkou]
+La tierra sigue en pie. Yo también, entonces.
+[Izayoi]
+Hay que disfrutar de este silencio. No durará.
+[Zangetsu]
+He visto la luna, a mi edad. ¡Qué historia para contar!
+[Tsukinowa]
+Desde la luna, Eblan se veía tan pequeño...
+[Harley]
+Los informes de Damcyan ya se habrán acumulado.
+[Cecil]
+...
+[Rosa]
+Cecil, este es nuestro hogar. ¿Lo recuerdas?
+[Ceodore]
+Traeré a mi padre de vuelta aquí, tal como era antes.
+[Kain]
+Las vistas desde la luna... Prefiero el cielo de este mundo.
+[Cid]
+¡Mi hija me va a regañar por irme volando a la luna!
+[Edward]
+Las canciones de esta tierra suenan más dulces tras aquel silencio.
+[Yang]
+Sheila debe de estar esperándome... Con la sartén, seguro.
+[Ursula]
+Mi madre estará preocupada. ¡Ganaremos y volveremos a casa!
+[Palom]
+¡He estado en la luna! ¿Quién más puede decirlo? ...Bueno, todos.
+[Porom]
+Espero que el Anciano se esté recuperando...
+[Leonora]
+Los árboles de Troia... ¡Cuánto los echaba de menos!

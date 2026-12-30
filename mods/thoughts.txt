@@ -3,6 +3,7 @@
 #   - [Name] of the character, and under it what they think, in one line of about 80 letters at most: the game splits it in two.
 #   - @ tale 0, flag 27 begins a moment of the story: from when the tale sets that flag. Without a flag, from the beginning of the tale.
 #     A character keeps their thought until a later moment, further down, has another one for them. So the order here is that of the story.
+#   - @ tale 9, flag 160, until 218 is a moment that is over when the tale sets flag 218. For what can be done in any order.
 #   - A character with no thought has no bubble.
 #   - Lines that start with # aren't read. Save the file and start the game again to see the changes.
 
@@ -1058,3 +1059,234 @@ Our people are asleep, with no one to protect them. Hurry!
 @ tale 8, flag 185
 [Man in Black]
 Fusoya, Father... I won't waste what you gave me.
+
+# ----- The Crystals, Part 1
+
+# Aboard the Falcon, with Luca, Rydia, Edge and the Man in Black. Edge's ninjas and Luca's dolls can join on the deck and in the cabin.
+@ tale 9
+[Luca]
+Everybody hold on! The Falcon won't let us down!
+[Rydia]
+My friends, the Eidolons... I'll bring every one of you back.
+[Edge]
+This man in black... I'm not taking my eyes off him.
+[Man in Black]
+There is no time for questions.
+[Gekkou]
+My wounds are nothing. I will be the Master's shield.
+[Izayoi]
+Patience. The Master will give the word.
+[Zangetsu]
+These old bones still have a battle or two in them.
+[Tsukinowa]
+I hope Porom and the Elder are safe in Mysidia...
+[Calca]
+...
+[Brina]
+...
+
+# A glow keeps them out of Baron Castle. From here they can go to the kingdoms in any order.
+@ tale 9, flag 112
+[Luca]
+If force won't open that barrier, we'll find another way.
+[Rydia]
+That glow... If only the Eidolons were with me.
+[Edge]
+How does he know so much? Who is this guy?
+[Man in Black]
+There is another way inside. There must be.
+
+# Troia is saved: Shiva is back, and Palom and Leonora are free of the ice.
+@ tale 9, flag 218
+[Luca]
+Palom is alive! ...Not that I was worried, of course.
+[Rydia]
+Shiva is with me again. The others must be waiting, too.
+[Edge]
+That Palom... Was I ever that cocky? ...Yeah, I was.
+
+# Mysidia is saved: Ramuh is back, and Porom says that Kain wants to kill Cecil.
+@ tale 9, flag 211
+[Rydia]
+Kain wants to kill Cecil? No... It can't be true.
+[Edge]
+Kain, what are you thinking? You'd better have a good reason.
+[Tsukinowa]
+Porom looks so weak... I'll watch over her!
+
+# Yang and Ursula are awake, and the Sylphs are back.
+@ tale 9, flag 216
+[Luca]
+A frying pan and a ladle... What a family!
+[Rydia]
+Even the Eidolon King... Please, hold on until I get there.
+[Edge]
+Never make Sheila angry. Never.
+
+# Eblan is saved: Ifrit is back, and Edge owes his life to Rubicante.
+@ tale 9, flag 219
+[Edge]
+Rubicante... I never thought I'd owe you one.
+[Rydia]
+Fighting Ifrit all alone... Edge, you scared me.
+[Gekkou]
+The castle can be rebuilt. The Master is alive.
+[Izayoi]
+The flames are gone. Our people are safe.
+[Zangetsu]
+The Master fights as his father did. I am proud.
+
+# Titan is back, thanks to Porom.
+@ tale 9, flag 213
+[Rydia]
+Porom could barely stand, and still she came to help me...
+
+# Harley is aboard the Falcon.
+@ tale 9, flag 227
+[Harley]
+His Majesty is safe. I know it. ...I must know it.
+
+# Troia is covered in ice, and Palom is missing.
+@ tale 9, flag 160, until 218
+[Luca]
+Palom, where are you? You'd better be all right!
+[Rydia]
+This cold... Shiva, this isn't like you...
+[Edge]
+A whole kingdom turned to ice... Let's move, before we do too.
+
+# Ramuh is back in Mysidia, but the door of the tower is shut.
+@ tale 9, flag 140, until 211
+[Rydia]
+Ramuh... It wasn't your fault. Rest now.
+[Edge]
+It's too quiet. Where are the mages?
+[Tsukinowa]
+Porom... Please be all right!
+
+# The Sylphs are looking for Yang, who left Fabul by ship.
+@ tale 9, flag 250, until 216
+[Rydia]
+The Sylphs only want to find Yang... So do I.
+[Edge]
+Yang won't sink that easily. The man's made of rock.
+
+# The frying pan has woken Yang, but not his daughter.
+@ tale 9, flag 288, until 216
+[Luca]
+It worked on her father... What would wake Ursula up?
+[Rydia]
+Ursula is so pale... Sheila may know what to do.
+
+# Damcyan is full of antlions.
+@ tale 9, flag 254, until 215
+[Rydia]
+Antlions are gentle creatures. The moon has driven them mad.
+[Edge]
+Go easy on them, she says. Has she told them the same?
+
+# Eblan is on fire.
+@ tale 9, flag 150, until 219
+[Edge]
+My castle, my people... Ifrit, you'll answer to me!
+[Rydia]
+Ifrit, stop! This is Edge's home!
+[Luca]
+We have to put this fire out, and fast!
+[Gekkou]
+I will carry them out of the flames, every one.
+[Izayoi]
+The women and children first. Then the fire.
+[Zangetsu]
+I won't see this castle fall a second time!
+[Tsukinowa]
+Our home... I have to be brave!
+
+# Titan, under Agart.
+@ tale 9, flag 181, until 213
+[Rydia]
+Titan... You must remember me. Please.
+
+# All the Eidolons they could look for are free. (Cleared in Mist.)
+@ tale 9, flag 136
+[Luca]
+If the Eidolons are free, that barrier won't last long!
+[Rydia]
+My friends are with me again... Mother, I'm coming to Mist.
+[Edge]
+Mist, right? She'll want to tell her mother.
+
+# The Mist Dragon is back. To Baron. (Cleared at the castle.)
+@ tale 9, flag 113
+[Luca]
+Master Cid, just hold on a little longer!
+[Rydia]
+Mother is always with me. I'm not afraid of Baron.
+[Edge]
+Baron, here we come. This time, that glow won't stop us.
+[Man in Black]
+The time has come. She will not expect us.
+
+# Inside Baron Castle.
+@ tale 9, flag 115
+[Luca]
+It's so quiet in here... Master, are you all right?
+[Rydia]
+Cecil, Rosa... Please, be the friends I remember.
+[Edge]
+If Cecil's lost his mind, I'll knock it back into him.
+[Man in Black]
+Cecil... Do not give in to her.
+[Gekkou]
+The enemy's den. I go in first.
+[Izayoi]
+Not one guard in the halls. It smells of a trap.
+[Zangetsu]
+A castle without a king's voice is only stone.
+[Tsukinowa]
+This castle gives me the shivers... Stay close, everyone!
+[Harley]
+Your Majesty... You must be somewhere in these halls.
+
+# Only when they come back from the moon (Back to the Blue Planet): then flag 116 isn't set. Everyone of Part 2 can be here.
+@ tale 9, flag 115, until 116
+[Luca]
+The Lunar Whale is running fine. Time for a short break!
+[Rydia]
+The wind, the grass... This is what we're fighting for.
+[Edge]
+Solid ground at last! That moon was giving me the creeps.
+[Man in Black]
+I have no right to call this place home... And yet...
+[Gekkou]
+The land still stands. Then so shall I.
+[Izayoi]
+Cherish this silence. It won't last.
+[Zangetsu]
+I have seen the moon, at my age. What a tale to tell!
+[Tsukinowa]
+From the moon, Eblan looked so tiny...
+[Harley]
+The reports from Damcyan must be piling up by now.
+[Cecil]
+...
+[Rosa]
+Cecil, this is our home. Do you remember it?
+[Ceodore]
+I'll bring Father back here, as he used to be.
+[Kain]
+The view from the moon... I'd rather have the sky of this world.
+[Cid]
+My daughter will scold me for flying off to the moon!
+[Edward]
+The songs of this land sound sweeter after that silence.
+[Yang]
+Sheila must be waiting... With the frying pan, no doubt.
+[Ursula]
+Mother must be worried. We'll win and go home!
+[Palom]
+I've been to the moon! Who else can say that? ...Well, all of us.
+[Porom]
+I hope the Elder is getting better...
+[Leonora]
+The trees of Troia... How I missed them!

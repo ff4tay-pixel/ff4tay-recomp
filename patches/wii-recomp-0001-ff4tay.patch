@@ -11801,17 +11801,17 @@ index 0000000..14b86dd
 +uint8_t *textures_replace(const uint8_t *rgba, unsigned format, unsigned *width, unsigned *height, unsigned *levels);
 diff --git a/recomp/runtime/thoughts.c b/recomp/runtime/thoughts.c
 new file mode 100644
-index 0000000..96ca851
+index 0000000..811ce41
 --- /dev/null
 +++ b/recomp/runtime/thoughts.c
-@@ -0,0 +1,287 @@
+@@ -0,0 +1,290 @@
 +// Thought bubbles (mod_thoughts), after those of Final Fantasy IV for the DS: if the player stands still for a while, on a map or on the world map,
 +// a bubble over the leader's head says what they think at this point of the story. It stays until any step or button. Y changes the leader, and
 +// then it's the new one who thinks.
 +//
 +// The texts are in mods/thoughts.txt, and those of another language in thoughts.<language>.txt. "@ tale 0, flag 27" begins those of a moment: from
 +// when the story of that tale sets that flag (without one, from its beginning) until a later moment, further down, has a thought of the same character.
-+// Those before the first @ are for the tales that have no moments.
++// Those before the first @ are for the tales that have no moments. "@ tale 9, flag 160, until 218" is over when 218 is set: for what can be done in any order.
 +// It's drawn by the game itself, as the minimap is: rectangles and the game's letters, in its queue of drawings, by two patches of apply_hooks.py:
 +// at the end of the field's frame (0x8001F240), and in that of the world map (0x800692EC), after it's drawn.
 +//
@@ -11847,7 +11847,7 @@ index 0000000..96ca851
 +  "Young Palom", "Young Porom", "Monk", "Cecil", "Kain", "Soldier", "Ceodore"};
 +enum { CHARACTERS = sizeof names / sizeof *names, MOST_THOUGHTS = 1024, LINES = 2, TEXT_BYTES = 128, ONE_LINE = 30 };
 +
-+static struct { int tale, flag; char name[24], text[TEXT_BYTES]; } *thoughts;
++static struct { int tale, flag, until; char name[24], text[TEXT_BYTES]; } *thoughts;
 +static int thought_count, was_read;
 +
 +static FILE *open_texts(const char *folder) {
@@ -11865,7 +11865,7 @@ index 0000000..96ca851
 +static void read_thoughts(void) {
 +  const char *folder = getenv("WII_RECOMP_MODS");
 +  char line[1024], name[sizeof thoughts->name] = "";
-+  int tale = ANY_TALE, flag = NO_FLAG;
++  int tale = ANY_TALE, flag = NO_FLAG, until = NO_FLAG;
 +  was_read = 1;
 +  FILE *file = folder && *folder ? open_texts(folder) : 0;
 +  if (!file) return;
@@ -11877,21 +11877,24 @@ index 0000000..96ca851
 +    text[length] = 0;
 +    if (!length || *text == '#') continue;
 +    if (*text == '@') {  // A moment of a tale.
-+      flag = NO_FLAG, *name = 0;
-+      if (sscanf(text, "@ tale %d, flag %d", &tale, &flag) < 1 || tale < 0 || flag < NO_FLAG || flag >= MOST_FLAGS) fprintf(stderr, "thoughts: not understood: %s\n", text), tale = -2;
++      flag = until = NO_FLAG, *name = 0;
++      if (sscanf(text, "@ tale %d, flag %d, until %d", &tale, &flag, &until) < 1 || tale < 0 || flag < NO_FLAG || flag >= MOST_FLAGS || until < NO_FLAG || until >= MOST_FLAGS)
++        fprintf(stderr, "thoughts: not understood: %s\n", text), tale = -2;
 +      continue;
 +    }
 +    mods_letters(text);
 +    length = strlen(text);
 +    if (*text == '[' && text[length - 1] == ']') { text[length - 1] = 0, snprintf(name, sizeof name, "%s", text + 1); continue; }
 +    if (length >= TEXT_BYTES) fprintf(stderr, "thoughts: too long, it is cut: %s\n", text);
-+    thoughts[thought_count].tale = tale, thoughts[thought_count].flag = flag;
++    thoughts[thought_count].tale = tale, thoughts[thought_count].flag = flag, thoughts[thought_count].until = until;
 +    snprintf(thoughts[thought_count].name, sizeof name, "%s", name);
 +    snprintf(thoughts[thought_count++].text, TEXT_BYTES, "%s", text);
 +  }
 +  fclose(file);
 +  fprintf(stderr, "thoughts: %d read\n", thought_count);
 +}
++
++static int happened(uint32_t game, int flag) { return rd32(game + FIELD + STORY_FLAGS + (uint32_t)flag / 32 * 4) >> (flag % 32) & 1; }
 +
 +// What a character thinks now, or 0 if nothing.
 +static const char *thought_of(uint32_t game, uint32_t who) {
@@ -11900,9 +11903,9 @@ index 0000000..96ca851
 +  if (!was_read) read_thoughts();
 +  for (int i = 0; i < thought_count; i++) told |= thoughts[i].tale == tale;
 +  for (int i = 0; i < thought_count; i++) {  // The last one whose moment has come.
-+    int flag = thoughts[i].flag;
++    int flag = thoughts[i].flag, until = thoughts[i].until;
 +    if (thoughts[i].tale != (told ? tale : ANY_TALE) || strcmp(thoughts[i].name, names[who])) continue;
-+    if (flag == NO_FLAG || rd32(game + FIELD + STORY_FLAGS + (uint32_t)flag / 32 * 4) >> (flag % 32) & 1) found = thoughts[i].text;
++    if ((flag == NO_FLAG || happened(game, flag)) && (until == NO_FLAG || !happened(game, until))) found = thoughts[i].text;
 +  }
 +  return found;
 +}

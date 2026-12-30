@@ -717,3 +717,129 @@ Me tiemblan las rodillas... Un ninja no debe demostrarlo.
 @ tale 4, flag 94
 [Edge]
 Huir no es lo mío... ¡Pero todos saldrán vivos de aquí!
+
+# ----- Porom's Tale
+
+# The past: Porom, as a child, looks for Palom in Mysidia. And the two mages who go with her in the present.
+@ tale 5
+[Young Porom]
+¿Dónde se ha metido Palom esta vez? ¡Ya verá cuando lo encuentre!
+[White Mage]
+El monte de las Pruebas... Menos mal que Porom está con nosotros.
+[Black Mage]
+Si Palom estuviera aquí... No, hoy nos toca a nosotros.
+
+# The desert of Kaipo, some years later.
+@ tale 5, flag 102
+[Young Palom]
+¡Kaipo, la tierra del viejo Tellah! ¡Mi aventura empieza aquí!
+[Young Porom]
+Durmió todo el viaje, ¡y ahora no para quieto!
+
+# At the grave of Tellah.
+@ tale 5, flag 104
+[Young Palom]
+Tú mira, viejo. ¡Seré un sabio del que estarás orgulloso!
+[Young Porom]
+Así que venía a ver a Tellah... A veces es un encanto.
+
+# In the underground waterway.
+@ tale 5, flag 105
+[Young Palom]
+Tellah y Cecil pasaron por aquí. ¡Ahora me toca a mí!
+[Young Porom]
+Él lo llama entrenar... Yo lo llamo buscarse problemas.
+
+# At the waterfall.
+@ tale 5, flag 107
+[Young Palom]
+El monstruo que se le resistió a Tellah... ¡Lo venceré yo!
+[Young Porom]
+Va a saltar... Y yo tendré que saltar detrás.
+
+# More years later, on the way to Mist with Cid.
+@ tale 5, flag 109
+[Palom]
+Aún no se ha dado cuenta de lo que busco. Bien.
+[Porom]
+¿Palom, visitando a una amiga? Algo estará tramando...
+
+# Rydia joins.
+@ tale 5, flag 120
+[Palom]
+La tierra de los eidolones... ¡Ni Tellah estuvo allí!
+[Porom]
+Así que ese era su plan. Pues no irá sin mí.
+[Rydia]
+Cuánto han crecido... Y siguen discutiendo todo el día.
+
+# In the Passage of the Eidolons.
+@ tale 5, flag 122
+[Palom]
+Puedo sentirlos... ¡Cuánto poder hay ahí abajo!
+[Porom]
+Rydia está muy callada hoy. ¿Pasará algo en su hogar?
+[Rydia]
+Hace tanto tiempo... Ojalá se alegren de verme.
+
+# Rydia has come back from the Feymarch.
+@ tale 5, flag 125
+[Palom]
+Dice que todo está bien... Miente fatal.
+[Porom]
+No le preguntaré qué pasó. Ya nos lo contará algún día.
+[Rydia]
+No pude contarles la verdad... Lo siento, chicos.
+
+# The end of that journey, and then the present, on the way to Mount Ordeals.
+@ tale 5, flag 129
+[Porom]
+Palom siempre va por delante... ¿Encontraré yo mi camino?
+
+# After the voice in the mirrors.
+@ tale 5, flag 146
+[Porom]
+Esa voz era tan amable... y se está apagando.
+
+# Kain joins. (This flag is cleared later.)
+@ tale 5, flag 140
+[Porom]
+Dice que Baron no le importa. Sus ojos dicen que sí.
+[Kain]
+Baron me espera... Y Cecil también.
+[White Mage]
+Así que este es Kain, el dragontino... Da un poco de miedo.
+[Black Mage]
+¡Lo encontramos! El anciano estará contento.
+
+# On the way down, she has heard Palom's voice. (Cleared later.)
+@ tale 5, flag 156
+[Porom]
+Estoy segura de que oí a Palom... Por favor, que esté bien.
+
+# Mysidia is full of monsters. (Cleared later, but the end of the tale sets it again.)
+@ tale 5, flag 160
+[Porom]
+Han invadido Mysidia... ¿¡Dónde está el anciano!?
+[Kain]
+Buscan el Cristal. Tengo que llegar yo primero.
+[White Mage]
+Hay tantos heridos... ¡No puedo curar a todos a la vez!
+[Black Mage]
+Monstruos en nuestra propia aldea... ¡Lo pagarán!
+
+# The Elder is in the prayer room. (Cleared later.)
+@ tale 5, flag 161
+[Porom]
+¡Aguante, anciano! ¡Ya casi estoy ahí!
+[Kain]
+El Cristal está cerca. Puedo sentirlo.
+[White Mage]
+¿El anciano está herido? ¡Ojalá lleguemos a tiempo!
+[Black Mage]
+Si hubiera estado aquí para defender al anciano...
+
+# Kain has gone on alone. (Cleared at the end.)
+@ tale 5, flag 163
+[Porom]
+No se enfrentará a Baron él solo. ¡Voy tras él!

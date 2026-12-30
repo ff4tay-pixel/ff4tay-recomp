@@ -722,3 +722,129 @@ Rubicante, warning me? She must be that dangerous...
 @ tale 4, flag 94
 [Edge]
 Running isn't my style... But I'll get everyone out alive!
+
+# ----- Porom's Tale
+
+# The past: Porom, as a child, looks for Palom in Mysidia. And the two mages who go with her in the present.
+@ tale 5
+[Young Porom]
+Where did Palom run off to this time? Just wait till I find him!
+[White Mage]
+Mount Ordeals... I'm glad Porom is here with us.
+[Black Mage]
+If Palom were here... No, today we must do this ourselves.
+
+# The desert of Kaipo, some years later.
+@ tale 5, flag 102
+[Young Palom]
+Kaipo, old man Tellah's homeland! My quest starts here!
+[Young Porom]
+He slept the whole way, and now he can't keep still!
+
+# At the grave of Tellah.
+@ tale 5, flag 104
+[Young Palom]
+Keep watching, old man. I'll be a sage you can be proud of!
+[Young Porom]
+So he came to see Tellah... He can be sweet, sometimes.
+
+# In the underground waterway.
+@ tale 5, flag 105
+[Young Palom]
+Tellah and Cecil walked right here. Now it's my turn!
+[Young Porom]
+He says it's training... I say he's looking for trouble.
+
+# At the waterfall.
+@ tale 5, flag 107
+[Young Palom]
+The monster that gave Tellah trouble... I'll beat it myself!
+[Young Porom]
+He's going to jump... And I'll have to jump after him.
+
+# More years later, on the way to Mist with Cid.
+@ tale 5, flag 109
+[Palom]
+She hasn't noticed what I'm after yet. Good.
+[Porom]
+Palom, visiting an old friend? He must be up to something...
+
+# Rydia joins.
+@ tale 5, flag 120
+[Palom]
+The land of the Eidolons... Even Tellah never went there!
+[Porom]
+So that was his plan all along. Well, he won't go without me.
+[Rydia]
+They've grown so much... And they still quarrel all day.
+
+# In the Passage of the Eidolons.
+@ tale 5, flag 122
+[Palom]
+I can feel them... There's so much power down there!
+[Porom]
+Rydia is quiet today. Is something wrong with her home?
+[Rydia]
+It's been so long... I hope they'll be glad to see me.
+
+# Rydia has come back from the Feymarch.
+@ tale 5, flag 125
+[Palom]
+Everything's fine, she says... She's a terrible liar.
+[Porom]
+I won't ask her what happened. She'll tell us, someday.
+[Rydia]
+I couldn't tell them the truth... I'm sorry, you two.
+
+# The end of that journey, and then the present, on the way to Mount Ordeals.
+@ tale 5, flag 129
+[Porom]
+Palom always runs ahead... Will I ever find my own path?
+
+# After the voice in the mirrors.
+@ tale 5, flag 146
+[Porom]
+That voice was so kind... and it's fading away.
+
+# Kain joins. (This flag is cleared later.)
+@ tale 5, flag 140
+[Porom]
+He says he doesn't care about Baron. His eyes say he does.
+[Kain]
+Baron awaits... And so does Cecil.
+[White Mage]
+So this is Kain, the dragoon... He's a little frightening.
+[Black Mage]
+We found him! The Elder will be pleased.
+
+# On the way down, she has heard Palom's voice. (Cleared later.)
+@ tale 5, flag 156
+[Porom]
+I know I heard Palom... Please, let him be all right.
+
+# Mysidia is full of monsters. (Cleared later, but the end of the tale sets it again.)
+@ tale 5, flag 160
+[Porom]
+Mysidia is overrun... Where is the Elder!?
+[Kain]
+They want the Crystal. I must reach it first.
+[White Mage]
+So many are wounded... I can't heal everyone at once!
+[Black Mage]
+Monsters, in our own village... They'll pay for this!
+
+# The Elder is in the prayer room. (Cleared later.)
+@ tale 5, flag 161
+[Porom]
+Hold on, Elder! I'm almost there!
+[Kain]
+The Crystal is close. I can feel it.
+[White Mage]
+The Elder is hurt? Please, let us be in time!
+[Black Mage]
+If only I had been here to defend the Elder...
+
+# Kain has gone on alone. (Cleared at the end.)
+@ tale 5, flag 163
+[Porom]
+He won't face Baron alone. I'm going after him!

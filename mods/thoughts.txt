@@ -384,13 +384,79 @@ No more running. I have faced myself at last.
 [Cid]
 About time that dragoon came to his senses!
 
-# They see Cecil: the end of the tale.
-@ tale 7, flag 150
-[Ceodore]
-Father is safe. So why am I still worried?
-[Rosa]
-Cecil's smile... It wasn't the one I know.
-[Kain]
-Something is wrong with Cecil. I know that look.
-[Cid]
-All's well that ends well... So why do I have this itch?
+# ----- Rydia's Tale
+
+# Rydia, alone in the Feymarch: everyone has turned to stone.
+@ tale 1
+[Rydia]
+Everyone has turned to stone... Please, somebody, answer me!
+
+# After finding the Eidolon King and the Queen.
+@ tale 1, flag 187
+[Rydia]
+I couldn't protect them... I won't lose anyone else.
+
+# On the way out.
+@ tale 1, flag 342
+[Rydia]
+The Eidolons don't answer my call... I have to find Luca.
+
+# Luca joins, and the Red Wings fly by.
+@ tale 1, flag 1
+[Rydia]
+The Red Wings, down here? Cecil would never allow this...
+[Luca]
+Father, hold on! The Falcon and I are on our way!
+
+# King Giott has told them about the girl. Then Calca and Brina join.
+@ tale 1, flag 344
+[Rydia]
+A girl who commands Eidolons, just like me... Who is she?
+[Luca]
+Mother's necklace... It will keep the last Crystal safe.
+[Calca]
+...
+[Brina]
+...
+
+# The Sealed Cave is open.
+@ tale 1, flag 200
+[Rydia]
+I remember this place. Even the doors attack here.
+[Luca]
+The seal was intact. We got here first, so let's keep it that way!
+
+# The Crystal has been taken from them, and Calca and Brina are broken. (Flag 184, below, is cleared then.)
+@ tale 1, flag 182
+[Rydia]
+Calca and Brina saved us... And I couldn't do a thing.
+[Luca]
+Calca, Brina... I'll fix you both. I promised!
+
+# They have the Dark Crystal.
+@ tale 1, flag 184
+[Rydia]
+We have the Crystal. Now we must get out before they come.
+[Luca]
+Wait until my master hears about this! To the Falcon!
+
+# The girl let them live.
+@ tale 1, flag 13
+[Rydia]
+She could have killed us, but she didn't. Why?
+[Luca]
+She didn't even scratch the Falcon! She'll regret that.
+
+# To the Overworld.
+@ tale 1, flag 14
+[Rydia]
+Cecil, Rosa... Please be all right. I'm coming.
+[Luca]
+The north coast of Baron. They won't see us coming!
+
+# The Falcon has crashed.
+@ tale 1, flag 12
+[Rydia]
+Luca is trying so hard to smile. I must be strong for her.
+[Luca]
+What would my master do? Find some parts, and get to work!

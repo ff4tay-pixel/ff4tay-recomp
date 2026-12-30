@@ -379,13 +379,79 @@ No volveré a huir. Por fin me he enfrentado a mí mismo.
 [Cid]
 ¡Ya era hora de que ese dragontino entrara en razón!
 
-# They see Cecil: the end of the tale.
-@ tale 7, flag 150
-[Ceodore]
-Padre está a salvo. Entonces, ¿por qué sigo preocupado?
-[Rosa]
-La sonrisa de Cecil... No era la que conozco.
-[Kain]
-A Cecil le pasa algo. Conozco esa mirada.
-[Cid]
-Bien está lo que bien acaba... ¿Y por qué me da mala espina?
+# ----- Rydia's Tale
+
+# Rydia, alone in the Feymarch: everyone has turned to stone.
+@ tale 1
+[Rydia]
+Todos se han convertido en piedra... ¡Por favor, que alguien me responda!
+
+# After finding the Eidolon King and the Queen.
+@ tale 1, flag 187
+[Rydia]
+No pude protegerlos... No voy a perder a nadie más.
+
+# On the way out.
+@ tale 1, flag 342
+[Rydia]
+Los eidolones no responden a mi llamada... Tengo que encontrar a Luca.
+
+# Luca joins, and the Red Wings fly by.
+@ tale 1, flag 1
+[Rydia]
+¿Las Alas Rojas, aquí abajo? Cecil nunca lo permitiría...
+[Luca]
+¡Aguanta, padre! ¡El Falcon y yo vamos para allá!
+
+# King Giott has told them about the girl. Then Calca and Brina join.
+@ tale 1, flag 344
+[Rydia]
+Una chica que controla a los eidolones, igual que yo... ¿Quién será?
+[Luca]
+El collar de madre... Con él salvaremos el último Cristal.
+[Calca]
+...
+[Brina]
+...
+
+# The Sealed Cave is open.
+@ tale 1, flag 200
+[Rydia]
+Recuerdo este lugar. Aquí atacan hasta las puertas.
+[Luca]
+El sello estaba intacto. Llegamos primero, ¡y que siga así!
+
+# The Crystal has been taken from them, and Calca and Brina are broken. (Flag 184, below, is cleared then.)
+@ tale 1, flag 182
+[Rydia]
+Calca y Brina nos salvaron... Y yo no pude hacer nada.
+[Luca]
+Calca, Brina... Los voy a reparar. ¡Lo he prometido!
+
+# They have the Dark Crystal.
+@ tale 1, flag 184
+[Rydia]
+Tenemos el Cristal. Hay que salir antes de que lleguen.
+[Luca]
+¡Ya verá mi maestro cuando se entere! ¡Al Falcon!
+
+# The girl let them live.
+@ tale 1, flag 13
+[Rydia]
+Pudo matarnos y no lo hizo. ¿Por qué?
+[Luca]
+¡Ni siquiera tocó el Falcon! Se va a arrepentir.
+
+# To the Overworld.
+@ tale 1, flag 14
+[Rydia]
+Cecil, Rosa... Ojalá estén bien. Ya voy.
+[Luca]
+La costa norte de Baron. ¡No nos verán venir!
+
+# The Falcon has crashed.
+@ tale 1, flag 12
+[Rydia]
+Luca se esfuerza tanto por sonreír. Tengo que ser fuerte por ella.
+[Luca]
+¿Qué haría mi maestro? ¡Buscar piezas y ponerse a trabajar!

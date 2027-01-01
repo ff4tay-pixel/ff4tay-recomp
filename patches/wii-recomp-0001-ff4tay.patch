@@ -11809,7 +11809,7 @@ index 0000000..14b86dd
 +uint8_t *textures_replace(const uint8_t *rgba, unsigned format, unsigned *width, unsigned *height, unsigned *levels);
 diff --git a/recomp/runtime/thoughts.c b/recomp/runtime/thoughts.c
 new file mode 100644
-index 0000000..811ce41
+index 0000000..2407780
 --- /dev/null
 +++ b/recomp/runtime/thoughts.c
 @@ -0,0 +1,290 @@
@@ -11846,7 +11846,7 @@ index 0000000..811ce41
 +enum { STORY_FLAGS = 0x64, MOST_FLAGS = 512, TALE = 0x76c4, ANY_TALE = -1, NO_FLAG = -1 };
 +enum { PICTURE_WIDTH = 432, PICTURE_HEIGHT = 240, SCREEN_WIDTH = 854, SCREEN_HEIGHT = 480 };
 +// In frames, 60 a second.
-+enum { WAIT = 300, WAIT_OF_NEXT = 40, COMES = 20, GOES = 8, LETS_GO = 20 };
++enum { WAIT = 120, WAIT_OF_NEXT = 40, COMES = 20, GOES = 8, LETS_GO = 20 };
 +
 +// The characters, by their number. Those with the same name think the same.
 +static const char *const names[] = {

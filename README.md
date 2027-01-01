@@ -26,6 +26,10 @@ The original game on the left, this version on the right. **[See all the compari
 
 ![Portrait beside the commands, off and on](docs/screenshots/features/portrait.png)
 
+In a Band, the portrait of each member as you choose their command
+
+![The portrait of each member of a Band](docs/screenshots/features/band_portrait.png)
+
 **Equip** with stats, elements and immunities, Remove All, and Optimize for the stat you choose
 
 ![Equip, before and after](docs/screenshots/features/equip.png)
@@ -38,6 +42,10 @@ The original game on the left, this version on the right. **[See all the compari
 
 ![Minimap, before and after](docs/screenshots/features/minimap.png)
 
+**Thought bubbles** (optional): stand still, and the leader thinks of the story, in every tale
+
+![Thought bubbles, on a map and on the world map](docs/screenshots/features/thoughts.png)
+
 And new things that the original doesn't have:
 
 | | |
@@ -47,7 +55,7 @@ And new things that the original doesn't have:
 | ![Options](docs/screenshots/features/f1.png) | ![Auto battle](docs/screenshots/features/auto.png) |
 | Options in the game (F1) | Auto battle with Minus |
 | ![The launcher](docs/screenshots/launcher.png) | |
-| The launcher | |
+| The launcher, which says when there is a new version | |
 
 Pictures of the game © Square Enix.
 
@@ -71,7 +79,7 @@ It plays the whole game, the DLC tales included, with sound and saving, and adds
 - **Equip screen**: Remove All, and Optimize asks what to look for: as in the game, a stat or Magic Defense.
 - **Optional mods** (on or off in the launcher or F1): an ATB rebalance, time stops while you choose (CTB), full EXP
   for everyone, Piercing Sight, Analyze, Bluff and Payback Wave work on bosses,
-  Pressure and Illusions on all enemies, a minimap with the chest count, the portrait of who is choosing beside the battle commands, music in silent maps, and descriptions that say what Bands and spells really do.
+  Pressure and Illusions on all enemies, a minimap with the chest count, the portrait of who is choosing beside the battle commands, bubbles with what the leader thinks, music in silent maps, and descriptions that say what Bands and spells really do.
 - **Spanish and Portuguese (Brazil)** translations, downloaded when you choose the language
   ([ff4tay-translations](https://github.com/ff4tay-pixel/ff4tay-translations)).
 

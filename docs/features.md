@@ -57,6 +57,11 @@ Optional. The portrait of the character who is choosing. Off on the left, on on 
 
 ![Portrait beside the commands, off and on](screenshots/features/portrait.png)
 
+While you search for a Band, it is the portrait of each member as you choose their command. Here Edge leads, and Luca and then the
+Man in Black choose.
+
+![The portrait of each member of a Band](screenshots/features/band_portrait.png)
+
 ### Badges
 They show the effects and statuses that are active. Here, Elemental Ward on the whole party, and stronger ice for everyone
 (top left).
@@ -81,7 +86,7 @@ In the Bands menu, the ones in yellow have an effect left to learn.
 ![Bands menu, before and after](screenshots/features/bands.png)
 
 ### Descriptions that say what they do
-Optional, for Bands, commands and spells.
+Optional, for Bands and spells.
 
 ![A description, before and after](screenshots/features/descriptions.png)
 
@@ -102,6 +107,12 @@ Mountains have mist and the shadows of clouds. Forests, not shown here, have sun
 Optional. The area around you, and how many of its chests are open. Off on the left, on on the right.
 
 ![Minimap off and on](screenshots/features/minimap.png)
+
+### Thought bubbles
+Optional. Stand still for two seconds and a bubble shows what the leader thinks at this point of the story, in every tale. Change the
+leader with Y to read the others. In English, French, Spanish and Portuguese. Left, on a map; right, on the world map.
+
+![Thought bubbles, on a map and on the world map](screenshots/features/thoughts.png)
 
 ## Options and extras (F1)
 
@@ -131,7 +142,6 @@ Optional. The area around you, and how many of its chests are open. Off on the l
 - Speed matters less in the wait for each turn (ATB), or time stops while you choose (CTB).
 - Everyone gets all the experience.
 - Piercing Sight, Analyze, Bluff and Payback Wave work on bosses; Pressure and Illusions can be aimed at all the enemies.
-- Party setup with Minus, and before the Challenge Dungeons.
 - Music in maps that have none.
 
 Pictures of the game © Square Enix. This is an unofficial project, not affiliated with or endorsed by Square Enix or Nintendo.

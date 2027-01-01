@@ -573,10 +573,10 @@ index 0000000..eb0a4d3
 +int band_list_next(int row, int way);  // The next known from this row, around the list.
 diff --git a/recomp/runtime/battle_menu.c b/recomp/runtime/battle_menu.c
 new file mode 100644
-index 0000000..85a3987
+index 0000000..36d9d4d
 --- /dev/null
 +++ b/recomp/runtime/battle_menu.c
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,176 @@
 +// The windows of commands in a battle. See battle_menu.h.
 +#include <stdio.h>
 +#include "battle_menu.h"
@@ -613,9 +613,17 @@ index 0000000..85a3987
 +static int is_loaded(uint32_t battle) { return rd32(battle + TAKEN + now.taken) && rd32(battle + TAKEN_BY + now.taken) == (MARK_OF_FACE | now.place) && loaded[now.place - PLACE] == now.key; }
 +static uint32_t picture(uint32_t battle) { return rd32(rd32(battle) + PICTURES + 4 * now.place); }
 +
++// Whose commands are in the window. While the members of a Band are chosen they are those of the last one chosen (0x800804E4), and CHOOSER
++// is still the one who began it, who is the first of them.
++static uint32_t whose_commands(uint32_t battle) {
++  enum { MEMBERS = 0x1d00, MEMBER = 0x1d08 };
++  uint32_t members = rd32(battle + BAND) ? rd32(battle + MEMBERS) : 0;
++  return members && members <= PARTY ? rd32(battle + MEMBER + 4 * (members - 1)) : rd32(battle + CHOOSER);
++}
++
 +// Which portrait, as 0x80061FCC does for the menus: 0 and 1 are those of a pig and of a frog, and the others are number + 2.
 +static int find_face(uint32_t battle) {
-+  uint32_t who = rd32(battle + CHOOSER), all = rd32(battle + FIGHTERS);
++  uint32_t who = whose_commands(battle), all = rd32(battle + FIGHTERS);
 +  if (!mods_battle_portrait() || !wide() || !who || !all || who < all || (who - all) / FIGHTER_BYTES >= PARTY || rd32(who + WHO) >= RECORD_COUNT) return 0;
 +  uint32_t member = (who - all) / FIGHTER_BYTES, record = rd32(battle) + RECORDS + RECORD_BYTES * rd32(who + WHO), status = rd32(who + STATUS);
 +  now.face = rd32(record + FACE);
